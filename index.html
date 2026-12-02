@@ -9718,28 +9718,88 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       ${sel && isResp() ? `<div class="alert-bar blue">👉 ${esc(sel.nom)} : touchez une table${(sel.placement || []).length ? ` · <button type="button" class="tag ko" id="tRetirer" style="border:0;cursor:pointer">✕ retirer de sa table</button>` : ""}</div>` : ""}
       <div class="tables-grid">${caps.map((cap, i) => { const n = occ[i].reduce((t, x) => t + x.n, 0), bb = occ[i].reduce((t, x) => t + (+x.r.bebes || 0), 0);
         return `<div class="tbl ${n > cap ? "trop" : n === cap ? "plein" : ""} ${sel ? "cible" : ""}" data-tbl="${i}"><h5><span>Table ${i + 1}</span><span>${n}/${cap}${isResp() ? ` <button type="button" class="cap" data-tcap="${i}" title="Capacité">⚙️</button>` : ""}</span></h5>
-          <div class="fam">${occ[i].map(x => `<span data-tsel="${esc(x.r.id)}" style="cursor:pointer">${x.r.arrives != null ? "✅ " : ""}${esc(x.r.nom)} (${x.n})${+x.r.bebes ? " +👶" : ""}</span>`).join("<br>") || `<span class="hint">libre</span>`}${bb ? `<br><small>+ ${bb} bébé${bb > 1 ? "s" : ""}</small>` : ""}</div></div>`; }).join("")}</div>`;
+          <div class="fam">${occ[i].map(x => `<span data-tsel="${esc(x.r.id)}" style="cursor:pointer">${x.r.arrives != null ? "✅ " : ""}${esc(x.r.nom)} (${x.n})${+x.r.bebes ? " +👶" : ""}</span>`).join("<br>") || `<span class="hint">libre</span>`}${bb ? `<br><small>+ ${bb} bébé${bb > 1 ? "s" : ""}</small>${new Set(occ[i].filter(x=>+x.r.bebes>0).map(x=>x.r.groupe ? "g:"+x.r.groupe : "r:"+x.r.id)).size>1 ? `<br><small style="color:#a65a25;font-weight:700">⚠️ Plusieurs familles avec bébé</small>` : ""}` : ""}</div></div>`; }).join("")}</div>`;
   }
   function autoPlacer(toutRefaire) {
-    const ev = resaEv, caps = capsDe(ev), occ = caps.map(() => 0), changes = new Set();
-    const L = resas.filter(r => calcResa(r, ev).actives > 0);
-    if (toutRefaire) L.forEach(r => { if ((r.placement || []).length) { r.placement = []; changes.add(r); } });
-    L.forEach(r => (r.placement || []).forEach(p => occ[p.t] += +p.n || 0));
-    const besoin = (r) => calcResa(r, ev).aPlacer;
-    const grp = new Map(); L.filter(r => besoin(r) > 0).forEach(r => { const g = r.groupe || r.id; if (!grp.has(g)) grp.set(g, []); grp.get(g).push(r); });
-    const G = [...grp.values()].map(m => ({ m, n: m.reduce((t, r) => t + besoin(r), 0) })).sort((a, b) => b.n - a.n);
-    const poser = (r, t, k) => { r.placement = [...(r.placement || [])]; const ex = r.placement.find(p => p.t === t); if (ex) ex.n += k; else r.placement.push({ t, n: k }); occ[t] += k; changes.add(r); };
-    let rate = 0;
-    for (const g of G) {
-      let best = -1; caps.forEach((c, i) => { const f = c - occ[i]; if (f >= g.n && (best < 0 || f < caps[best] - occ[best])) best = i; });
-      if (best >= 0) { g.m.forEach(r => { const k = besoin(r); if (k) poser(r, best, k); }); continue; }
-      let win = null;   // tables voisines : la plus petite suite de tables qui suffit
-      for (let i = 0; i < caps.length; i++) { let tot = 0; for (let j = i; j < caps.length; j++) { tot += caps[j] - occ[j]; if (tot >= g.n) { if (!win || j - i < win[1] - win[0]) win = [i, j]; break; } } }
-      if (!win) { rate += g.n; continue; }
-      let t = win[0];
-      for (const r of g.m) { let k = besoin(r); while (k > 0 && t <= win[1]) { const f = caps[t] - occ[t]; if (f <= 0) { t++; continue; } const x = Math.min(f, k); poser(r, t, x); k -= x; } }
+    const ev = resaEv, caps = capsDe(ev), L = resas.filter(r => calcResa(r, ev).actives > 0);
+    const cle = r => r.groupe ? "g:" + r.groupe : "r:" + r.id;
+    const nbBebes = r => Math.max(0, +r.bebes || 0);
+    const base = L.map(r => ({ ...r, placement: toutRefaire ? [] : (r.placement || []).map(p => ({ ...p })) }));
+    const besoin = r => calcResa(r, ev).aPlacer;
+    const scoreCompare = (a,b) => { for (let i=0;i<a.length;i++) if (a[i] !== b[i]) return a[i]-b[i]; return 0; };
+    function essai(prioriteBebes) {
+      const rows = base.map(r => ({...r, placement:r.placement.map(p=>({...p}))}));
+      const occ = caps.map(()=>0), bb = caps.map(()=>new Map()), groupesTables = new Map(), grp = new Map();
+      function noter(r,t,k,nouveau) {
+        if (!(k>0) || t<0 || t>=caps.length) return;
+        occ[t]+=k;
+        const g=cle(r);
+        if(!groupesTables.has(g)) groupesTables.set(g,new Set());
+        groupesTables.get(g).add(t);
+        if(nbBebes(r)>0) {
+          if(!bb[t].has(g)) bb[t].set(g,new Map());
+          bb[t].get(g).set(r.id,nbBebes(r));
+        }
+        if(nouveau) {
+          const p=r.placement.find(p=>p.t===t);
+          if(p) p.n+=k; else r.placement.push({t,n:k});
+        }
+      }
+      rows.forEach(r=>{
+        r.placement.forEach(p=>noter(r,p.t,+p.n||0,false));
+        const g=cle(r); if(!grp.has(g))grp.set(g,[]); grp.get(g).push(r);
+      });
+      const G=[...grp.entries()].map(([key,m])=>({key,m,n:m.reduce((v,r)=>v+besoin(r),0),b:m.filter(r=>besoin(r)>0).reduce((v,r)=>v+nbBebes(r),0)})).filter(g=>g.n>0);
+      G.sort((a,b)=>(prioriteBebes ? Number(b.b>0)-Number(a.b>0) : 0)||b.n-a.n||b.b-a.b);
+      const libre=t=>Math.max(0,caps[t]-occ[t]);
+      const autresBebes=(t,key)=>[...bb[t].entries()].filter(([g])=>g!==key);
+      const penalite=(t,key)=>{const a=autresBebes(t,key);return [a.length,[...a].reduce((n,[,rs])=>n+[...rs.values()].reduce((v,b)=>v+b,0),0)];};
+      let rate=0;
+      for(const g of G) {
+        const ancre=groupesTables.get(g.key)||new Set();
+        const distance=t=>ancre.size?Math.min(...[...ancre].map(i=>Math.abs(i-t))):0;
+        const single=caps.map((_,i)=>i).filter(i=>libre(i)>=g.n)
+          .map(i=>({i,score:[distance(i),...(g.b?penalite(i,g.key):[0,0]),libre(i)-g.n,i]}))
+          .sort((a,b)=>scoreCompare(a.score,b.score))[0];
+        if(single){g.m.forEach(r=>noter(r,single.i,besoin(r),true));continue;}
+        let win=null;
+        for(let i=0;i<caps.length;i++){
+          let total=0;
+          for(let j=i;j<caps.length;j++){
+            total+=libre(j);if(total<g.n)continue;
+            const ts=Array.from({length:j-i+1},(_,x)=>i+x).filter(t=>libre(t)>0);
+            const p=g.b?ts.reduce((v,t)=>v+penalite(t,g.key)[0],0):0;
+            const score=[Math.min(...ts.map(distance)),j-i,p,total-g.n,i];
+            if(!win||scoreCompare(score,win.score)<0)win={i,j,score};
+            break;
+          }
+        }
+        if(!win){rate+=g.n;continue;}
+        // Préserver chaque réservation, y compris au sein d'un groupe réparti sur plusieurs tables voisines.
+        const ts=Array.from({length:win.j-win.i+1},(_,x)=>win.i+x);
+        const familles=g.m.filter(r=>besoin(r)>0).sort((a,b)=>besoin(b)-besoin(a)||nbBebes(b)-nbBebes(a));
+        for(const r of familles){
+          let k=besoin(r);
+          const ordre=ts.filter(t=>libre(t)>0).sort((a,b)=>scoreCompare(
+            [libre(a)>=k?0:1,...(nbBebes(r)?penalite(a,g.key):[0,0]),libre(a)>=k?libre(a)-k:-libre(a),a],
+            [libre(b)>=k?0:1,...(nbBebes(r)?penalite(b,g.key):[0,0]),libre(b)>=k?libre(b)-k:-libre(b),b]));
+          for(const t of ordre){if(!k)break;const x=Math.min(libre(t),k);noter(r,t,x,true);k-=x;}
+          rate+=k;
+        }
+      }
+      const famillesCoupees=rows.reduce((n,r)=>n+Math.max(0,r.placement.filter(p=>p.n>0).length-1),0);
+      const groupesCoupes=[...groupesTables.values()].reduce((n,t)=>n+Math.max(0,t.size-1),0);
+      const collisions=bb.reduce((n,m)=>n+m.size*(m.size-1)/2,0);
+      const concentration=bb.reduce((n,m)=>{const b=[...m.values()].reduce((v,rs)=>v+[...rs.values()].reduce((v2,x)=>v2+x,0),0);return n+b*b;},0);
+      return {rows,rate,score:[rate,famillesCoupees,groupesCoupes,collisions,concentration]};
     }
-    return { changes: [...changes], rate };
+    const a=essai(false),b=essai(true),best=scoreCompare(a.score,b.score)<=0?a:b;
+    const changes=[];
+    L.forEach((r,i)=>{
+      const p=best.rows[i].placement;
+      if(JSON.stringify(r.placement||[])!==JSON.stringify(p)){r.placement=p;changes.push(r);}
+    });
+    return {changes,rate:best.rate};
   }
   $("resaBody").addEventListener("click", async (e) => {
     if (!resaEv) return;
