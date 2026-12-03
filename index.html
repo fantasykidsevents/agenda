@@ -2486,9 +2486,13 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <label>Choix à cocher</label>
       <div id="pollDates"></div>
       <button type="button" class="btn ghost" id="pollAddDate">➕ Ajouter un choix</button>
-      <label for="pollDeadline" style="display:block;margin-top:12px">📅 Date de fin du sondage</label>
-      <input id="pollDeadline" type="date" required aria-describedby="pollDeadlineHelp" style="width:100%;min-height:44px" />
-      <p class="hint" id="pollDeadlineHelp" style="margin:5px 0 10px">Les réponses restent possibles jusqu’à 23 h 59 le jour choisi (heure belge).</p>
+      <div style="margin-top:16px;padding:12px;border:1px solid currentColor;border-radius:12px">
+        <label for="pollDeadline" style="display:block;font-weight:800">📅 Date de fin du sondage *</label>
+        <input id="pollDeadline" type="date" required aria-describedby="pollDeadlineHelp" style="display:block;width:100%;min-height:44px;box-sizing:border-box" />
+        <label for="pollDeadlineTime" style="display:block;margin-top:10px">🕐 Heure de clôture</label>
+        <input id="pollDeadlineTime" type="time" data-native-time required value="23:59" style="display:block;width:100%;min-height:44px;box-sizing:border-box" />
+        <p class="hint" id="pollDeadlineHelp" style="margin:5px 0 0">Choisis quand les réponses seront clôturées (heure belge).</p>
+      </div>
       <button type="button" class="btn primary" id="pollCreateBtn" style="margin-top:10px;width:100%">🗳️ Publier à toute l’équipe</button>
     </div>
     <div id="pollErr" class="err" role="alert"></div>
@@ -6398,6 +6402,17 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       const {error}=await sb.rpc("fermer_sondage_dispo",{p_sondage_id:sondage,p_ferme:ferme});
       if (error) throw error;
     },
+    async changeDeadline(sondage,deadline) {
+      if (!isGest()) throw new Error("Action réservée aux responsables.");
+      if (DEMO) {
+        const state=await this.list(),item=state.polls.find(s=>s.id===sondage);
+        if(!item)throw new Error("Sondage introuvable.");
+        item.date_limite=deadline;item.statut="ouvert";
+        localStorage.setItem(LS_SONDAGES,JSON.stringify(state));return;
+      }
+      const {error}=await sb.rpc("modifier_cloture_sondage_dispo",{p_sondage_id:sondage,p_date_limite:deadline});
+      if(error)throw error;
+    },
     async remove(sondage) {
       if (!isGest()) throw new Error("Suppression réservée au responsable.");
       if (DEMO) {
@@ -6410,9 +6425,9 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       if (error) throw error;
     }
   };
-  function pollDeadlineISO(day){
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return null;
-  const [y,m,d]=day.split("-").map(Number),wall=Date.UTC(y,m-1,d,23,59,59);
+  function pollDeadlineISO(day,time){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))return null;
+  const [y,m,d]=day.split("-").map(Number),[h,mi]=time.split(":").map(Number),wall=Date.UTC(y,m-1,d,h,mi,0);
   if(!Number.isFinite(wall)||new Date(wall).toISOString().slice(0,10)!==day)return null;
   const formatter=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Brussels",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
   let stamp=wall;
@@ -6428,9 +6443,13 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const t=Date.parse(value);if(!Number.isFinite(t))return "Non renseignée";
     return new Intl.DateTimeFormat("fr-BE",{timeZone:"Europe/Brussels",weekday:"long",day:"numeric",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit"}).format(new Date(t));
   }
+  function pollDeadlineFields(value){
+    const t=Date.parse(value);if(!Number.isFinite(t))return {day:"",time:"23:59"};
+    const p=Object.fromEntries(new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Brussels",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(t)).map(x=>[x.type,x.value]));
+    return {day:p.year+"-"+p.month+"-"+p.day,time:p.hour+":"+p.minute};
+  }
   function pollSetMinDeadline(){
-    const parts=Object.fromEntries(new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Brussels",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).map(x=>[x.type,x.value]));
-    $("pollDeadline").min=parts.year+"-"+parts.month+"-"+parts.day;
+    $("pollDeadline").min=pollDeadlineFields(new Date().toISOString()).day;
   }
   function pollError(message) {
     $("pollErr").textContent=message || "";
@@ -6480,6 +6499,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         : allEmails;
       const remaining=invited.filter(mail=>!respondents.has(mail));
       const pending=remaining.map(pollName).join(", ")||"—";
+      const deadlineFields=pollDeadlineFields(s.date_limite),minDay=pollDeadlineFields(new Date().toISOString()).day;
       return '<div class="poll-card" data-poll-card="'+esc(s.id)+'">'
         +'<h3>'+esc(s.titre)+'</h3>'
         +'<p style="margin:7px 0 14px;font-size:15px;font-weight:700">'+esc(s.notes||"Quel est votre choix ?")+'</p>'
@@ -6501,7 +6521,12 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         +'<p style="margin:6px 0"><b>❌ Pas disponible ('+noVotes.length+')</b><br>'+esc(names(noVotes))+'</p>'
         +'<p style="margin:6px 0"><b>⏳ Sans réponse</b><br>'+esc(pending)+'</p>'
         +'</div></details>'
-        +(admin?'<div class="actions" style="margin-top:12px">'
+        +(admin?'<details style="margin-top:12px"><summary class="hint" style="cursor:pointer;font-weight:800">📅 '+(closed?"Rouvrir le sondage":"Modifier la date de fin")+'</summary>'
+          +'<div style="margin-top:8px;padding:10px;border:1px solid currentColor;border-radius:12px">'
+          +'<label>Nouvelle date de fin<input data-poll-edit-day type="date" min="'+esc(minDay)+'" value="'+esc(deadlineFields.day>=minDay?deadlineFields.day:"")+'" style="display:block;width:100%;min-height:44px;box-sizing:border-box"/></label>'
+          +'<label>Heure de clôture<input data-poll-edit-time data-native-time type="time" value="'+esc(deadlineFields.time)+'" style="display:block;width:100%;min-height:44px;box-sizing:border-box"/></label>'
+          +'<p class="hint">Les réponses déjà enregistrées sont conservées.</p>'
+          +'<button type="button" class="btn primary" data-poll-edit-deadline="'+esc(s.id)+'" style="width:100%">'+(closed?"Rouvrir et enregistrer":"Enregistrer la nouvelle clôture")+'</button></div></details><div class="actions" style="margin-top:12px">'
           +(!closed&&remaining.length?'<button type="button" class="btn primary" data-poll-remind="'+esc(s.id)+'">🔔 Relancer les non-votants ('+remaining.length+')</button>':"")
           +'<button type="button" class="btn ghost" data-poll-event="'+esc(s.id)+'">📅 Créer un événement</button>'
           +(!closed?'<button type="button" class="btn ghost" data-poll-close="'+esc(s.id)+'" data-poll-closed="false">🔒 Clôturer</button>':"")
@@ -6554,7 +6579,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const isUnavailable=label=>/^(?:pas\s+dispo(?:nible)?|aucune\s+disponibilit[eé]|indisponible|je\s+ne\s+suis\s+pas\s+disponible)$/i.test(label.trim());
     const dates=choices.filter(label=>!isUnavailable(label)).map(label=>({id:pollId(),label}));
     if(!dates.length){pollError("Ajoute au moins un choix de disponibilité.");return;}
-    const deadlineISO=pollDeadlineISO($("pollDeadline").value);
+    const deadlineISO=pollDeadlineISO($("pollDeadline").value,$("pollDeadlineTime").value);
     if(!deadlineISO||Date.parse(deadlineISO)<=Date.now()){
       pollError("Choisis une date de fin valide, aujourd’hui ou plus tard.");$("pollDeadline").focus();return;
     }
@@ -6563,7 +6588,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     let createdId=null;
     try{
       createdId=await pollStore.create({titre,dates,emails,deadline:deadlineISO,notes:question});
-      pollCreating=false;$("pollTitle").value=$("pollNotes").value=$("pollDeadline").value="";$("pollDates").innerHTML="";
+      pollCreating=false;$("pollTitle").value=$("pollNotes").value=$("pollDeadline").value="";$("pollDeadlineTime").value="23:59";$("pollDates").innerHTML="";
       for(let i=0;i<3;i++)pollAddDate();
       try{await refreshPolls();toast("🗳️ Sondage publié !");}
       catch(err){pollError("✅ Sondage publié, mais la liste n’a pas pu s’actualiser : "+(err.message||err));}
@@ -6597,9 +6622,20 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const del=e.target.closest("[data-poll-delete]");
     const plan=e.target.closest("[data-poll-event]");
     const remind=e.target.closest("[data-poll-remind]");
-    if(!save&&!end&&!del&&!plan&&!remind)return;
-    const button=save||end||del||plan||remind,card=button.closest("[data-poll-card]");
+    const editDeadline=e.target.closest("[data-poll-edit-deadline]");
+    if(!save&&!end&&!del&&!plan&&!remind&&!editDeadline)return;
+    const button=save||end||del||plan||remind||editDeadline,card=button.closest("[data-poll-card]");
     if(!card)return;
+    if(editDeadline){
+      if(!isGest())return;
+      const day=card.querySelector("[data-poll-edit-day]"),time=card.querySelector("[data-poll-edit-time]");
+      const deadline=pollDeadlineISO(day.value,time.value);
+      if(!deadline||Date.parse(deadline)<=Date.now()){toast("Choisis une date et une heure futures.");day.focus();return;}
+      editDeadline.disabled=true;pollError("");
+      try{await pollStore.changeDeadline(editDeadline.dataset.pollEditDeadline,deadline);await refreshPolls();toast("✅ Date de fin mise à jour !");}
+      catch(err){pollError("Modification impossible : "+(err.message||err));toast("Impossible de modifier la date de fin.");editDeadline.disabled=false;}
+      return;
+    }
     if(plan){
       if(!isGest())return;
       const sondage=polls.find(p=>String(p.id)===String(plan.dataset.pollEvent));
@@ -14468,7 +14504,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
 
 /* 🕐 Choix de l'heure simple (remplace la roulette de l'iPhone) : on touche l'heure, puis les minutes */
 (function () {
-  const conv = () => document.querySelectorAll('input[type="time"]').forEach(i => {
+  const conv = () => document.querySelectorAll('input[type="time"]:not([data-native-time])').forEach(i => {
     i.type = "text"; i.readOnly = true; i.classList.add("tpk"); i.setAttribute("inputmode", "none"); if (!i.placeholder) i.placeholder = "--:--";
   });
   conv(); new MutationObserver(conv).observe(document.body, { childList: true, subtree: true });
