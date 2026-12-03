@@ -113,14 +113,14 @@
       sealedCells=b.sealedCells;timedBombs=b.timedBombs;
       state.boosters=b.boosters;
     }
-    busy=false;selected=-1;
+    busy=false;selected=-1;clearMagicReplay();
     try{save();renderAll();}catch(err){console.error('Fantasy Match : restauration du plateau',err);}
     return true;
   }
   function finishTurn(id){
     if(id!==turnEpoch)return false;
     clearTimeout(turnWatchdog);turnWatchdog=null;turnSnapshot=null;turnStartedAt=0;
-    busy=false;try{renderAll();}catch(err){console.error('Fantasy Match : affichage du tour',err);}return true;
+    busy=false;try{renderBoard();renderAll();}catch(err){console.error('Fantasy Match : affichage du tour',err);try{renderBoard();}catch(e){console.error(e);}}return true;
   }
   const rand = n => Math.floor(Math.random() * n);
   const randomKind = () => { const pool=poolForLevel(current?.number || state?.level || 1); return pool[rand(pool.length)]; };
@@ -281,12 +281,17 @@
   }
   function renderHearts() {
     if (!state) return;
-    $('hearts').innerHTML = Array.from({length:5},(_,i)=>`<span class="fm-heart ${i < state.lives ? 'full' : ''}">♥</span>`).join('');
-    if (state.lives === 5) { $('lifeTimer').textContent = '5 / 5 vies'; return; }
+    const hearts=$('hearts');
+    if(hearts.dataset.lives!==String(state.lives)){
+      hearts.innerHTML=Array.from({length:5},(_,i)=>`<span class="fm-heart ${i < state.lives ? 'full' : ''}">♥</span>`).join('');
+      hearts.dataset.lives=String(state.lives);
+    }
+    if (state.lives === 5) { if($('lifeTimer').textContent!=='5 / 5 vies')$('lifeTimer').textContent = '5 / 5 vies'; return; }
     const t = Math.max(0,state.nextLifeAt - now());
     const mins = String(Math.floor(t / 60000)).padStart(2,'0');
     const secs = String(Math.floor(t / 1000) % 60).padStart(2,'0');
-    $('lifeTimer').textContent = `${state.lives} / 5 · +1 dans ${mins}:${secs}`;
+    const label=`${state.lives} / 5 · +1 dans ${mins}:${secs}`;
+    if($('lifeTimer').textContent!==label)$('lifeTimer').textContent=label;
   }
   let syncInFlight = null;
   // La progression locale garde la priorité sur une ancienne limite cloud à 100.
@@ -512,7 +517,7 @@
     return {targets,bonus:bonus?{...bonus}:null,chain,type,center:action?.center??bonus?.index??targets[Math.floor(targets.length/2)]??27,hits};
   }
   function magicReplay(frames,finalBoard,columns){
-    clearMagicReplay();if(!frames.length||reducedMagic())return;
+    clearMagicReplay();if(!frames.length||reducedMagic()||isMobileSafari)return; // Pas de canvas ni de Web Animations sur iOS.
     const grid=$('gameBoard'),host=grid.parentElement;if(!host)return;
     const bounds=grid.getBoundingClientRect(),outer=host.getBoundingClientRect();
     if(!bounds.width||!bounds.height)return;
@@ -561,7 +566,7 @@
   }
   function magicEffect(indices,label=''){
     const host=document.querySelector('.fm-board-wrap');
-    if(!host || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
+    if(!host || isMobileSafari || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
     // Ne pas saturer le GPU des iPhone avec plusieurs couches animées.
     const previous=host.querySelectorAll('.fm-fx-layer');
     if(previous.length>=2)previous[0].remove();
@@ -704,7 +709,8 @@
   function isNeighbor(a,b){return a>=0&&a<64&&b>=0&&b<64&&((Math.abs(a-b)===1&&Math.floor(a/8)===Math.floor(b/8))||Math.abs(a-b)===8)}
   // Safari iOS conserve parfois longtemps des animations retardées : limiter
   // leur durée sans changer le calcul des points ni la logique des niveaux.
-  const isMobileSafari=/iP(hone|ad|od)/.test(navigator.userAgent||'');
+  const isMobileSafari=/iP(hone|ad|od)/.test(navigator.userAgent||'') || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+  document.documentElement.classList.toggle('fm-ios-stable',isMobileSafari);
   const pause=ms=>new Promise(resolve=>setTimeout(resolve,isMobileSafari?Math.min(ms,75):ms));
   function collapse(removed) {
     for(let x=0;x<8;x++){
@@ -913,11 +919,12 @@
     return recovered;
   }
   function tileTap(i){
+    if(replayLayer)clearMagicReplay();
     if(busy){
       recoverUnresponsiveBoard();
       return;
     }
-    if(roundResult||state.lives<1||moves<=0)return;
+    if(roundResult||state.lives<1||moves<=0||!Number.isInteger(i)||i<0||i>=64||sealedCells.has(i))return;
     if(selected<0){selected=i;renderBoard();if(specialOf(board[i]))toast('Échange-le avec un autre bonus spécial pour les fusionner !');return;}
     if(selected===i){if(specialOf(board[i]))activateSpecial(i);else{selected=-1;renderBoard();}return;}
     if(isNeighbor(selected,i)){swap(selected,i);return;}
@@ -1210,24 +1217,48 @@
     showDialog('Comment jouer ?',`<p>Échange deux pièces voisines pour aligner <b>3 symboles identiques ou plus</b>.</p><p>✨ <b>4 à la suite</b> : une fusée orientée dans le sens de ton déplacement (horizontal = ligne, vertical = colonne). Les fusées créées en cascade suivent le sens de leur alignement.<br>🌈 <b>5 à la suite</b> : un arc-en-ciel qui reste sur le plateau et efface une couleur entière.<br>💥 <b>En L ou en T</b> : une bombe qui explose sur les cases voisines.</p><p>🌟 <b>Deux bonus spéciaux côte à côte ? Échange-les !</b> Fusée + bombe, deux bombes, double arc-en-ciel : chaque duo déclenche une fusion spectaculaire.</p><p>⛓️ <b>Les nouveaux sceaux</b> bloquent les pièces jusqu’à destruction de toutes leurs couches. Fais des combinaisons sur une case ou juste à côté. ⏱️ Une bombe à retardement doit être désamorcée avant la fin de son compteur.</p><p>Dès le premier monde, <b>Lumi</b> apparaît tous les dix niveaux comme bonus spécial : touche-la deux fois ou échange-la pour effacer une couleur entière ! Touche aussi son personnage sous le plateau pour une astuce. Les symboles classiques restent majoritaires. De nouveaux bijoux rejoignent progressivement les plateaux aux niveaux 101, 161 et 241, sans changer toutes les pièces. Après le niveau 100, les sceaux et les fusions enrichissent les défis.</p><p>Les 300 niveaux proposent des <b>défis variés</b> : récoltes, glace, score, bonus, sceaux et fusions. Termine l’objectif avant de manquer de coups.</p><p>Tu disposes de <b>5 vies</b> et une vie revient toutes les <b>30 minutes</b>. Tous les dix niveaux, tu gagnes trois bonus. Tu peux aussi offrir <b>une vie par jour</b> à un collègue depuis le classement. La flèche en haut ou le bouton « Quitter le jeu » en bas te ramènent à l’agenda.</p>`,[{label:'Jouer !',action:hideDialog}],'✦');
   }
   function events(){
-    $('gameBoard').addEventListener('click',e=>{
+    const grid=$('gameBoard');
+    function clearTouch(){touch=null;}
+    function endTouch(x,y,id){
+      if(!touch||touch.id!==id)return;
+      const from=touch.i,dx=x-touch.x,dy=y-touch.y;clearTouch();
+      suppressClickUntil=now()+400;
+      if(Math.max(Math.abs(dx),Math.abs(dy))<17){tileTap(from);return;}
+      const to=from+(Math.abs(dx)>Math.abs(dy)?(dx>0?1:-1):(dy>0?8:-8));
+      if(isNeighbor(from,to))swap(from,to);
+    }
+    grid.addEventListener('click',e=>{
       if(now()<suppressClickUntil)return;
       const cell=e.target.closest('[data-index]');if(cell)tileTap(Number(cell.dataset.index));
     });
-    $('gameBoard').addEventListener('pointerdown',e=>{
-      touch=null;if(busy||roundResult||moves<=0||state.lives<1)return;
-      const cell=e.target.closest('[data-index]');
-      if(cell){touch={i:Number(cell.dataset.index),x:e.clientX,y:e.clientY,id:e.pointerId};try{$('gameBoard').setPointerCapture(e.pointerId)}catch{}}
-    });
-    $('gameBoard').addEventListener('pointercancel',()=>{touch=null;});
-    $('gameBoard').addEventListener('pointerup',e=>{
-      if(!touch||touch.id!==e.pointerId)return;
-      const dx=e.clientX-touch.x,dy=e.clientY-touch.y;
-      if(Math.max(Math.abs(dx),Math.abs(dy))<17){const i=touch.i;touch=null;suppressClickUntil=now()+350;tileTap(i);return;}
-      const from=touch.i,dir=Math.abs(dx)>Math.abs(dy)?(dx>0?1:-1):(dy>0?8:-8),to=from+dir;
-      touch=null;suppressClickUntil=now()+300;
-      if(isNeighbor(from,to))swap(from,to);
-    });
+    if(isMobileSafari){
+      // Safari tactile : aucun pointer capture ni couche animée ne peut retenir le geste.
+      grid.addEventListener('touchstart',e=>{
+        clearTouch();if(!state||roundResult||moves<=0||state.lives<1||e.touches.length!==1)return;
+        if(busy){recoverUnresponsiveBoard();return;}
+        const cell=e.target.closest('[data-index]'),p=e.changedTouches[0];if(!cell||!p||cell.disabled)return;
+        touch={i:Number(cell.dataset.index),x:p.clientX,y:p.clientY,id:p.identifier};
+      },{passive:true});
+      grid.addEventListener('touchend',e=>{
+        if(!touch)return;
+        const p=Array.from(e.changedTouches).find(x=>x.identifier===touch.id);if(!p)return;
+        if(e.cancelable)e.preventDefault();
+        endTouch(p.clientX,p.clientY,p.identifier);
+      },{passive:false});
+      grid.addEventListener('touchcancel',clearTouch,{passive:true});
+    }else{
+      grid.addEventListener('pointerdown',e=>{
+        clearTouch();if(!state||roundResult||moves<=0||state.lives<1||e.button!==0)return;
+        if(busy){recoverUnresponsiveBoard();return;}
+        const cell=e.target.closest('[data-index]');if(!cell||cell.disabled)return;
+        touch={i:Number(cell.dataset.index),x:e.clientX,y:e.clientY,id:e.pointerId};
+        try{grid.setPointerCapture(e.pointerId)}catch{}
+      });
+      grid.addEventListener('pointercancel',clearTouch);
+      grid.addEventListener('lostpointercapture',clearTouch);
+      window.addEventListener('pointerup',e=>endTouch(e.clientX,e.clientY,e.pointerId));
+    }
+    window.addEventListener('blur',clearTouch);
     for(const type of ['color','bomb','shuffle']){
       $('boost'+type[0].toUpperCase()+type.slice(1)).addEventListener('click',()=>{
         if(busy){
@@ -1253,7 +1284,8 @@
       if (document.visibilityState === 'visible' && busy && turnStartedAt && now()-turnStartedAt>2300){
         recoverUnresponsiveBoard();
       }
-      if(document.visibilityState==='visible'){flushRoundPresentation(true);if(replayUntil&&now()>=replayUntil)clearMagicReplay();}
+      clearTouch();clearMagicReplay();
+      if(document.visibilityState==='visible'){flushRoundPresentation(true);if(!busy&&current)renderBoard();}
       if (document.visibilityState === 'visible' && !busy && !roundResult && current && (moves<=0||remaining<=0))checkEnd();
       if (document.visibilityState === 'visible' && cloudReady) synchroniserProgression(true);
     });
