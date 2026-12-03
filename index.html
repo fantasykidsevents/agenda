@@ -5768,7 +5768,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       </div>
       <h3 class="etape">🎒 Avant de partir</h3>
       ${ev.adresse ? `<div class="blk"><h4>📍 Adresse</h4>${esc(ev.adresse)}${r.acces ? `<br><b>Accès :</b> ${esc(r.acces)}` : ""}</div>` : ""}
-      <div class="blk"><h4>✅ Ma préparation</h4><div class="prep-list">${preparationHtml}</div><p class="prep-hint">Cases mémorisées sur cet appareil uniquement.</p></div>
+      ${checklistApplicable(ev) ? `<div class="blk"><h4>✅ Ma préparation</h4><div class="prep-list">${preparationHtml}</div><p class="prep-hint">Cases mémorisées sur cet appareil uniquement.</p></div>` : ""}
       ${ev.enceinte || ev.materiel ? `<div class="blk"><h4>🎒 Matériel à emporter</h4>${ev.enceinte ? `🔊 ${ENCEINTES[ev.enceinte]}<br>` : ""}${esc(ev.materiel || "").replace(/\n/g, "<br>")}</div>` : ""}
       ${ev.materiel_manquant ? `<div class="blk warn"><h4>⚠️ Matériel manquant</h4>${esc(ev.materiel_manquant).replace(/\n/g, "<br>")}</div>` : ""}
       <div class="blk meteo hidden" id="jourMeteo"><h4>Météo</h4><span></span></div>
@@ -12886,6 +12886,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
 
   // ================= 📋 Check-list de la veille (responsables) =================
   const CK_DEFAUT = "🔊 JBL chargée\n🫧 Machine à bulles chargée\n💄 Caisse maquillage complète\n🎨 Matériel d'animation (feutres, coloriages…)\n📸 Téléphone / appareil photo chargé";
+  const checklistApplicable = e => !!e && e.type_evenement === "animation" && !estNM(e);
   const itemsCK = () => (reglages.checklist_items ?? CK_DEFAUT).split("\n").map(x => x.trim()).filter(Boolean);
   const ckDe = (e) => { try { return JSON.parse(e.checklist || "{}") || {}; } catch (err) { return {}; } };
   function autoCK(e) {   // vérifications automatiques
@@ -12897,7 +12898,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if (!anims(e).length) out.push(["👥 Équipe complète", false]);
     return out;
   }
-  const evsCK = () => { const d = iso(new Date(Date.now() + 864e5)); return events.filter(e => e.date === d && e.statut !== "annule").sort((a, b) => (a.heure_debut || "").localeCompare(b.heure_debut || "")); };
+  const evsCK = () => { const d = iso(new Date(Date.now() + 864e5)); return events.filter(e => e.date === d && e.statut !== "annule" && checklistApplicable(e)).sort((a, b) => (a.heure_debut || "").localeCompare(b.heure_debut || "")); };
   function scoreCK(e) { const c = ckDe(e), it = itemsCK(), a = autoCK(e); return [it.filter(x => c[x]).length + a.filter(x => x[1]).length, it.length + a.length]; }
   function openCK() {
     if (!isResp()) return;
@@ -12907,7 +12908,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         <small>${e.heure_debut ? hhmm(e.heure_debut) + " · " : ""}${esc(anims(e).join(", ") || "équipe à définir")}</small>
         ${autoCK(e).map(([t, v]) => `<div class="ck-i auto ${v ? "fait" : "non"}"><span>${v ? "✅" : "⚠️"}</span>${esc(t)}<small>auto</small></div>`).join("")}
         ${itemsCK().map(t => `<label class="ck-i ${c[t] ? "fait" : ""}"><input type="checkbox" data-ck="${esc(e.id)}" data-it="${esc(t)}" ${c[t] ? "checked" : ""} />${esc(t)}</label>`).join("")}</div>`; }).join("")
-      : `<p class="hint">Rien de prévu demain 🌙</p>`;
+      : `<p class="hint">Aucune animation nécessitant cette check-list demain 🌙</p>`;
     $("ckBg").classList.remove("hidden"); document.body.style.overflow = "hidden";
   }
   const closeCK = () => { $("ckBg").classList.add("hidden"); document.body.style.overflow = ""; render(); };
@@ -12915,7 +12916,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   $("ckBg").addEventListener("click", (e) => { if (e.target.id === "ckBg") closeCK(); });
   $("ckBody").addEventListener("change", async (e) => {
     const cb = e.target.closest("[data-ck]"); if (!cb) return;
-    const ev = events.find(x => String(x.id) === cb.dataset.ck); if (!ev) return;
+    const ev = events.find(x => String(x.id) === cb.dataset.ck); if (!checklistApplicable(ev)) return;
     const c = ckDe(ev); if (cb.checked) c[cb.dataset.it] = true; else delete c[cb.dataset.it];
     ev.checklist = JSON.stringify(c);
     try { await store.patchPrive(ev.id, { checklist: ev.checklist }); cb.closest(".ck-i").classList.toggle("fait", cb.checked);
@@ -13199,7 +13200,6 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       return {...p, stock, vendus, reste:stock == null ? null : stock - vendus, masquee:!!cfg.off};
     }).filter(p => !p.masquee && p.stock != null) : [];
     const manquants = listeProduits.filter(p => p.reste <= seuilBas(p));
-    const items = itemsCK(), coches = ckDe(ev), faits = items.filter(t => coches[t]).length;
     const dataOk = x => x !== null && x !== undefined;
     const kpi = (val, libelle, large = false) => `<div class="regie-kpi ${large ? "wide" : ""}"><b>${val}</b><span>${libelle}</span></div>`;
     const pasDeBilletterie = billetsExternes ? `<div class="regie-warning">🎟️ Les billets de La Nuit Magique sont suivis sur la billetterie externe : ils ne figurent pas dans ces chiffres.</div>` : "";
@@ -13239,11 +13239,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         <div class="regie-row"><span>🎟️ Tombola (incluse dans la caisse)</span><b>${dataOk(V) ? euro(r2(tombola)) : "—"}</b></div>
         ${listeProduits.length && dataOk(V) ? (manquants.length ? manquants.map(p => `<div class="regie-row"><span>⚠️ ${esc(p.nom)}</span><b>${p.reste <= 0 ? "Épuisé" : p.reste + " restant(s)"}</b></div>`).join("") : `<p>✅ Aucun produit sous le seuil d'alerte.</p>`) : `<p>Les alertes apparaîtront quand les stocks seront renseignés dans la caisse.</p>`}
       </div>
-      <div class="regie-block"><h3>✅ Check-list de préparation</h3>
-        <p>${faits}/${items.length} vérifications terminées. Les cases sont enregistrées dans la fiche événement.</p>
-        <div class="regie-meter" aria-hidden="true"><span style="width:${items.length ? Math.round(faits/items.length*100) : 0}%"></span></div>
-        ${items.map(t => `<label class="regie-check ${coches[t] ? "checked" : ""}"><input type="checkbox" data-regie-check="${esc(t)}" ${coches[t] ? "checked" : ""}/><span>${esc(t)}</span></label>`).join("") || `<p>Ajoute des vérifications dans les réglages de Fantasy.</p>`}
-      </div>`;
+`;
   }
   async function actualiserRegie(manuel = false) {
     if (!isResp() || view !== "regie" || regieEnCours || (document.hidden && !manuel)) return;
@@ -13277,16 +13273,6 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     renderRegie(); actualiserRegie(true);
   });
   $("regieRefresh").addEventListener("click", () => actualiserRegie(true));
-  $("regieBody").addEventListener("change",async e => {
-    const cb = e.target.closest("[data-regie-check]"); if(!cb || !isResp()) return;
-    const ev = regieSelection(); if(!ev) return;
-    const avant = ev.checklist, c = {...ckDe(ev)};
-    if(cb.checked)c[cb.dataset.regieCheck]=true;else delete c[cb.dataset.regieCheck];
-    cb.disabled = true; ev.checklist = JSON.stringify(c);
-    try { await store.patchPrive(ev.id,{checklist:ev.checklist}); toast("✅ Check-list enregistrée"); }
-    catch(err) { ev.checklist = avant; toast("Impossible d'enregistrer : " + (err.message || err)); }
-    renderRegie();
-  });
   $("regieBody").addEventListener("click",async e => {
     const b = e.target.closest("[data-regie-action]"); if(!b || !isResp()) return;
     const ev = regieSelection();if(!ev)return;
