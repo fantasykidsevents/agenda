@@ -3917,7 +3917,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const canPhotos = past && peutEnvoyerPhotos() && !interne && e.type_evenement === "animation"; // photos : Jordan uniquement
     const canEnc = past && !interne && e.type_evenement === "animation" && (e.solde || extras(e) || isResp()) && (!e.solde_encaisse || e.solde_encaisse === "non" || isResp());
     const canTat = !interne && e.type_evenement === "animation" && e.date <= todayISO() && tatouagesDemandes(e) && peutGererTatouages(e);
-    const missing = e.materiel_manquant ? `<div class="missing">⚠️ Matériel manquant : ${esc(e.materiel_manquant)}</div>` : "";
+    const missing = checklistApplicable(e) && e.materiel_manquant ? `<div class="missing">⚠️ Matériel manquant : ${esc(e.materiel_manquant)}</div>` : "";
     const mat = e.materiel ? `<span style="white-space:pre-line">🎒 ${esc(e.materiel)}</span>` : "";
     const weekAgo = iso(new Date(Date.now() - 7*864e5));
     const canSignal = !interne && e.type_evenement === "animation" && e.date <= todayISO() && e.date >= weekAgo && ["confirme", "termine"].includes(e.statut);
@@ -3999,8 +3999,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <div class="stat"><b>${upcoming.filter(e=>e.date<=in30).length}</b><span>dans 30 jours</span></div>
       <div class="stat"><b>${upcoming.filter(e=>e.statut==="en_attente"&&!anticipationActive(e)).length}</b><span>en attente</span></div>
       ${isResp() ? `<div class="stat"><b>${unpaid}</b><span>acomptes à recevoir</span></div>`
-        : `<div class="stat"><b>${upcoming.filter(e => String(e.materiel_manquant || "").trim()).length}</b><span>matériel manquant</span></div>`}`;
-    const animationsMaterielManquant = upcoming.filter(e => String(e.materiel_manquant || "").trim());
+        : `<div class="stat"><b>${upcoming.filter(e => checklistApplicable(e) && String(e.materiel_manquant || "").trim()).length}</b><span>matériel manquant</span></div>`}`;
+    const animationsMaterielManquant = upcoming.filter(e => checklistApplicable(e) && String(e.materiel_manquant || "").trim());
     const nbMissing = animationsMaterielManquant.length;
     const d14 = iso(new Date(Date.now() - 14*864e5)), in10 = iso(new Date(Date.now() + 10*864e5));
     const photosAEnvoyer = events.filter(e => e.date < t && e.date >= d14 && e.statut !== "annule" && estClient(e) && !e.photos_envoyees)
@@ -4749,7 +4749,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       if (e.type_evenement === "animation" && e.statut === "confirme" && !anims(e).length) ajouter(e, "🎭", "Équipe à attribuer · " + titre, date + " · Aucun membre affecté", 0);
       if (estClient(e) && e.statut === "confirme" && +e.acompte > 0 && !e.acompte_paye) ajouter(e, "💶", "Acompte à vérifier · " + titre, date + " · " + euro(e.acompte), 1);
       if (estClient(e) && e.statut === "confirme" && e.date <= limiteFiche && !(e.fiche && e.fiche.recue_le)) ajouter(e, "📝", "Fiche client à vérifier · " + titre, date + " · À contrôler avant l'animation", 1);
-      if (String(e.materiel_manquant || "").trim()) ajouter(e, "🎒", "Matériel manquant · " + titre, date + " · " + String(e.materiel_manquant).trim().slice(0, 95), 1);
+      if (checklistApplicable(e) && String(e.materiel_manquant || "").trim()) ajouter(e, "🎒", "Matériel manquant · " + titre, date + " · " + String(e.materiel_manquant).trim().slice(0, 95), 1);
     });
     const termine=events.filter(e=>e.statut!=="annule"&&estClient(e)&&animationTerminee(e)&&e.date>=iso(new Date(Date.now()-30*864e5)));
     termine.forEach(e=>{const nom=e.titre||e.enfant||"Animation";if(!bilanAnimation(e.id))ajouter(e,"📝","Bilan à compléter · "+nom,fmtLong(e.date),1);if(!e.photos_envoyees&&peutEnvoyerPhotos())ajouter(e,"📸","Photos à envoyer · "+nom,fmtLong(e.date),1);});
@@ -5777,7 +5777,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       ${ev.adresse ? `<div class="blk"><h4>📍 Adresse</h4>${esc(ev.adresse)}${r.acces ? `<br><b>Accès :</b> ${esc(r.acces)}` : ""}</div>` : ""}
       ${checklistApplicable(ev) ? `<div class="blk"><h4>✅ Ma préparation</h4><div class="prep-list">${preparationHtml}</div><p class="prep-hint">Cases mémorisées sur cet appareil uniquement.</p></div>` : ""}
       ${ev.enceinte || ev.materiel ? `<div class="blk"><h4>🎒 Matériel à emporter</h4>${ev.enceinte ? `🔊 ${ENCEINTES[ev.enceinte]}<br>` : ""}${esc(ev.materiel || "").replace(/\n/g, "<br>")}</div>` : ""}
-      ${ev.materiel_manquant ? `<div class="blk warn"><h4>⚠️ Matériel manquant</h4>${esc(ev.materiel_manquant).replace(/\n/g, "<br>")}</div>` : ""}
+      ${checklistApplicable(ev) && ev.materiel_manquant ? `<div class="blk warn"><h4>⚠️ Matériel manquant</h4>${esc(ev.materiel_manquant).replace(/\n/g, "<br>")}</div>` : ""}
       <div class="blk meteo hidden" id="jourMeteo"><h4>Météo</h4><span></span></div>
       <h3 class="etape">🎭 Pendant la prestation</h3>
       ${r.allergies ? `<div class="blk warn"><h4>⚠️ Allergies / infos importantes</h4>${esc(r.allergies)}</div>` : ""}
@@ -12959,7 +12959,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if (estClient(e) && e.statut === "confirme") out.push(["📝 Fiche anniversaire reçue", !!(e.fiche && e.fiche.recue_le)]);
     if (+e.acompte) out.push(["💰 Acompte reçu", !!e.acompte_paye]);
     const bc = besoinsCostumes(e); if (bc.length) out.push(["👗 Costumes & perruques prêts", bc.every(x => x.pret && !x.conflit)]);
-    if ((e.materiel_manquant || "").trim()) out.push(["🎒 Matériel manquant réglé", false]);
+    if (checklistApplicable(e) && (e.materiel_manquant || "").trim()) out.push(["🎒 Matériel manquant réglé", false]);
     if (!anims(e).length) out.push(["👥 Équipe complète", false]);
     return out;
   }
@@ -13294,7 +13294,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         ${!billetsExternes ? `<div class="regie-row"><span>👨‍👩‍👧‍👦 Familles présentes</span><b>${dataOk(R) ? `${famillesArrivees}/${actives.length}` : "—"}</b></div>
         <div class="regie-row"><span>💰 Acomptes + encaissements à l'accueil</span><b>${dataOk(R) ? euro(r2(encaissesResa)) : "—"}</b></div>
         <div class="regie-row"><span>💳 Reste à encaisser sur les réservations</span><b>${dataOk(R) ? euro(r2(restesResa)) : "—"}</b></div>` : ""}
-        ${ev.materiel_manquant ? `<div class="regie-warning">🎒 Matériel signalé manquant : ${esc(String(ev.materiel_manquant).slice(0,240))}</div>` : ""}
+        ${checklistApplicable(ev) && ev.materiel_manquant ? `<div class="regie-warning">🎒 Matériel signalé manquant : ${esc(String(ev.materiel_manquant).slice(0,240))}</div>` : ""}
       </div>
       <div class="regie-block"><h3>👥 L'équipe sur place</h3>
         <p>${equipe.length} mission${equipe.length > 1 ? "s" : ""} prévue${equipe.length > 1 ? "s" : ""} · ${dataOk(P) ? `${pointes.size} membre${pointes.size > 1 ? "s" : ""} pointé${pointes.size > 1 ? "s" : ""} au moins une fois` : "Pointages indisponibles"}</p>
