@@ -9725,7 +9725,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     zone.innerHTML = `<div class="sec" style="margin-top:18px">💜 Liste d'attente ${actives ? `<span class="tag">${actives} à traiter</span>` : ""}</div>
       <p class="hint" style="margin:4px 0 10px">Ces demandes ne sont <b>pas confirmées</b> et ne prennent aucune place. Les propositions expirent après 48 h.</p>
       ${erreurAttenteResa ? `<div class="alert-bar gold">${esc(erreurAttenteResa)}</div>` : ""}
-      ${listeAttenteResa.map(a => {
+      ${listeAttenteResa.filter(a => a.statut === "en_attente" || a.statut === "proposee").map(a => {
         const date = a.created_at ? new Date(a.created_at).toLocaleString("fr-BE", { dateStyle: "short", timeStyle: "short" }) : "";
         const limite = a.proposition_expire_le ? ` · jusqu'au ${new Date(a.proposition_expire_le).toLocaleString("fr-BE", { dateStyle: "short", timeStyle: "short" })}` : "";
         return `<div class="resa-row" style="cursor:default;display:block">
