@@ -10113,13 +10113,32 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if (!r) return; arrR = r; const c = calcResa(r, resaEv); arrN = r.arrives != null ? r.arrives : c.actives;
     renderArrivee(true); $("resaArriveeBg").classList.remove("hidden");
   }
+  function suiviTableAccueil(table) {
+    let attendues = 0, indeterminees = 0;
+    const familles = resas.filter(r => calcResa(r, resaEv).actives > 0 &&
+      (r.placement || []).some(p => p.t === table && +p.n > 0));
+    const lignes = familles.map(r => {
+      const actives = calcResa(r, resaEv).actives;
+      const places = (r.placement || []).filter(p => p.t === table).reduce((n,p) => n + (+p.n || 0), 0);
+      const arrives = Math.min(actives, Math.max(0, +r.arrives || 0));
+      const attendus = actives - arrives;
+      const minimum = Math.max(0, places - arrives);
+      const maximum = Math.min(places, attendus);
+      attendues += minimum;
+      indeterminees += Math.max(0, maximum - minimum);
+      const statut = arrives === actives ? "Arrivée complète" : !arrives ? "Attendue" : `${arrives}/${actives} arrivés (famille)`;
+      return `<div class="gains-l"><span>${esc(r.nom || "Famille")} · ${places} place(s)</span><b>${statut}</b></div>`;
+    }).join("");
+    return `<details style="margin:8px 0 0;padding:7px 12px;border-radius:12px;background:#eee6ff;color:#34205f">
+      <summary style="cursor:pointer;text-align:center;font-size:clamp(25px,8vw,40px);font-weight:900;line-height:1.15">🪑 Table ${table + 1}</summary>
+      <p><b>${indeterminees ? `${attendues} à ${attendues + indeterminees}` : attendues} place(s) encore attendue(s)</b></p>${lignes}
+    </details>`;
+  }
   function renderArrivee(init) {
     const r = arrR, c = calcResa(r, resaEv), sugg = r2(Math.min(c.reste, arrN * c.soldePlace));
     $("resaArrivee").innerHTML = `<h2>${esc(r.nom)}</h2>
       <p class="hint" style="margin:0">${c.actives} place${c.actives > 1 ? "s" : ""} réservée${c.actives > 1 ? "s" : ""}${+r.bebes ? ` + ${r.bebes} bébé${r.bebes > 1 ? "s" : ""} (gratuit)` : ""}</p>
-      <div style="margin:8px 0 0;padding:7px 12px;border-radius:12px;background:#eee6ff;color:#34205f;text-align:center;font-size:clamp(25px,8vw,40px);font-weight:900;line-height:1.15">
-        ${(r.placement || []).length ? `🪑 Table${r.placement.length > 1 ? "s" : ""} ${r.placement.map(p => p.t + 1).join(" + ")}` : "Table à attribuer"}
-      </div>
+      ${(r.placement || []).length ? [...new Set(r.placement.map(p => p.t))].map(t => suiviTableAccueil(t)).join("") : '<p class="hint">Table à attribuer</p>'}
       <p style="text-align:center;margin:12px 0 0"><b>Combien sont arrivés ?</b> <small class="hint">(sans les bébés)</small></p>
       <div class="stepper"><button type="button" id="arrMoins">−</button><b>${arrN}</b><button type="button" id="arrPlus">+</button></div>
       <label for="arrMontant">💶 Payé maintenant (€)</label>
