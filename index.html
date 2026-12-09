@@ -3294,7 +3294,24 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     [/accueil|caisse|billet/i,"🎟️"],[/techni|son\b|sono|montage/i,"🔧"],[/responsable/i,"📋"],[/bar\b/i,"🍹"],[/buffet/i,"🍰"],[/photo/i,"📸"]];
   const roleEmoji = (r) => (ROLE_EMOJI.find(([re]) => re.test(r || "")) || [null, "🎭"])[1];
   const totalTatouages = (e) => (+e.tatouages_nb || 0) * TAT;
-  const totalSolde = (e) => (+e.solde || 0) + (+e.supplement || 0);
+  function enfantsFacturation(e, nombre = e.options?.enfants_jour_j ?? e.fiche?.reponses?.nb_enfants) {
+    if (e.type_evenement !== "animation") return null;
+    const formule = String(e.theme || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    const capacite = formule.match(/(?:jusqu['’]a|maximum|max\.?)[ ]*(\d+)\s+enfants?\b/);
+    const nom = formule.split(/[·–—|(]/, 1)[0].trim().replace(/^happy\s+/, "");
+    const inclus = capacite ? Number(capacite[1]) : new Map([
+      ["magic", 10], ["fantastic", 12], ["celebration", 12],
+      ["idol party", 10], ["superstar experience", 12],
+    ]).get(nom);
+    if (inclus == null) return null;
+    const n = nombre == null || nombre === "" ? null : Number(nombre);
+    const valide = Number.isInteger(n) && n >= 0 && n <= 200;
+    const dejaFactures = Math.max(0, Math.floor(Number(e.options?.enfant) || 0));
+    const montant = valide ? Math.max(0, n - inclus - dejaFactures) * 7 : 0;
+    return { inclus, nombre: valide ? n : null, montant };
+  }
+  const supplementEnfants = (e) => enfantsFacturation(e)?.montant || 0;
+  const totalSolde = (e) => (+e.solde || 0) + (+e.supplement || 0) + supplementEnfants(e);
   const totalJour = (e) => totalSolde(e) + totalTatouages(e); // revenu total, sans compter deux fois les tatouages
   const extras = (e) => (+e.supplement || 0); // autres suppléments du solde, hors tatouages
   const tatouagesDemandes = (e) => {
@@ -5761,7 +5778,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       r.espace ? `💃 Espace dégagé : ${esc(r.espace)}` : "",
       r.mascotte === "Oui" ? `🧸 Mascotte · pièce discrète : ${esc(r.piece_mascotte || "?")}` : "",
       r.photos ? `📸 Photos : ${esc(r.photos)}` : ""].filter(Boolean).join("<br>");
-    const solde = ev.solde || extras(ev) || totalTatouages(ev);
+    const solde = ev.solde || extras(ev) || totalTatouages(ev) || supplementEnfants(ev);
+    const enfants = enfantsFacturation(ev);
     $("jourBody").innerHTML = `
       <div class="jh"><span class="em">${U ? U[2] : "🪄"}</span><h2>${esc(ev.titre || ev.enfant || "Animation")}</h2>
         <div class="time">${ev.heure_debut ? hhmm(ev.heure_debut) + (ev.heure_fin ? " – " + hhmm(ev.heure_fin) : "") : "Toute la journée"}</div>
@@ -5797,6 +5815,11 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <div class="blk ${bilanAnimation(ev.id) ? "" : "warn"}"><h4>📝 Bilan de l'animation</h4>${bilanAnimation(ev.id) ? `✅ Bilan envoyé par ${esc(bilanAnimation(ev.id).auteur || "un membre de l'équipe")}, merci !` : "À compléter une seule fois par l'équipe, même si tout s'est bien passé."}</div>
       ${peutEnvoyerPhotos() ? `<div class="blk"><h4>📸 Envoi des photos au client</h4>${ev.photos_envoyees ? `✅ Photos déjà envoyées${ev.photos_envoyees_par ? " par " + esc(ev.photos_envoyees_par) : ""}.` : ev.email && ev.email.includes("@") ? `Vous pourrez envoyer le lien des photos à ${esc(ev.email)} depuis cette fiche.` : "Aucune adresse e-mail client : vous pourrez signaler leur remise manuelle."}</div>` : ""}
       <p class="hint ${prestationFinie ? "hidden" : ""}" data-jour-attente>🔒 Le bilan et l'envoi des photos seront disponibles après la fin de cette animation${ev.heure_fin ? ` (${esc(hhmm(ev.heure_fin))})` : ""}.</p>
+      ${enfants ? `<div class="blk"><h4>👧 Nombre d’enfants</h4>
+        <p>${enfants.nombre ?? "À renseigner"} · ${enfants.inclus} inclus · supplément à ajouter <b>${euro(enfants.montant)}</b></p>
+        ${jourAtteint && peutGererTatouages(ev) ? `<label>Nombre réel <input type="number" min="0" max="200" step="1" data-enfants-reels value="${enfants.nombre ?? ""}"></label>
+          <button type="button" class="btn" data-jour="enfants">Enregistrer le nombre d’enfants</button>` : ""}
+      </div>` : ""}
       <div class="after-btns">
         ${solde && (!ev.solde_encaisse || ev.solde_encaisse === "non" || isResp()) ? `<button type="button" class="sig enc" data-jour="enc" data-jour-unlock="date" ${jourAtteint ? "" : "disabled"}>${ev.solde_encaisse === "non" ? "💶 Solde finalement reçu ?" : ev.solde_encaisse ? "💶 Modifier l'encaissement" : "💶 Confirmer le solde reçu (liquide, virement, Payconiq)"}</button>` : ""}
         ${peutEnvoyerPhotos() ? `<button type="button" class="sig photo ${ev.photos_envoyees ? "done" : ""}" data-jour="photos" data-jour-unlock="fin" ${prestationFinie ? "" : "disabled"}>${ev.photos_envoyees ? "✅ Photos envoyées · voir / corriger" : "📨 Envoyer les photos au client"}</button>` : ""}
@@ -5883,6 +5906,31 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     // Le comptage des tatouages est une sous-fenêtre du mode prestation :
     // ne pas fermer la fiche derrière, afin d'y revenir après sauvegarde.
     if (b.dataset.jour === "tat") { openTat(ev); return; }
+    if (b.dataset.jour === "enfants") {
+      if (!peutGererTatouages(ev) || ev.date > todayISO()) return;
+      const saisi = $("jourBg").querySelector("[data-enfants-reels]");
+      const enfants = enfantsFacturation(ev, saisi?.value);
+      if (enfants?.nombre == null) { toast("Indiquez un nombre entier entre 0 et 200."); return; }
+      const change = enfants.montant !== supplementEnfants(ev);
+      if (change && ev.solde_encaisse && ev.solde_encaisse !== "non" &&
+          !confirm("Le montant change. Remettre le solde à confirmer ?")) return;
+      const etape = $("jourBg").querySelector('[data-mode-etape][aria-selected="true"]')?.dataset.modeEtape;
+      b.disabled = true;
+      try {
+        await store.patch(ev.id, {
+          options: { ...ev.options, enfants_jour_j: enfants.nombre },
+          ...(change ? { solde_encaisse: null, solde_encaisse_par: null, solde_encaisse_le: null,
+            solde_remis_jordan_le: null, solde_remis_jordan_par: null } : {}),
+        });
+        await reload();
+        const maj = events.find(x => x.id === ev.id);
+        if (maj && etape) openModePrestation(maj, etape, true);
+        else if (maj) openJour(maj);
+        toast("Nombre d’enfants enregistré");
+      } catch (err) { toast("Impossible d’enregistrer : " + err.message); }
+      finally { b.disabled = false; }
+      return;
+    }
     closeJour();
     if (b.dataset.jour === "enc") openEnc(ev);
     if (b.dataset.jour === "sig") openSignal(ev);
@@ -8255,8 +8303,10 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const sp = +$("encSup").value || 0, base = +encEv.solde || 0;
     const tatouagesPrevus = tatouagesDemandes(encEv);
     const tat = tatouagesPrevus ? totalTatouages(encEv) : 0;
-    $("encAmount").textContent = euro(base + sp + tat);
+    const enfants = supplementEnfants(encEv);
+    $("encAmount").textContent = euro(base + sp + tat + enfants);
     const details = [`solde ${euro(base)}`];
+    if (enfants) details.push(`${euro(enfants)} enfants supplémentaires`);
     if (sp) details.push(`${euro(sp)} autre supplément`);
     if (tat) details.push(`${encEv.tatouages_nb} tatouages × ${euro(TAT)} = ${euro(tat)}`);
     $("encDetail").textContent = details.join(" + ") + (tatouagesPrevus && encEv.tatouages_nb == null ? " · ⚠️ Tatouages à compter d'abord" : "");
@@ -8331,7 +8381,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("tatEtat").classList.toggle("ok", n === 0 || (!change && !!tatEv?.solde_encaisse && tatEv.solde_encaisse !== "non"));
     $("tatEtat").textContent = n == null ? "📝 Comptez d'abord les enfants qui ont réellement reçu un tatouage."
       : n === 0 ? "✅ Aucun tatouage réalisé : enregistrez 0, rien à ajouter au solde."
-      : `💶 ${euro(n * TAT)} seront inclus dans le solde total de ${euro((+tatEv.solde || 0) + (+tatEv.supplement || 0) + n * TAT)}. ${change && tatEv.solde_encaisse && tatEv.solde_encaisse !== "non" ? "⚠️ L'ancien paiement devra être reconfirmé." : "Validez ensuite le paiement une seule fois dans « Après »."}`;
+      : `💶 ${euro(n * TAT)} seront inclus dans le solde total de ${euro(totalSolde(tatEv) + n * TAT)}. ${change && tatEv.solde_encaisse && tatEv.solde_encaisse !== "non" ? "⚠️ L'ancien paiement devra être reconfirmé." : "Validez ensuite le paiement une seule fois dans « Après »."}`;
   }
   $("tatNb").addEventListener("input", majTat);
   async function enregistrerTat() {
