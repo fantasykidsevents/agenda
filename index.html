@@ -9604,9 +9604,29 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     for (let i = p.length - 1; i >= 0 && trop > 0; i--) { const k = Math.min(p[i].n, trop); p[i].n -= k; trop -= k; }
     r.placement = p.filter(x => x.n > 0);
   }
+  let derniersRappels = new Map();
+  async function chargerDerniersRappels(ev) {
+    derniersRappels = new Map();
+    if (DEMO || !isResp()) return;
+    const { data, error } = await sb.from("fantasy_emails_journal")
+      .select("destinataire,cree_le").eq("statut", "accepte")
+      .eq("sujet", `Dernier rappel d’acompte · ${ev.titre || "notre événement"}`)
+      .order("cree_le", { ascending: true });
+    if (error || resaEv?.id !== ev.id) return;
+    derniersRappels = new Map((data || []).map(m => [m.destinataire.trim().toLowerCase(), Date.parse(m.cree_le)]));
+  }
+  function badgeDernierRappel(r, c) {
+    if (!c.actives || c.reste <= 0 || (+r.acompte_recu || 0) >= r2(c.actives * c.P / 2)) return "";
+    const envoi = derniersRappels.get(String(r.email || "").trim().toLowerCase());
+    if (!Number.isFinite(envoi) || envoi < Date.parse(r.created_at || "")) return "";
+    const limite = envoi + 24 * 60 * 60 * 1000;
+    const heure = new Intl.DateTimeFormat("fr-BE", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Brussels" });
+    return `<small>Dernier rappel envoyé le ${heure.format(envoi)} · échéance le ${heure.format(limite)} ${Date.now() >= limite ? '<span class="tag or">À traiter</span>' : ""}</small>`;
+  }
   async function resaReload() {
     if (!resaEv) return;
     try { resas = await resaStore.list(resaEv.id); } catch (e) { console.error(e); resas = []; }
+    await chargerDerniersRappels(resaEv);
     if (isResp()) {
       // Le compteur de l'agenda suit immédiatement les modifications faites
       // dans cette fiche, y compris une annulation ou un encodage hors ligne.
@@ -9691,7 +9711,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <input id="resaSearch" type="search" placeholder="🔎 Nom ou téléphone…" value="${esc(resaFiltre)}" />
       ${L.map(({ r, c }) => `<div class="resa-row ${c.actives ? "" : "annul"} ${r.arrives != null ? "arrive" : ""}" data-resa-edit="${esc(r.id)}">
         <div class="tx"><b>${esc(r.nom || "?")}</b>${r.source && r.source !== "manuel" ? `<span class="tag">${esc({ site: "🌐 site", sms: "💬 SMS", facebook: "📘 Facebook" }[r.source] || r.source)}</span>` : ""}${r.code_promo ? `<span class="tag ${r.code_promo_id?"ok":"or"}">🎟️ ${esc(r.code_promo)}${r.code_promo_id?" · −"+euro(c.reduction):" · à vérifier"}</span>`:""}
-          <small>${c.actives} place${c.actives > 1 ? "s" : ""}${+r.bebes ? ` + ${r.bebes} bébé${r.bebes > 1 ? "s" : ""}` : ""}${c.actives !== c.places ? ` (sur ${c.places})` : ""}${(r.placement || []).length ? " · 🪑 " + r.placement.map(p => "T" + (p.t + 1)).join("+") : c.actives ? " · 🪑 pas placé" : ""}${r.groupe ? " · 👨‍👩‍👧‍👦 groupe" : ""}</small></div>
+          <small>${c.actives} place${c.actives > 1 ? "s" : ""}${+r.bebes ? ` + ${r.bebes} bébé${r.bebes > 1 ? "s" : ""}` : ""}${c.actives !== c.places ? ` (sur ${c.places})` : ""}${(r.placement || []).length ? " · 🪑 " + r.placement.map(p => "T" + (p.t + 1)).join("+") : c.actives ? " · 🪑 pas placé" : ""}${r.groupe ? " · 👨‍👩‍👧‍👦 groupe" : ""}</small>${badgeDernierRappel(r, c)}</div>
         <div class="rt">${+r.acompte_recu >= c.places * c.P / 2 - 0.005 && c.places ? `<span class="tag ok">acompte ✓</span>` : +r.acompte_recu ? `<span class="tag or">acompte ${euro(+r.acompte_recu)}</span>` : `<span class="tag ko">pas d'acompte</span>`}<br>
           ${r.arrives != null ? `<span class="tag ok">✅ ${r.arrives} arrivé${r.arrives > 1 ? "s" : ""}</span>` : ""}${c.reste ? ` <b>${euro(c.reste)}</b>` : ` <span class="tag ok">payé</span>`}</div></div>`).join("") || `<p class="hint">Aucune réservation pour l'instant.</p>`}`;
     const inp = $("resaSearch"); inp.oninput = () => { resaFiltre = inp.value; const pos = inp.selectionStart; renderResa(); const n = $("resaSearch"); n.focus(); n.setSelectionRange(pos, pos); };
@@ -9862,6 +9882,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("resaMailErr").textContent = "⏳ Envoi en cours, ne ferme pas la fenêtre…";
     try {
       const rep = await resaMailAppel("MAILING_EVENEMENT_SEND", { filtre: ap.filtre, cle: ap.cle, sujet: ap.sujet, message: ap.message, campagneId: ap.campagneId });
+      if (resaEv && rep.envoyes) { await chargerDerniersRappels(resaEv); renderResa(); }
       $("resaMailErr").textContent = rep.dejaEnvoye
         ? `ℹ️ Campagne déjà démarrée (${rep.envoyes}/${rep.total} envoyé(s), état : ${rep.statut}). Aucun renvoi effectué.`
         : `✅ ${rep.envoyes} mail(s) envoyé(s) sur ${rep.total}.${rep.erreurs ? ` ⚠️ ${rep.erreurs} échec(s) : consulte l'historique.` : ""}`;
