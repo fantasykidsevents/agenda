@@ -2877,6 +2877,10 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   <div class="sheet" style="max-width:660px">
     <div class="grab"></div>
     <h2 id="resaMailTitre">💌 Écrire aux participants</h2><p class="hint hidden" id="resaRappelInfo">Les montants, l’IBAN et les communications de virement sont ajoutés automatiquement à chaque mail.</p>
+    <div id="resaModeleRappel" class="hidden">
+      <label for="resaTypeRappel">Modèle de mail</label>
+      <select id="resaTypeRappel"><option value="standard">Rappel d’acompte</option><option value="dernier">Dernier rappel — 24 h</option></select>
+    </div>
     <p class="hint" id="resaMailEv"></p>
     <label for="resaMailAudience">Destinataires</label>
     <select id="resaMailAudience">
@@ -9782,6 +9786,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     resaMailEventId = resaEv.id;
     $("resaMailEv").textContent = `${resaEv.titre || "Événement"} · ${parseISO(resaEv.date).toLocaleDateString("fr-BE")}`;
     resaRappel = rappel === true; resaRappelId = resaRappel ? reservationId : "";
+    $("resaModeleRappel").classList.toggle("hidden", !resaRappelId);
+    $("resaTypeRappel").value = "standard";
     $("resaMailTitre").textContent = resaRappel ? "🔔 Rappel d’acompte" : "💌 Écrire aux participants";
     $("resaRappelInfo").classList.toggle("hidden", !resaRappel);
     $("resaMailAudience").value = resaRappel ? "acomptes_manquants" : "tous";
@@ -9792,6 +9798,16 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("resaMailBg").classList.remove("hidden");
     resaMailHistorique();
   }
+  $("resaTypeRappel").onchange = () => {
+    if (!resaRappelId || !resaEv || resaMailEnCours) return;
+    const dernier = $("resaTypeRappel").value === "dernier";
+    const titre = resaEv.titre || "notre événement";
+    $("resaMailSujet").value = dernier ? `Dernier rappel d’acompte · ${titre}` : `Petit rappel d’acompte · ${titre}`;
+    $("resaMailMessage").value = dernier
+      ? "Sauf erreur de notre part, nous n’avons toujours pas reçu votre acompte. Pour maintenir votre réservation, merci de régler l’acompte dans les 24 heures suivant l’envoi de ce mail. Si vous avez déjà effectué le virement, merci de nous répondre dans ce même délai en précisant la date du paiement. Sans paiement ni réponse dans les 24 heures, nous pourrons remettre vos places à disposition. Merci pour votre retour."
+      : "Nous avons hâte de vous retrouver pour notre événement magique ! ✨ Sauf erreur de notre part, il reste un acompte à verser pour votre réservation. Vous trouverez ci-dessous le montant restant et les informations de paiement. Merci et à très bientôt !";
+    resaMailInvalider();
+  };
   const resaMailFermer = () => { if (resaMailEnCours) return; $("resaMailBg").classList.add("hidden"); resaMailEventId = null; resaMailInvalider(); };
   $("resaMailClose").onclick = resaMailFermer;
   $("resaMailBg").addEventListener("click", e => { if (e.target.id === "resaMailBg") resaMailFermer(); });
