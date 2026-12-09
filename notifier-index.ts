@@ -2859,8 +2859,13 @@ Deno.serve(async (req) => {
       const nombre = Number(ev.__fiche.nb_enfants);
       const formule = String(ev.theme || "");
       const capaciteIndiquee = norm(formule).match(/(?:jusqu['’]a|maximum|max\.?)[ ]*(\d+)\s+enfants?\b/);
+      const nomFormule = norm(formule.split(/[·–—|(]/, 1)[0]).replace(/^happy\s+/, "");
+      const enfantsInclus = new Map([
+        ["magic", 10], ["fantastic", 12], ["celebration", 12],
+        ["idol party", 10], ["superstar experience", 12],
+      ]);
       const inclus = capaciteIndiquee ? Number(capaciteIndiquee[1])
-        : /\bhappy\s+magic\b/.test(norm(formule)) ? 10 : null;
+        : enfantsInclus.get(nomFormule) ?? null;
       const dejaPrevus = Math.max(0, Math.floor(Number(ev.options?.enfant) || 0));
       if (!ancien.fiche_recue && ev.email && inclus !== null &&
           Number.isInteger(nombre) && nombre <= 200 && nombre > inclus + dejaPrevus) {
