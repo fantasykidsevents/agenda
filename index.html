@@ -10116,7 +10116,10 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   function renderArrivee(init) {
     const r = arrR, c = calcResa(r, resaEv), sugg = r2(Math.min(c.reste, arrN * c.soldePlace));
     $("resaArrivee").innerHTML = `<h2>${esc(r.nom)}</h2>
-      <p class="hint" style="margin:0">${c.actives} place${c.actives > 1 ? "s" : ""} réservée${c.actives > 1 ? "s" : ""}${+r.bebes ? ` + ${r.bebes} bébé${r.bebes > 1 ? "s" : ""} (gratuit)` : ""}${(r.placement || []).length ? ` · 🪑 Table ${r.placement.map(p => p.t + 1).join(" + ")}` : ""}</p>
+      <p class="hint" style="margin:0">${c.actives} place${c.actives > 1 ? "s" : ""} réservée${c.actives > 1 ? "s" : ""}${+r.bebes ? ` + ${r.bebes} bébé${r.bebes > 1 ? "s" : ""} (gratuit)` : ""}</p>
+      <div style="margin:8px 0 0;padding:7px 12px;border-radius:12px;background:#eee6ff;color:#34205f;text-align:center;font-size:clamp(25px,8vw,40px);font-weight:900;line-height:1.15">
+        ${(r.placement || []).length ? `🪑 Table${r.placement.length > 1 ? "s" : ""} ${r.placement.map(p => p.t + 1).join(" + ")}` : "Table à attribuer"}
+      </div>
       <p style="text-align:center;margin:12px 0 0"><b>Combien sont arrivés ?</b> <small class="hint">(sans les bébés)</small></p>
       <div class="stepper"><button type="button" id="arrMoins">−</button><b>${arrN}</b><button type="button" id="arrPlus">+</button></div>
       <label for="arrMontant">💶 Payé maintenant (€)</label>
