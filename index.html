@@ -9629,6 +9629,19 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("resaTitre").textContent = `🎟️ ${ev.titre || "Événement"} · ${parseISO(ev.date).toLocaleDateString("fr-BE", { day: "numeric", month: "short" })}`;
     const C = resas.map(r => ({ r, c: calcResa(r, ev) })), caps = capsDe(ev), capTot = caps.reduce((a, b) => a + b, 0);
     const actives = C.reduce((t, x) => t + x.c.actives, 0), bebes = C.filter(x => x.c.actives).reduce((t, x) => t + (+x.r.bebes || 0), 0);
+    // Les anciennes réservations et certaines annulations ne précisent pas la catégorie.
+    const categories = { adultes: 0, enfants: 0, inconnus: 0 };
+    for (const { r, c } of C) {
+      if (!c.actives) continue;
+      const adultes = Math.max(0, +r.adultes || 0);
+      const enfants = Math.max(0, +r.enfants || 0);
+      const annulees = c.places - c.actives;
+      const adultesConfirmes = Math.min(c.actives, Math.max(0, adultes - annulees));
+      const enfantsConfirmes = Math.min(c.actives - adultesConfirmes, Math.max(0, enfants - annulees));
+      categories.adultes += adultesConfirmes;
+      categories.enfants += enfantsConfirmes;
+      categories.inconnus += c.actives - adultesConfirmes - enfantsConfirmes;
+    }
     const arrives = C.reduce((t, x) => t + (+x.r.arrives || 0), 0), attendus = C.filter(x => x.c.actives).length;
     const familles = C.filter(x => x.r.arrives != null).length;
     const enc = C.reduce((t, x) => t + (+x.r.acompte_recu || 0) + (+x.r.paye_jour || 0), 0), reste = C.reduce((t, x) => t + x.c.reste, 0);
@@ -9637,6 +9650,10 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("resaStats").innerHTML = `<div class="resa-kpis">
       <div><b>${actives}/${capTot}</b><small>places réservées${bebes ? ` + ${bebes} bébé${bebes > 1 ? "s" : ""}` : ""}</small></div>
       <div><b style="color:${depassement ? "#a65b00" : disponibles ? "#17714f" : "#b4123c"}">${depassement ? "−" + depassement : disponibles}</b><small>${depassement ? "⚠️ places en trop" : disponibles ? "🎟️ places disponibles" : "🎟️ COMPLET"}</small></div>
+      <div><b>${categories.adultes}</b><small>adultes réservés</small></div>
+      <div><b>${categories.enfants}</b><small>enfants réservés</small></div>
+      <div><b>${bebes}</b><small>bébés réservés</small></div>
+      ${categories.inconnus ? `<div><b>${categories.inconnus}</b><small>places sans catégorie précise</small></div>` : ""}
       <div><b>${arrives}</b><small>arrivés · ${familles}/${attendus} familles</small></div>
       ${isResp() ? `<div><b>${euro(enc)}</b><small>encaissé (acomptes + jour J)</small></div>
       <div><b style="color:${reste ? "#b4123c" : "#17714f"}">${euro(reste)}</b><small>💰 reste à réclamer</small></div>` : ""}
