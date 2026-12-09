@@ -10088,7 +10088,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const c = calcResa(r, resaEv), autres = resas.filter(x => x.id !== r.id), avoir = r.id || r.telephone ? avoirDispo(r) : 0;
     $("resaForm").innerHTML = `<h2>${nv ? "➕ Nouvelle réservation" : "✏️ " + esc(r.nom)}</h2>
       ${coller ? `<label for="rfColle">📋 Collez le SMS ou le message Facebook</label><textarea id="rfColle" style="min-height:80px" placeholder="Bonjour, je voudrais réserver 4 places (2 adultes et 2 enfants) + 1 bébé pour le bal…"></textarea><button type="button" class="btn ghost" id="rfLire" style="width:100%;margin:6px 0">✨ Remplir automatiquement</button>` : ""}
-      <div class="row"><div><label for="rfNom">Nom</label><input id="rfNom" type="text" value="${esc(r.nom || "")}" /></div><div><label for="rfTel">Téléphone</label><input id="rfTel" type="tel" value="${esc(r.telephone || "")}" /></div></div>
+      <div class="row"><div><label for="rfNom">${nv ? "Nom de famille" : "Nom puis prénom"}</label><input id="rfNom" type="text" value="${esc(r.nom || "")}" autocomplete="${nv ? "family-name" : "off"}" />
+        ${nv ? '<label for="rfPrenom">Prénom</label><input id="rfPrenom" type="text" autocomplete="given-name" />' : ""}</div><div><label for="rfTel">Téléphone</label><input id="rfTel" type="tel" value="${esc(r.telephone || "")}" /></div></div>
       <label for="rfMail">E-mail (pour les mails de confirmation et d'acompte)</label><input id="rfMail" type="email" value="${esc(r.email || "")}" placeholder="client@exemple.be" />
       <div class="row"><div><label for="rfAd">👨 Adultes</label><input id="rfAd" type="number" min="0" inputmode="numeric" value="${r.adultes != null ? +r.adultes : (r.enfants != null ? 0 : +r.places || 1)}" /></div>
         <div><label for="rfEnf">🧒 Enfants (3 ans et +)</label><input id="rfEnf" type="number" min="0" inputmode="numeric" value="${r.enfants != null ? +r.enfants : 0}" /></div>
@@ -10103,7 +10104,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         ? `✅ Réservation confirmée le ${new Date(r.confirmee_le).toLocaleDateString("fr-BE")}${r.email ? " · mail envoyé au client" : ""}`
         : `<label class="chk" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="rfConf" /> <span><b>✅ Confirmer la réservation</b><br><small>Le client reçoit un mail : réservation OK + acompte de 50 % à verser (IBAN). Quand tu notes l'acompte reçu, il reçoit un 2e mail avec le solde à payer en liquide sur place.</small></span></label>`}</div>
       <label>👨‍👩‍👧‍👦 Ensemble avec (à la même table)</label>
-      <div class="chips" id="rfEns">${autres.filter(x => calcResa(x, resaEv).actives).map(x => `<label class="chk" style="display:inline-flex;gap:4px;margin:2px 8px 2px 0"><input type="checkbox" value="${esc(x.id)}" ${r.groupe && x.groupe === r.groupe ? "checked" : ""} />${esc(x.nom)}</label>`).join("") || `<span class="hint">Pas d'autre réservation.</span>`}</div>
+      <div class="chips" id="rfEns">${autres.filter(x => calcResa(x, resaEv).actives).sort((a, b) => String(a.nom || "").localeCompare(String(b.nom || ""), "fr-BE", { sensitivity: "base" })).map(x => `<label class="chk" style="display:inline-flex;gap:4px;margin:2px 8px 2px 0"><input type="checkbox" value="${esc(x.id)}" ${r.groupe && x.groupe === r.groupe ? "checked" : ""} />${esc(x.nom)}</label>`).join("") || `<span class="hint">Pas d'autre réservation.</span>`}</div>
       <label for="rfNotes">Notes</label><input id="rfNotes" type="text" value="${esc(r.notes || "")}" />
       ${!nv ? `<div class="sec">❌ Annulations</div>
         ${(r.annulations || []).map((a, i) => { const j = Math.round((parseISO(resaEv.date) - parseISO(a.le)) / 864e5);
@@ -10114,13 +10115,13 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <div id="rfErr" class="err"></div>
       <div class="actions">${!nv ? `<button type="button" class="btn danger" id="rfDel">Supprimer</button>` : ""}<button type="button" class="btn ghost" id="rfCancel">Annuler</button><button type="button" class="btn primary" id="rfSave">Enregistrer</button></div>`;
     $("resaFormBg").classList.remove("hidden");
-    const lire = () => { const o = { ...r, nom: $("rfNom").value.trim(), telephone: $("rfTel").value.trim() || null, places: Math.max(1, +$("rfPlaces").value || 1), adultes: Math.max(0, +$("rfAd").value || 0), enfants: Math.max(0, +$("rfEnf").value || 0), bebes: Math.max(0, +$("rfBebes").value || 0),
+    const lire = () => { const o = { ...r, nom: [$("rfNom").value, $("rfPrenom")?.value || ""].map(x => x.trim()).filter(Boolean).join(" "), telephone: $("rfTel").value.trim() || null, places: Math.max(1, +$("rfPlaces").value || 1), adultes: Math.max(0, +$("rfAd").value || 0), enfants: Math.max(0, +$("rfEnf").value || 0), bebes: Math.max(0, +$("rfBebes").value || 0),
       source: $("rfSource").value, acompte_recu: num($("rfAcompte").value), notes: $("rfNotes").value.trim() || null,
       email: ($("rfMail").value.trim() || null) };
       if ($("rfConf") && $("rfConf").checked) o.confirmee_le = new Date().toISOString();
       const ens = [...document.querySelectorAll("#rfEns input:checked")].map(x => x.value); o._ens = ens; return o; };
     if ($("rfLire")) $("rfLire").onclick = () => { const o = lireMessageResa($("rfColle").value);
-      if (o.nom) $("rfNom").value = o.nom; if (o.telephone) $("rfTel").value = o.telephone; if (o.places) { $("rfAd").value = o.adultes != null ? o.adultes : o.places; $("rfEnf").value = o.enfants != null ? o.enfants : 0; majPl(); } if (o.bebes != null) $("rfBebes").value = o.bebes; if (o.source) $("rfSource").value = o.source;
+      if (o.nom) { $("rfNom").value = o.nom; if ($("rfPrenom")) $("rfPrenom").value = ""; } if (o.telephone) $("rfTel").value = o.telephone; if (o.places) { $("rfAd").value = o.adultes != null ? o.adultes : o.places; $("rfEnf").value = o.enfants != null ? o.enfants : 0; majPl(); } if (o.bebes != null) $("rfBebes").value = o.bebes; if (o.source) $("rfSource").value = o.source;
       toast(Object.keys(o).length ? "✨ Pré-rempli : vérifiez" : "Je n'ai rien trouvé, remplissez à la main"); };
     // places payantes = adultes + enfants de 3 ans et plus (même prix) ; les moins de 3 ans sont gratuits
     function majPl() { const n = (+$("rfAd").value || 0) + (+$("rfEnf").value || 0); $("rfPlaces").value = Math.max(1, n);
