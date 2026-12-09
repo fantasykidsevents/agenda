@@ -2856,6 +2856,30 @@ Deno.serve(async (req) => {
     if (type === "UPDATE" && ev.fiche_recue && ev.fiche_recue !== ancien.fiche_recue) {
       const { data: f } = await sb.from("fiches").select("reponses").eq("evenement_id", ev.id).maybeSingle();
       ev.__fiche = f?.reponses || {};
+      const nombre = Number(ev.__fiche.nb_enfants);
+      const formule = String(ev.theme || "");
+      const capaciteIndiquee = norm(formule).match(/(?:jusqu['’]a|maximum|max\.?)[ ]*(\d+)\s+enfants?\b/);
+      const inclus = capaciteIndiquee ? Number(capaciteIndiquee[1])
+        : /\bhappy\s+magic\b/.test(norm(formule)) ? 10 : null;
+      const dejaPrevus = Math.max(0, Math.floor(Number(ev.options?.enfant) || 0));
+      if (!ancien.fiche_recue && ev.email && inclus !== null &&
+          Number.isInteger(nombre) && nombre <= 200 && nombre > inclus + dejaPrevus) {
+        const supplementaires = nombre - inclus;
+        const aAjouter = supplementaires - dejaPrevus;
+        const texte = [
+          "Bonjour,",
+          "Nous avons bien reçu votre fiche anniversaire. Votre formule comprend " + inclus +
+            " enfants et vous en avez indiqué " + nombre + ".",
+          (dejaPrevus ? dejaPrevus + " enfant(s) supplémentaire(s) figurent déjà sur votre réservation. " : "") +
+            "Le supplément à prévoir pour " + aAjouter + " enfant(s) est de " + euros0(aAjouter * 7) +
+            ", à raison de 7 € par enfant.",
+          "Si le nombre d’enfants change d’ici la fête, vous pouvez nous le signaler en répondant à ce mail.",
+          "À bientôt,\nL’équipe Fantasy Kids Events",
+        ].join("\n\n");
+        await envoyerEmail(ev.email, "Supplément pour votre animation anniversaire",
+          texte.split("\n\n").map((p) => "<p>" + esc(p).replace(/\n/g, "<br>") + "</p>").join(""),
+          texte, [], { canal: "client" });
+      }
       if (ev.__fiche.date && ev.__fiche.date !== ev.date) ev.__dateDiff = ev.__fiche.date.split("-").reverse().join("/");
       for (const m of equipe || []) if (m.responsable) cibles.push({ nom: m.prenom, role: "", type: "fiche" });
     }
