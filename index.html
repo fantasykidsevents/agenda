@@ -9639,7 +9639,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   }
   async function openResa(evId, onglet) {
     const ev = events.find(e => String(e.id) === String(evId)); if (!ev || !isResp()) return;   // tablette d'accueil : responsables uniquement
-    resaEv = ev; resaTab = onglet || (isResp() ? "liste" : "accueil"); resaSel = null; resaFiltre = "";
+    resaEv = ev; resaTab = onglet || (isResp() ? "liste" : "accueil"); resaSel = null; resaFiltre = ""; resaVerifier = false;
     listeAttenteResa = []; erreurAttenteResa = "";
     document.querySelectorAll('input[name="resaTab"]').forEach(x => { x.checked = x.value === resaTab; x.parentElement.classList.toggle("hidden", !isResp() && x.value !== "accueil" && x.value !== "tables"); });
     await Promise.all([resaReload(), chargerListeAttenteResa()]); renderResa();
@@ -9651,6 +9651,32 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   document.addEventListener("click", (e) => { const b = e.target.closest("[data-resa-accueil]"); if (b) { e.stopPropagation(); const id = b.dataset.resaAccueil; if (typeof closeJour === "function") closeJour(); openResa(id, "accueil"); } }, true);
   $("resaTabs").addEventListener("change", (e) => { resaTab = e.target.value; resaSel = null; renderResa(); });
 
+  let resaVerifier = false;
+  function raisonsResa(r, c, C) {
+    if (!c.actives) return [];
+    const tables = new Set((r.placement || []).map(p => p.t));
+    return [
+      c.reste > 0 && (+r.acompte_recu || 0) < r2(c.actives * c.P / 2) && "Acompte manquant",
+      c.aPlacer > 0 && "Places à attribuer",
+      r.groupe && tables.size > 0 && C.some(x => x.r.id !== r.id && x.c.actives &&
+        x.r.groupe === r.groupe && (x.r.placement || []).some(p => !tables.has(p.t))) && "Groupe sur plusieurs tables",
+    ].filter(Boolean);
+  }
+  function imprimerAccueil(C, ev) {
+    const page = window.open("", "_blank");
+    if (!page) { toast("Autorise l’ouverture de la page d’impression."); return; }
+    const lignes = C.filter(x => x.c.actives).sort((a, b) => String(a.r.nom || "").localeCompare(String(b.r.nom || ""), "fr-BE"))
+      .map(({ r, c }) => `<tr><td>${esc(r.nom || "")}</td><td>${esc((r.placement || []).map(p => "T" + (p.t + 1)).join(", ") || "—")}</td>
+        <td>${r.adultes == null || c.actives !== c.places ? "—" : +r.adultes || 0}</td><td>${r.enfants == null || c.actives !== c.places ? "—" : +r.enfants || 0}</td>
+        <td>${+r.bebes || 0}</td><td>${c.actives}</td><td>${esc(euro(c.reste))}</td><td>□</td></tr>`).join("");
+    page.document.write(`<!doctype html><html lang="fr"><meta charset="utf-8"><title>Liste d’accueil</title>
+      <style>body{font:14px system-ui;margin:20px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #aaa;padding:5px}td:not(:first-child){text-align:center}tr{break-inside:avoid}@media print{button{display:none}}</style>
+      <h1>${esc(ev.titre || "Événement")}</h1><p>${esc(ev.date)} · Liste d’accueil</p>
+      <button type="button" onclick="window.print()">Imprimer / enregistrer en PDF</button>
+      <table><thead><tr><th>Nom Prénom</th><th>Table</th><th>Adultes</th><th>Enfants</th><th>Bébés</th><th>Places</th><th>Solde</th><th>Arrivé</th></tr></thead>
+      <tbody>${lignes}</tbody></table><p>— dans Adultes ou Enfants indique une répartition non confirmée.</p></html>`);
+    page.document.close();
+  }
   function renderResa() {
     const ev = resaEv; if (!ev) return;
     majBarreResa();
@@ -9703,18 +9729,26 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if (resaTab === "accueil") return renderResaAccueil(C);
     // 📋 Liste (responsables)
     const q = normName(resaFiltre);
-    const L = C.filter(x => !q || normName(`${x.r.nom} ${x.r.telephone || ""}`).includes(q)).sort((a, b) => (b.c.actives > 0) - (a.c.actives > 0) || String(a.r.nom).localeCompare(String(b.r.nom), "fr"));
+    const L = C.filter(({r,c}) => !resaVerifier || raisonsResa(r,c,C).length).filter(x => !q || normName(`${x.r.nom} ${x.r.telephone || ""}`).includes(q)).sort((a, b) => (b.c.actives > 0) - (a.c.actives > 0) || String(a.r.nom).localeCompare(String(b.r.nom), "fr"));
     $("resaBody").innerHTML = `${!prixPlace(ev) ? `<div class="alert-bar gold">💡 Indiquez le prix par place ci-dessous.</div>` : ""}
       <div class="row" style="align-items:end"><div><label for="resaPrix">Prix par place (€)</label><input id="resaPrix" type="text" inputmode="decimal" value="${prixPlace(ev) ? String(prixPlace(ev)).replace(".", ",") : ""}" placeholder="0,00" /></div>
         <div><small class="hint">Acompte 50 % = ${euro(prixPlace(ev) / 2)} / place</small></div></div>
       <div class="after-btns" style="margin:8px 0"><button type="button" class="sig enc" id="resaNew">➕ Nouvelle réservation</button><button type="button" class="sig photo" id="resaColler">📋 Coller un message</button><button type="button" class="sig enc" id="resaMailOpen">💌 Mail aux participants</button><button type="button" class="sig enc" id="resaRappelOpen">🔔 Relancer les acomptes</button></div>
+      <div class="after-btns" style="margin:8px 0">
+        <button type="button" class="sig" id="resaExportAccueil">🖨️ Export accueil</button>
+        <button type="button" class="sig" id="resaVerifier" aria-pressed="${resaVerifier}">${resaVerifier ? "Toutes les réservations" : "Réservations à vérifier"} (${C.filter(({r,c}) => raisonsResa(r,c,C).length).length})</button>
+        <button type="button" class="sig" id="resaBilan">📊 Bilan</button>
+      </div>
       <input id="resaSearch" type="search" placeholder="🔎 Nom ou téléphone…" value="${esc(resaFiltre)}" />
       ${L.map(({ r, c }) => `<div class="resa-row ${c.actives ? "" : "annul"} ${r.arrives != null ? "arrive" : ""}" data-resa-edit="${esc(r.id)}">
         <div class="tx"><b>${esc(r.nom || "?")}</b>${r.source && r.source !== "manuel" ? `<span class="tag">${esc({ site: "🌐 site", sms: "💬 SMS", facebook: "📘 Facebook" }[r.source] || r.source)}</span>` : ""}${r.code_promo ? `<span class="tag ${r.code_promo_id?"ok":"or"}">🎟️ ${esc(r.code_promo)}${r.code_promo_id?" · −"+euro(c.reduction):" · à vérifier"}</span>`:""}
-          <small>${c.actives} place${c.actives > 1 ? "s" : ""}${+r.bebes ? ` + ${r.bebes} bébé${r.bebes > 1 ? "s" : ""}` : ""}${c.actives !== c.places ? ` (sur ${c.places})` : ""}${(r.placement || []).length ? " · 🪑 " + r.placement.map(p => "T" + (p.t + 1)).join("+") : c.actives ? " · 🪑 pas placé" : ""}${r.groupe ? " · 👨‍👩‍👧‍👦 groupe" : ""}</small>${badgeDernierRappel(r, c)}</div>
+          <small>${c.actives} place${c.actives > 1 ? "s" : ""}${+r.bebes ? ` + ${r.bebes} bébé${r.bebes > 1 ? "s" : ""}` : ""}${c.actives !== c.places ? ` (sur ${c.places})` : ""}${(r.placement || []).length ? " · 🪑 " + r.placement.map(p => "T" + (p.t + 1)).join("+") : c.actives ? " · 🪑 pas placé" : ""}${r.groupe ? " · 👨‍👩‍👧‍👦 groupe" : ""}</small>${badgeDernierRappel(r, c)}${resaVerifier ? `<small>${raisonsResa(r,c,C).join(" · ")}</small>` : ""}</div>
         <div class="rt">${+r.acompte_recu >= c.places * c.P / 2 - 0.005 && c.places ? `<span class="tag ok">acompte ✓</span>` : +r.acompte_recu ? `<span class="tag or">acompte ${euro(+r.acompte_recu)}</span>` : `<span class="tag ko">pas d'acompte</span>`}<br>
           ${r.arrives != null ? `<span class="tag ok">✅ ${r.arrives} arrivé${r.arrives > 1 ? "s" : ""}</span>` : ""}${c.reste ? ` <b>${euro(c.reste)}</b>` : ` <span class="tag ok">payé</span>`}</div></div>`).join("") || `<p class="hint">Aucune réservation pour l'instant.</p>`}`;
     const inp = $("resaSearch"); inp.oninput = () => { resaFiltre = inp.value; const pos = inp.selectionStart; renderResa(); const n = $("resaSearch"); n.focus(); n.setSelectionRange(pos, pos); };
+    $("resaExportAccueil").onclick = () => imprimerAccueil(C, ev);
+    $("resaVerifier").onclick = () => { resaVerifier = !resaVerifier; renderResa(); };
+    $("resaBilan").onclick = () => { closeResa(); openBilan(ev.id); };
     $("resaPrix").onchange = async () => { const v = num($("resaPrix").value); try { await store.patch(ev.id, { resa_prix: v || null }); ev.resa_prix = v || null; renderResa(); toast("💶 Prix enregistré"); } catch (err) { toast(erreurReseau(err) ? "📶 Pas de réseau : changez le prix quand le réseau revient" : "Erreur : " + (err.message || err)); } };
     $("resaNew").onclick = () => openResaForm(null);
     $("resaColler").onclick = () => openResaForm(null, true);
@@ -10973,6 +11007,12 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const encResa = R.reduce((t, r) => t + (+r.acompte_recu || 0) + (+r.paye_jour || 0), 0), reste = C.reduce((t, c) => t + c.reste, 0), avoirs = C.reduce((t, c) => t + c.avoir, 0);
     // 🛒 caisse
     const Vok = V.filter(v => !v.annulee), caisse = Vok.reduce((t, v) => t + +v.total, 0), cash = Vok.filter(v => v.mode === "cash").reduce((t, v) => t + +v.total, 0);
+    const parCategorie = new Map();
+    const categoriesCaisse = { boisson: "Bar", boutique: "Boutique", photo: "Photos" };
+    for (const vente of Vok) for (const l of vente.lignes || []) {
+      const cat = categoriesCaisse[l.cat] || l.cat || "Autres";
+      parCategorie.set(cat, (parCategorie.get(cat) || 0) + (+l.qte || 0) * (+l.prix || 0));
+    }
     const parProd = {}; Vok.forEach(v => (v.lignes || []).forEach(l => parProd[l.nom] = (parProd[l.nom] || 0) + l.qte * l.prix));
     // 🧾 dépenses & 👛 équipe
     const dep = depenses.filter(d => ids.has(String(d.evenement_id))), depTot = dep.reduce((t, d) => t + +d.montant, 0);
@@ -10985,6 +11025,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         ${reste ? `<div><b style="color:#b4123c">${euro(reste)}</b><small>💰 encore à réclamer</small></div>` : ""}<div><b>${presents}/${places}</b><small>présents / places${bebes ? ` + ${bebes} bébé${bebes > 1 ? "s" : ""}` : ""}</small></div></div>
       <div class="panel"><h3>🎟️ Réservations</h3>${ligne(`${R.length} réservation${R.length > 1 ? "s" : ""} · ${places} places`, "")}${ligne("Encaissé (acomptes + jour J)", euro(encResa))}${reste ? ligne("Reste à réclamer", euro(reste), "color:#b4123c") : ""}${avoirs ? ligne("Avoirs donnés (excusés)", euro(avoirs)) : ""}</div>
       <div class="panel"><h3>🛒 Caisse</h3>${ligne(`${Vok.length} vente${Vok.length > 1 ? "s" : ""}`, euro(caisse))}${ligne("💶 Cash", euro(cash))}${ligne("💳 SumUp", euro(r2(caisse - cash)))}
+        ${[...parCategorie].map(([cat, montant]) => ligne(esc(cat), euro(r2(montant)))).join("")}
         ${Object.entries(parProd).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, t]) => ligne(esc(k), euro(r2(t)))).join("")}</div>
       ${(() => { const c = cfgCaisse(main)._cloture || lsJ(LS_CLO(main.id), null); if (!c || c.fond == null || !c.comptage) return "";
         const compte = r2(COUPURES.reduce((t, x) => t + x * (+c.comptage[x] || 0), 0)), cashV = Vok.filter(v => v.mode === "cash").reduce((t, v) => t + +v.total, 0);
