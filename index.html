@@ -3056,6 +3056,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     <p class="hint" style="margin-top:0">Coche au fur et à mesure dans le magasin ✅ La liste est partagée : toute l'équipe gestion voit ce qui est déjà pris.</p>
     <div class="row" style="align-items:flex-end;margin-bottom:6px"><div style="flex:1"><label for="crsListe">Liste</label><select id="crsListe"></select></div>
       <div style="flex:0 0 auto"><button type="button" class="btn ghost" id="crsNouv">➕ Nouvelle liste</button></div></div>
+    <button type="button" class="btn ghost" id="crsCalc" style="width:100%;margin:4px 0 8px">✨ Calculer ce qu'il manque</button>
     <div id="crsResume" class="hint" style="font-weight:700"></div>
     <div id="crsList"></div>
     <details class="fold" id="crsAddFold" style="margin-top:12px"><summary>➕ Ajouter un article</summary>
@@ -3068,6 +3069,22 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <div class="actions"><button type="button" class="btn primary" id="crsAdd">➕ Ajouter</button></div>
     </details>
     <div class="actions" style="flex-wrap:wrap"><button type="button" class="btn ghost" id="crsVider">🧹 Retirer les articles cochés</button><button type="button" class="btn ghost" id="crsClose">Fermer</button></div>
+  </div>
+</div>
+<div id="crsCalcBg" class="sheet-bg hidden">
+  <div class="sheet">
+    <div class="grab"></div>
+    <h2>✨ Calculer ce qu'il manque</h2>
+    <p class="hint" style="margin-top:0">On prend le <b>nombre de personnes réservées</b>, on enlève ce qu'il y a déjà dans la <b>🍫 Réserve</b>, et on te propose quoi acheter. Tu peux tout corriger avant de valider.</p>
+    <div class="row">
+      <div style="flex:2"><label for="ccEv">Événement</label><select id="ccEv"></select></div>
+      <div><label for="ccPers">Personnes</label><input id="ccPers" type="number" min="0" inputmode="numeric" /></div>
+    </div>
+    <div class="row"><div><label for="ccPour">Les quantités de la liste sont prévues pour… (personnes)</label><input id="ccPour" type="number" min="1" inputmode="numeric" /></div></div>
+    <div id="ccInfo" class="hint" style="font-weight:700"></div>
+    <div id="ccList"></div>
+    <p class="err" id="ccErr"></p>
+    <div class="actions"><button type="button" class="btn ghost" id="ccAnnul">Annuler</button><button type="button" class="btn primary" id="ccOk">✅ Mettre à jour la liste</button></div>
   </div>
 </div>
 <div id="crsAchatBg" class="sheet-bg hidden">
@@ -12853,7 +12870,7 @@ ${url}
     $("crsList").innerHTML = !courses.length ? `<p class="hint">La liste est vide. Ajoute un article en bas 👇</p>` : mags.filter(m => courses.some(c => (c.magasin || "Autre") === m)).map(m => {
       const L = courses.filter(c => (c.magasin || "Autre") === m), r = L.filter(c => !c.coche).length;
       return `<div class="crs-mag"><span>${MAG_EMO[m] || "🛍️"} ${esc(m)}</span><small>${r ? r + " à prendre" : "✅ fini"}</small></div>` + L.sort((a, b) => (a.coche ? 1 : 0) - (b.coche ? 1 : 0) || (a.ordre || 0) - (b.ordre || 0)).map(c =>
-        `<label class="crs-row ${c.coche ? "ok" : ""}"><input type="checkbox" data-crs="${esc(c.id)}" ${c.coche ? "checked" : ""}/><span class="tx"><b>${esc(c.article)}</b>${c.quantite ? `<small>${esc(c.quantite)}${c.coche && c.coche_par ? " · pris par " + esc(c.coche_par) : ""}</small>` : (c.coche && c.coche_par ? `<small>pris par ${esc(c.coche_par)}</small>` : "")}</span><button type="button" class="del" data-crsdel="${esc(c.id)}" title="Supprimer">✕</button></label>`).join("");
+        `<label class="crs-row ${c.coche ? "ok" : ""}"><input type="checkbox" data-crs="${esc(c.id)}" ${c.coche ? "checked" : ""}/><span class="tx"><b>${esc(c.article)}</b>${c.quantite ? `<small>${c.coche_par === "✔ réserve" ? "✔ déjà en réserve" : (c.besoin && c.besoin !== c.quantite ? "à acheter : " : "") + esc(c.quantite)}${c.besoin && c.besoin !== c.quantite && c.coche_par !== "✔ réserve" ? ` <span style="opacity:.7">(besoin ${esc(c.besoin)})</span>` : ""}${c.coche && c.coche_par && c.coche_par !== "✔ réserve" ? " · pris par " + esc(c.coche_par) : ""}</small>` : (c.coche && c.coche_par ? `<small>pris par ${esc(c.coche_par)}</small>` : "")}</span><button type="button" class="del" data-crsdel="${esc(c.id)}" title="Supprimer">✕</button></label>`).join("");
     }).join("");
   }
   async function openCourses() { courses = await crsStore.list(); renderCourses(); $("coursesBg").classList.remove("hidden"); document.body.style.overflow = "hidden"; }
@@ -12924,7 +12941,7 @@ ${url}
     const avant = crsListe, base = courses.filter(c => (c.liste || "Liste de courses") === avant);
     crsListe = nom; lsS(LS_CRS_LISTE, nom);
     if (base.length && confirm(`Copier les ${base.length} articles de « ${avant} » dans la nouvelle liste ? (tout sera décoché)`)) {
-      try { for (const [i, c] of base.entries()) { const r = { id: uuid(), liste: nom, magasin: c.magasin, article: c.article, quantite: c.quantite, coche: false, ordre: c.ordre ?? i }; await crsStore.save(r); courses.push(r); } }
+      try { for (const [i, c] of base.entries()) { const r = { id: uuid(), liste: nom, magasin: c.magasin, article: c.article, quantite: c.besoin || c.quantite, coche: false, ordre: c.ordre ?? i }; if (c.besoin) { r.besoin = c.besoin; r.pour = c.pour || null; } await crsStore.save(r); courses.push(r); } }
       catch (err) { toast("Erreur : " + (err.message || err)); }
     }
     renderCourses(); $("crsAddFold").open = !base.length;
@@ -12933,6 +12950,74 @@ ${url}
     const art = $("crsArt").value.trim(); if (!art) { $("crsErr").textContent = "Écris l'article."; $("crsArt").focus(); return; }
     const r = { id: uuid(), liste: crsListe || "Liste de courses", magasin: $("crsMag").value, article: art, quantite: $("crsQte").value.trim() || null, coche: false, ordre: courses.length + 1 };
     try { await crsStore.save(r); courses.push(r); $("crsArt").value = ""; $("crsQte").value = ""; $("crsErr").textContent = ""; renderCourses(); $("crsArt").focus(); } catch (err) { $("crsErr").textContent = "Erreur : " + (err.message || err); }
+  };
+  // ✨ Calculer ce qu'il manque : besoin (liste prévue pour N personnes) × personnes réservées − réserve
+  const qteNum = (q) => { const m = String(q || "").match(/(\d+(?:[.,]\d+)?)/); return m ? +m[1].replace(",", ".") : null; };
+  const qteUnite = (q) => String(q || "").replace(/^[^\d]*\d+(?:[.,]\d+)?\s*/, "").trim();
+  const uniteCle = (u) => (String(u || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim().split(/\s+/)[0] || "").replace(/[sx]$/, "");
+  function resPourArticle(article) {
+    const ma = motCle(article); if (!ma.length) return [];
+    return reserve.filter(r => +r.quantite > 0).filter(r => { const mr = motCle(r.nom), n = mr.filter(w => ma.includes(w)).length; return n > 0 && n >= Math.min(2, ma.length, mr.length); });
+  }
+  let ccRows = [];
+  const crsListeCourante = () => courses.filter(c => (c.liste || "Liste de courses") === crsListe);
+  function ccEvenements() {
+    const lim = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+    return events.filter(e => e.type_evenement === "evenement" && e.date >= lim && !/^Ventes hors/i.test(e.titre || "")).sort((a, b) => a.date.localeCompare(b.date));
+  }
+  async function ccPersonnes() {
+    const ev = events.find(e => String(e.id) === $("ccEv").value); if (!ev) return;
+    $("ccInfo").textContent = "⏳ Je compte les réservations…";
+    try { const L = await resaStore.list(ev.id); const n = L.reduce((t, r) => t + calcResa(r, ev).actives, 0);
+      $("ccPers").value = n; $("ccInfo").textContent = `👥 ${n} personne${n > 1 ? "s" : ""} réservée${n > 1 ? "s" : ""} (sans les bébés). Tu peux changer le nombre si tu attends du monde en plus.`;
+    } catch (e) { $("ccInfo").textContent = "Impossible de lire les réservations : mets le nombre de personnes à la main."; }
+    ccCalcul();
+  }
+  function ccCalcul() {
+    const pers = Math.max(0, +$("ccPers").value || 0), pour = Math.max(1, +$("ccPour").value || 100);
+    ccRows = crsListeCourante().filter(c => !c.coche || c.coche_par === "✔ réserve").map(c => {
+      const base = c.besoin || c.quantite || "", n = qteNum(base), unite = qteUnite(base);
+      if (n == null) return { c, base, n: null };
+      const besoin = Math.ceil(n * pers / pour - 1e-9), uc = uniteCle(unite);
+      const res = resPourArticle(c.article), ok = res.filter(r => !uc || !uniteCle(r.unite) || uniteCle(r.unite) === uc), autre = res.filter(r => !ok.includes(r));
+      const stock = ok.reduce((t, r) => t + (+r.quantite || 0), 0);
+      return { c, base, n, unite, besoin, ok, autre, stock, acheter: Math.max(0, Math.ceil(besoin - stock - 1e-9)) };
+    });
+    $("ccList").innerHTML = !ccRows.length ? `<p class="hint">Rien à calculer : la liste est vide ou tout est déjà acheté.</p>` : ccRows.map((x, i) => x.n == null
+      ? `<div class="crs-row" style="cursor:default"><span class="tx"><b>${esc(x.c.article)}</b><small>pas de nombre dans la quantité (« ${esc(x.base || "—")} ») : on n'y touche pas</small></span></div>`
+      : `<div class="crs-row" style="cursor:default"><span class="tx"><b>${esc(x.c.article)}</b><small>besoin : ${x.besoin} ${esc(x.unite)} · en réserve : ${x.stock ? `${+x.stock.toFixed(2)} ${esc(x.unite)} (${x.ok.map(r => esc(r.nom)).join(", ")})` : "rien"}${x.autre.length ? ` · ⚠️ aussi en réserve en autre unité : ${x.autre.map(r => `${esc(r.nom)} ${+r.quantite} ${esc(r.unite || "")}`).join(", ")}` : ""}</small></span>
+        <label style="flex:0 0 auto;text-align:center;font-size:12px">à acheter<input type="number" min="0" step="1" inputmode="numeric" data-cc="${i}" value="${x.acheter}" style="width:70px;display:block" /></label></div>`).join("");
+    $("ccErr").textContent = "";
+  }
+  $("crsCalc").onclick = async () => {
+    await reserveReload().catch(() => {});
+    const evs = ccEvenements(), lc = normName(crsListe || "");
+    const choix = evs.find(e => lc.includes(normName(e.titre || "")) || (m => m.length > 0 && m.every(w => lc.includes(w)))(normName(e.titre || "").split(/\s+/).filter(w => w.length > 3)))
+      || evs.find(e => e.date >= todayISO()) || evs[evs.length - 1];
+    $("ccEv").innerHTML = evs.length ? evs.map(e => `<option value="${esc(e.id)}" ${e === choix ? "selected" : ""}>${esc(e.titre || "Événement")} · ${e.date.split("-").reverse().join("/")}</option>`).join("") : `<option value="">Aucun événement</option>`;
+    const L = crsListeCourante(); $("ccPour").value = (L.find(c => +c.pour) || {}).pour || 100; $("ccPers").value = "";
+    $("crsCalcBg").classList.remove("hidden");
+    if (choix) await ccPersonnes(); else { $("ccInfo").textContent = "Mets le nombre de personnes à la main."; ccCalcul(); }
+  };
+  $("ccEv").addEventListener("change", ccPersonnes);
+  $("ccPers").addEventListener("input", ccCalcul); $("ccPour").addEventListener("input", ccCalcul);
+  $("ccList").addEventListener("input", (e) => { const inp = e.target.closest("[data-cc]"); if (inp && ccRows[+inp.dataset.cc]) ccRows[+inp.dataset.cc].acheter = Math.max(0, +inp.value || 0); });
+  const fermerCalc = () => $("crsCalcBg").classList.add("hidden");
+  $("ccAnnul").onclick = fermerCalc; $("crsCalcBg").addEventListener("click", (e) => { if (e.target.id === "crsCalcBg") fermerCalc(); });
+  $("ccOk").onclick = async () => {
+    const pour = Math.max(1, +$("ccPour").value || 100); let nb = 0;
+    try { $("ccOk").disabled = true;
+      for (const x of ccRows) { if (x.n == null) continue;
+        const a = x.acheter, enRes = a <= 0, u = x.unite ? " " + x.unite : "";
+        const n = { ...x.c, besoin: x.base, pour, quantite: (enRes ? 0 : a) + u,
+          coche: enRes ? true : (x.c.coche_par === "✔ réserve" ? false : !!x.c.coche),
+          coche_par: enRes ? "✔ réserve" : (x.c.coche_par === "✔ réserve" ? null : x.c.coche_par || null),
+          coche_le: enRes ? new Date().toISOString() : (x.c.coche_par === "✔ réserve" ? null : x.c.coche_le || null) };
+        await crsStore.save(n); Object.assign(x.c, n); const cur = courses.find(y => y.id === n.id); if (cur && cur !== x.c) Object.assign(cur, n); nb++;
+      }
+      fermerCalc(); renderCourses(); toast(`✨ Liste mise à jour (${nb} article${nb > 1 ? "s" : ""})`);
+    } catch (err) { const m = String(err.message || err); $("ccErr").textContent = /besoin|pour|column/i.test(m) ? "Il faut d'abord passer le fichier SQL des courses dans Supabase (il ajoute 2 colonnes)." : "Erreur : " + m; }
+    finally { $("ccOk").disabled = false; }
   };
   $("crsVider").onclick = async () => {
     const ids = courses.filter(c => c.coche && (c.liste || "Liste de courses") === crsListe).map(c => c.id); if (!ids.length) { toast("Aucun article coché"); return; }
