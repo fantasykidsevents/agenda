@@ -3034,7 +3034,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     <div class="grab"></div>
     <h2>🎨 Stock des consommables</h2>
     <p class="hint" style="margin-top:0">Quand quelque chose baisse, touchez <b>🟠 Bientôt vide</b> ou <b>🔴 Vide</b> : les responsables sont prévenus. Une fois racheté : <b>✅ OK</b>.</p>
-    <div id="stockCourses"></div>
+    <div id="stockSignals"></div><div id="stockCourses"></div>
     <details id="stockMagnets" style="border:1px solid var(--violet,#a78bfa);border-radius:14px;padding:12px;margin:12px 0"><summary style="cursor:pointer;font-weight:800" id="stockMagnetSummary">🧲 Magnets</summary><div id="stockMagnetList"></div></details>
     <div id="stockList"></div>
     <div id="stockAdd" class="resp-only" style="margin-top:12px">
@@ -12428,7 +12428,54 @@ ${url}
     $("stockEmojiPaletteAdd").innerHTML=boutonsIcones(null);
     $("stockAdd").classList.toggle("hidden", !isResp());
   }
-  function openStock(rappel=false) { stockModeRappel=rappel; renderStock(); $("stockBg").classList.remove("hidden"); $("stockBg").querySelector(".sheet").scrollTop=0; if(rappel)$("stockMagnets").open=true; document.body.style.overflow = "hidden"; }
+  function stockSignalLines(raw){
+    let author="";
+    return raw.split(/\r?\n/).map(line=>{
+      const match=line.match(/^•\s*([^:]+?)\s*:\s*(.*)$/);
+      if(match)author=match[1];
+      return {author,body:(match?match[2]:line).trim()};
+    }).filter(x=>x.body);
+  }
+  let stockRequest=0;
+  async function stockSignals(){
+    const box=$("stockSignals"),token=++stockRequest;
+    box.replaceChildren();
+    if(!isResp()||DEMO)return;
+    box.textContent="Chargement des signalements…";
+    try{
+      const {data,error}=await sb.from("evenements").select("id,titre,date,materiel_manquant").not("materiel_manquant","is",null).neq("materiel_manquant","").order("date",{ascending:false});
+      if(error)throw error;
+      if(token!==stockRequest||!isResp())return;
+      box.innerHTML='<div class="courses"><b>🎒 Matériel signalé par l’équipe</b></div>';
+      const panel=box.firstChild;
+      for(const ev of data){
+        const lines=stockSignalLines(ev.materiel_manquant);
+        lines.forEach(({author,body},i)=>{
+          const row=document.createElement("div");
+          row.style.cssText="padding:10px 0;border-top:1px solid #9980bf44;overflow-wrap:anywhere";
+          row.innerHTML="<strong>"+esc(body)+"</strong><br><small>"+esc([author,ev.titre,ev.date.split("-").reverse().join("/")].filter(Boolean).join(" · "))+"</small><br>";
+          const btn=document.createElement("button");
+          btn.type="button";btn.className="sig photo";btn.textContent="✅ Réglé · Retirer";
+          btn.onclick=async()=>{
+            if(!isResp()||!confirm("Retirer ce signalement et arrêter ses rappels ?\n"+body))return;
+            btn.disabled=true;
+            const next=lines.filter((_,j)=>j!==i).map(x=>(x.author?"• "+x.author+" : ":"")+x.body).join("\n")||null;
+            try{
+              const r=await sb.from("evenements").update({materiel_manquant:next}).eq("id",ev.id).eq("materiel_manquant",ev.materiel_manquant).select("id");
+              if(r.error)throw r.error;
+              if(!r.data.length){toast("Liste modifiée, vérifiez le signalement.");await stockSignals();return;}
+              const local=events.find(e=>e.id===ev.id);
+              if(local)local.materiel_manquant=next;
+              await stockSignals();render();toast("Signalement retiré");
+            }catch(err){btn.disabled=false;toast(err.message||"Impossible de retirer le signalement");}
+          };
+          row.append(btn);panel.append(row);
+        });
+      }
+      if(panel.children.length===1)panel.append(" · Aucun en attente");
+    }catch(err){if(token===stockRequest)box.textContent="Signalements indisponibles. Rouvrez Stock pour réessayer.";}
+  }
+  function openStock(rappel=false) { stockSignals(); stockModeRappel=rappel; renderStock(); $("stockBg").classList.remove("hidden"); $("stockBg").querySelector(".sheet").scrollTop=0; if(rappel)$("stockMagnets").open=true; document.body.style.overflow = "hidden"; }
   const closeStock = () => { $("stockBg").classList.add("hidden"); document.body.style.overflow = ""; };
   $("stockBtn").onclick = () => { closeTeam(); openStock(); };
   $("stockClose").onclick = closeStock;
