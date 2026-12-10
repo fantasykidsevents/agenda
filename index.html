@@ -10631,6 +10631,13 @@ ${url}
       try { if (!navigator.onLine) throw new Error("network"); const { error } = await sb.from("ventes").upsert(v); if (error) throw error; }
       catch (e) { if (!erreurReseau(e)) throw e; lsS(VFILE, [...lsJ(VFILE, []).filter(x => x.v.id !== v.id), { v }]); majBarreCaisse(); }
     },
+    async supprimerVentes(ids, evId) {   // 🗑️ suppression définitive (ventes annulées / tests)
+      const garde = (a) => a.filter(x => !ids.includes(x.id));
+      if (DEMO) { lsS(LS_VD, garde(lsJ(LS_VD, []))); return; }
+      lsS(VFILE, lsJ(VFILE, []).filter(x => !ids.includes(x.v.id)));
+      const { error } = await sb.from("ventes").delete().in("id", ids); if (error) throw error;
+      lsS(VCACHE(evId), garde(lsJ(VCACHE(evId), [])));
+    },
     async envoyer() {
       if (DEMO || !navigator.onLine) return 0; let f = lsJ(VFILE, []), n = 0;
       while (f.length) { try { const { error } = await sb.from("ventes").upsert(f[0].v); if (error) throw error; n++; } catch (e) { if (erreurReseau(e)) break; console.error("vente non envoyée", e); } f = f.slice(1); lsS(VFILE, f); }
@@ -10715,6 +10722,15 @@ ${url}
     if (e.target.id === "payCash") return ouvrirPaiement("cash");
     if (e.target.id === "paySumup") return ouvrirPaiement("sumup");
     const rp = e.target.closest("[data-reimp]"); if (rp) { const v = ventes.find(x => x.id === rp.dataset.reimp); if (v) imprimerTicket(v, true); return; }
+    const sp = e.target.closest("[data-vsuppr]");
+    if (sp) { if (sp.dataset.sure !== "1") { sp.dataset.sure = "1"; sp.textContent = "Sûr ? (définitif)"; return; }
+      try { await caisseStore.supprimerVentes([sp.dataset.vsuppr], cxEv.id); ventes = await caisseStore.ventes(cxEv.id); renderCaisse(); toast("🗑️ Vente supprimée"); }
+      catch (err) { toast("Erreur : " + (err.message || err)); } return; }
+    if (e.target.id === "ventesPurge") {
+      const ids = ventes.filter(v => v.annulee).map(v => v.id); if (!ids.length) return;
+      if (!confirm(`Supprimer définitivement ${ids.length} vente(s) annulée(s) ?\nLeurs numéros de ticket seront libérés. Les ventes non annulées ne sont pas touchées.`)) return;
+      try { await caisseStore.supprimerVentes(ids, cxEv.id); ventes = await caisseStore.ventes(cxEv.id); renderCaisse(); toast(`🧹 ${ids.length} vente(s) supprimée(s)`); }
+      catch (err) { toast("Erreur : " + (err.message || err)); } return; }
     const an = e.target.closest("[data-vannul]");
     if (an) { if (an.dataset.sure !== "1") { an.dataset.sure = "1"; an.textContent = "Sûr ?"; return; }
       const v = ventes.find(x => x.id === an.dataset.vannul); if (v) { await caisseStore.saveVente({ ...v, annulee: true }); ventes = await caisseStore.ventes(cxEv.id); renderCaisse(); toast("Vente annulée"); } return; }
@@ -11004,9 +11020,10 @@ ${url}
     $("caisseBody").innerHTML = stockHtml + `<div class="panel" style="margin:0 0 8px"><h3>💰 Totaux par caisse</h3>
       <div class="gains-l"><span>🛒 Ventes · cash ${euro(bar.cash)} / SumUp ${euro(r2(bar.total - bar.cash))}</span><b>${euro(bar.total)}</b></div>
       <div class="gains-l"><span>🎟️ Tombola · cash ${euro(tombola.cash)} / SumUp ${euro(r2(tombola.total - tombola.cash))}</span><b>${euro(tombola.total)}</b></div></div><div class="panel" style="margin:0 0 8px"><h3>📊 Récap de l'événement</h3>${Object.entries(parProd).sort((a, b) => b[1].t - a[1].t).map(([k, x]) => `<div class="gains-l"><span>${esc(k)} × ${x.q}</span><b>${euro(r2(x.t))}</b></div>`).join("") || `<p class="hint">Aucune vente.</p>`}</div>
+      ${L.some(v => v.annulee) ? `<button type="button" class="btn ghost" id="ventesPurge" style="width:100%;margin:0 0 8px">🧹 Supprimer les ${L.filter(v => v.annulee).length} ventes annulées (tests) et libérer leurs numéros</button>` : ""}
       ${L.map(v => `<div class="resa-row ${v.annulee ? "annul" : ""}"><div class="tx"><b>N° ${v.numero} · ${euro(+v.total)}</b> <span class="tag ${v.mode === "cash" ? "ok" : ""}">${v.mode === "cash" ? "💶 cash" : "💳 SumUp"}</span>${v.annulee ? ` <span class="tag ko">annulée</span>` : ""}
         <small>${estVenteTombola(v) ? "🎟️ Tombola" : "🛒 Vente"} · ${new Date(v.created_at).toLocaleTimeString("fr-BE", { hour: "2-digit", minute: "2-digit" })} · ${esc((v.lignes || []).map(l => `${l.qte} × ${l.nom}`).join(", "))}</small></div>
-        <div class="rt"><button type="button" class="tag" data-reimp="${esc(v.id)}" style="border:0;cursor:pointer">🖨️ Duplicata</button>${v.annulee ? "" : ` <button type="button" class="tag ko" data-vannul="${esc(v.id)}" style="border:0;cursor:pointer">annuler</button>`}</div></div>`).join("")}`;
+        <div class="rt"><button type="button" class="tag" data-reimp="${esc(v.id)}" style="border:0;cursor:pointer">🖨️ Duplicata</button>${v.annulee ? ` <button type="button" class="tag ko" data-vsuppr="${esc(v.id)}" style="border:0;cursor:pointer">🗑️ supprimer</button>` : ` <button type="button" class="tag ko" data-vannul="${esc(v.id)}" style="border:0;cursor:pointer">annuler</button>`}</div></div>`).join("")}`;
   }
   function renderProduits() {
     const c = cfgCaisse(cxEv);
@@ -11504,7 +11521,10 @@ ${url}
 
   // ---------- 🧾 Ticket ESC/POS (imprimante 80 mm MUNBYN) ----------
   const CP1252 = { "€": 0x80, "‚": 0x82, "„": 0x84, "…": 0x85, "‘": 0x91, "’": 0x92, "“": 0x93, "”": 0x94, "–": 0x96, "—": 0x97, "œ": 0x9c, "Œ": 0x8c };
-  function encTxt(t) { const out = []; for (const ch of String(t).normalize("NFC")) { const c = ch.codePointAt(0); if (c < 128) out.push(c); else if (CP1252[ch]) out.push(CP1252[ch]); else if (c >= 160 && c <= 255) out.push(c); else if (c > 0xffff || /\p{Extended_Pictographic}/u.test(ch)) continue; else out.push(63); } return out; }
+  // Texte du ticket SANS accents : toutes les imprimantes 80 mm l'impriment correctement (les accents sortaient en caractères bizarres)
+  const TICKET_REMPL = { "œ": "oe", "Œ": "OE", "æ": "ae", "Æ": "AE", "’": "'", "‘": "'", "‚": ",", "“": '"', "”": '"', "„": '"', "«": '"', "»": '"', "–": "-", "—": "-", "…": "...", "°": "o", "€": "EUR", "×": "x", "\u00a0": " ", "\u202f": " ", "ß": "ss" };
+  function encTxt(t) { const out = []; const x = String(t).replace(/[œŒæÆ’‘‚“”„«»–—…°€×\u00a0\u202fß]/g, c => TICKET_REMPL[c] || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    for (const ch of x) { const c = ch.codePointAt(0); if (c >= 32 && c < 127) out.push(c); else if (c === 10) out.push(10); else if (c > 0xffff || /\p{Extended_Pictographic}/u.test(ch)) continue; else out.push(63); } return out; }
   const LARG = 48;   // caractères par ligne (80 mm)
   const pad2 = (g, d, larg = LARG) => { g = String(g); d = String(d); const n = Math.max(1, larg - g.length - d.length); return g + " ".repeat(n) + d; };
   const eur = (x) => (Math.round(x * 100) / 100).toFixed(2).replace(".", ",") + " EUR";
@@ -11541,8 +11561,9 @@ ${url}
         { c:true, t:noms.length?"Cochez 3 personnages pour chaque photo.":"À valider par l’équipe photo." });
       for (let i = 1; i <= photos; i++) {
         L.push({ t:"" }, { c:true, b:true, t:(noms.length?"":"[ ] ")+"PHOTO " + i });
+        // prénoms un peu plus grands : en gras et en double hauteur (même largeur), 3 par ligne
         for (let j = 0; j < noms.length; j += 3)
-          L.push({ t:noms.slice(j,j+3).map(n => ("[ ] " + n).padEnd(16)).join("").trimEnd() });
+          L.push({ haut:true, b:true, t:noms.slice(j,j+3).map(n => ("[ ] " + n).padEnd(16)).join("").trimEnd() });
       }
       L.push({ t:"" }, { c:true, t:"Remettez ce ticket à l’équipe photo." });
     }
@@ -11553,23 +11574,32 @@ ${url}
     
     const B = [0x1b, 0x40, 0x1b, 0x74, 16];   // init + page de codes WPC1252 (accents, €)
     if(compact){ B.push(27,97,1,...encTxt("Fantasy Kids Events"),10); } else {
-    const [w, h, b64] = LOGO_TICKET.split(","); const bits = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), W = +w, H = +h, xb = W / 8;
-    B.push(0x1b, 0x61, 1, 0x1d, 0x76, 0x30, 0, xb & 255, xb >> 8, H & 255, H >> 8, ...bits, 0x0a);   // logo (image raster)
+    const { bits, W, H } = logoTicketReduit(0.45), xb = W / 8;
+    B.push(0x1b, 0x61, 1, 0x1d, 0x76, 0x30, 0, xb & 255, xb >> 8, H & 255, H >> 8, ...bits, 0x0a);   // logo (image raster, réduit)
     }
     lignesTicket(v, ev).forEach(l => {
       if(l.coupe){B.push(27,97,0,27,69,0,29,33,0,10,10,10,29,86,66,0);return;}
-      B.push(0x1b, 0x61, l.c ? 1 : 0, 0x1b, 0x45, l.b ? 1 : 0, 0x1d, 0x21, l.big ? 0x11 : 0x00);
+      B.push(0x1b, 0x61, l.c ? 1 : 0, 0x1b, 0x45, l.b ? 1 : 0, 0x1d, 0x21, l.big ? 0x11 : l.haut ? 0x01 : 0x00);
       B.push(...encTxt(l.t), 0x0a);
     });
     B.push(0x1d, 0x21, 0, 0x1b, 0x45, 0, 0x0a, 0x0a, 0x0a, 0x1d, 0x56, 0x42, 0x00);   // avance + coupe
     return new Uint8Array(B);
   }
+  // 🖼️ Logo du ticket réduit (ex. 65 %) : on rééchantillonne l'image noir et blanc
+  function logoTicketReduit(f) {
+    const [w, h, b64] = LOGO_TICKET.split(","), src = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), W0 = +w, H0 = +h;
+    const W = Math.max(8, Math.round(W0 * f / 8) * 8), H = Math.max(1, Math.round(H0 * f)), xb0 = W0 / 8, xb = W / 8, bits = new Uint8Array(xb * H);
+    for (let y = 0; y < H; y++) { const sy = Math.min(H0 - 1, Math.floor(y / f));
+      for (let x = 0; x < W; x++) { const sx = Math.min(W0 - 1, Math.floor(x / f));
+        if (src[sy * xb0 + (sx >> 3)] & (0x80 >> (sx & 7))) bits[y * xb + (x >> 3)] |= 0x80 >> (x & 7); } }
+    return { bits, W, H };
+  }
   function apercuTicket(v, ev) {
-    const [w, h, b64] = LOGO_TICKET.split(","), bits = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), W = +w, H = +h;
+    const { bits, W, H } = logoTicketReduit(0.45);
     const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const cx = cv.getContext("2d"), im = cx.createImageData(W, H);
     for (let i = 0; i < W * H; i++) { const on = bits[i >> 3] & (0x80 >> (i & 7)); im.data.set(on ? [0, 0, 0, 255] : [255, 255, 255, 255], i * 4); }
     cx.putImageData(im, 0, 0);
-    const txt = lignesTicket(v, ev).map(l => l.coupe ? null : l.c ? " ".repeat(Math.max(0, Math.floor((LARG - l.t.length) / 2))) + l.t : l.t).map(t => t===null ? '</div><div class="ticket-prev" style="margin-top:16px">' : esc(t)).join("\n");
+    const txt = lignesTicket(v, ev).map(l => l.coupe ? null : l.haut ? `<b style="display:inline-block;transform:scaleY(1.7);transform-origin:top;margin-bottom:.7em">${esc(l.t)}</b>` : l.big ? `<b style="font-size:2em;line-height:1.25">${esc(l.c ? " ".repeat(Math.max(0, Math.floor((LARG / 2 - l.t.length) / 2))) + l.t : l.t)}</b>` : esc(l.c ? " ".repeat(Math.max(0, Math.floor((LARG - l.t.length) / 2))) + l.t : l.t)).map(t => t===null ? '</div><div class="ticket-prev" style="margin-top:16px">' : t).join("\n");
     return `<div class="ticket-prev"><img src="${cv.toDataURL()}" alt="Fantasy" />${txt}</div>`;
   }
   const impMode = () => lsJ(LS_IMP, { mode: "rawbt" }).mode;
