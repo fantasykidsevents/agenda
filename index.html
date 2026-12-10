@@ -9472,7 +9472,19 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     },
     async tout() {   // pour les avoirs (responsables)
       if (DEMO) return this._all();
-      try { const { data, error } = await sb.from("reservations").select("id,evenement_id,nom,telephone,places,acompte_recu,avoir_utilise,annulations,code_promo,code_promo_id,promo_type,promo_montant"); if (error) throw error; lsS(RESA_TOUT, data || []); return data || []; }
+      try {
+        const lignes=[];
+        for(let debut=0;;debut+=500){
+          const {data,error}=await sb.from("reservations")
+            .select("id,evenement_id,nom,telephone,email,arrives,places,acompte_recu,avoir_utilise,annulations,code_promo,code_promo_id,promo_type,promo_montant")
+            .order("id").range(debut,debut+499);
+          if(error) throw error;
+          lignes.push(...(data||[]));
+          if(!data || data.length<500) break;
+        }
+        lsS(RESA_TOUT,lignes);
+        return lignes;
+      }
       catch (e) { return lsJ(RESA_TOUT, []); }
     },
     _local(r) { const c = lsJ(RESA_CACHE(r.evenement_id), []); const i = c.findIndex(x => x.id === r.id); if (i >= 0) c[i] = r; else c.push(r); lsS(RESA_CACHE(r.evenement_id), c); },
@@ -9623,6 +9635,49 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const heure = new Intl.DateTimeFormat("fr-BE", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Brussels" });
     return `<small>Dernier rappel envoyé le ${heure.format(envoi)} · échéance le ${heure.format(limite)} ${Date.now() >= limite ? '<span class="tag or">À traiter</span>' : ""}</small>`;
   }
+  // Un événement ne compte qu'une fois, même avec plusieurs réservations.
+  function indexVisites(liste, calendrier, ev) {
+    const dates = new Map(calendrier.filter(e => e.date < ev.date && e.date <= todayISO() &&
+      e.statut !== "annule" && String(e.id)!==String(ev.id)).map(e=>[String(e.id),e]));
+    const index = new Map();
+    function contacts(r) {
+      const tel = String(r.telephone||"").replace(/\D/g,"").replace(/^(?:00)?32(?=[1-9]\d{7,8}$)/,"0");
+      const mail = String(r.email||"").trim().toLowerCase();
+      return [tel.length>=9 ? tel : null, /^.+@.+\..+$/.test(mail) ? mail : null].filter(Boolean);
+    }
+    for(const r of liste){
+      const e=dates.get(String(r.evenement_id));
+      if(!e || !(+r.arrives>0) || !calcResa(r,e).actives) continue;
+      for(const cle of contacts(r)){
+        if(!index.has(cle)) index.set(cle,new Map());
+        index.get(cle).set(e.id,e);
+      }
+    }
+    return r => [...new Map(contacts(r).flatMap(k=>[...(index.get(k)||[])])).values()]
+      .sort((a,b)=>b.date.localeCompare(a.date));
+  }
+  let visitesFamille = ()=>[];
+  function badgeVisites(r){
+    const visites=visitesFamille(r);
+    if(!visites.length || !isResp())return "";
+    return `<details data-visites style="margin-top:5px"><summary class="tag ${visites.length>=2?"ok":""}" style="cursor:pointer">${visites.length>=2?"⭐ Fidèle · ":""}Historique (${visites.length}) ▾</summary>
+      <small>Présences liées au téléphone ou à l’e-mail</small>
+      ${visites.map(e=>`<small style="display:block">${esc(e.date.split("-").reverse().join("/"))} · ${esc(e.titre||"Événement")}</small>`).join("")}</details>`;
+  }
+  function absencesAccueil(liste,ev){
+    if(!isResp())return "";
+    if(!liste)return '<p class="hint">Pointages indisponibles.</p>';
+    let absents=0, partiels=0;
+    const lignes=[];
+    for(const r of liste){
+      const prevus=calcResa(r,ev).actives, presents=Math.max(0,+r.arrives||0);
+      if(presents>=prevus)continue;
+      if(presents)partiels+=prevus-presents; else absents+=prevus;
+      lignes.push(`<div class="gains-l"><span>${esc(r.nom||"Famille")}</span><b>${presents ? presents+"/"+prevus+" présents" : prevus+" sans pointage"}</b></div>`);
+    }
+    return `<details class="panel" style="margin:10px 0;padding:12px"><summary style="cursor:pointer;font-weight:800">Absents · ${absents+partiels} place(s) sans pointage</summary>
+      <p class="hint">${absents} dans les réservations sans arrivée, ${partiels} dans les groupes partiellement arrivés. Hors bébés et annulations. Vérifier les pointages avant de conclure à une absence.</p>${lignes.join("")}</details>`;
+  }
   async function resaReload() {
     if (!resaEv) return;
     try { resas = await resaStore.list(resaEv.id); } catch (e) { console.error(e); resas = []; }
@@ -9635,7 +9690,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       placesParEvenement.set(String(resaEv.id), reservees);
       if (view === "cal") renderCal(); else if (view === "list") renderList();
     }
-    if (isResp()) { try { resasTout = await resaStore.tout(); } catch (e) { resasTout = resas; } }
+    if (isResp()) { try { resasTout = await resaStore.tout(); } catch (e) { resasTout = resas; } if(resaEv) visitesFamille=indexVisites(resasTout,events,resaEv); }
   }
   async function openResa(evId, onglet) {
     const ev = events.find(e => String(e.id) === String(evId)); if (!ev || !isResp()) return;   // tablette d'accueil : responsables uniquement
@@ -9755,7 +9810,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <input id="resaSearch" type="search" placeholder="🔎 ${avecPrenoms(resaEv) ? "Nom, prénom enfant, téléphone…" : "Nom ou téléphone…"}" value="${esc(resaFiltre)}" />
       ${L.map(({ r, c }) => `<div class="resa-row ${c.actives ? "" : "annul"} ${r.arrives != null ? "arrive" : ""}" data-resa-edit="${esc(r.id)}">
         <div class="tx"><b>${esc(r.nom || "?")}</b>${r.source && r.source !== "manuel" ? `<span class="tag">${esc({ site: "🌐 site", sms: "💬 SMS", facebook: "📘 Facebook" }[r.source] || r.source)}</span>` : ""}${r.code_promo ? `<span class="tag ${r.code_promo_id?"ok":"or"}">🎟️ ${esc(r.code_promo)}${r.code_promo_id?" · −"+euro(c.reduction):" · à vérifier"}</span>`:""}
-          <small>${c.actives} place${c.actives > 1 ? "s" : ""}${+r.bebes ? ` + ${r.bebes} bébé${r.bebes > 1 ? "s" : ""}` : ""}${c.actives !== c.places ? ` (sur ${c.places})` : ""}${(r.placement || []).length ? " · 🪑 " + r.placement.map(p => "T" + (p.t + 1)).join("+") : c.actives ? " · 🪑 pas placé" : ""}${r.groupe ? " · 👨‍👩‍👧‍👦 groupe" : ""}</small>${badgeDernierRappel(r, c)}${resaVerifier ? `<small>${raisonsResa(r,c,C).join(" · ")}</small>` : ""}</div>
+          <small>${c.actives} place${c.actives > 1 ? "s" : ""}${+r.bebes ? ` + ${r.bebes} bébé${r.bebes > 1 ? "s" : ""}` : ""}${c.actives !== c.places ? ` (sur ${c.places})` : ""}${(r.placement || []).length ? " · 🪑 " + r.placement.map(p => "T" + (p.t + 1)).join("+") : c.actives ? " · 🪑 pas placé" : ""}${r.groupe ? " · 👨‍👩‍👧‍👦 groupe" : ""}</small>${badgeVisites(r)}${badgeDernierRappel(r, c)}${resaVerifier ? `<small>${raisonsResa(r,c,C).join(" · ")}</small>` : ""}</div>
         <div class="rt">${+r.acompte_recu >= c.places * c.P / 2 - 0.005 && c.places ? `<span class="tag ok">acompte ✓</span>` : +r.acompte_recu ? `<span class="tag or">acompte ${euro(+r.acompte_recu)}</span>` : `<span class="tag ko">pas d'acompte</span>`}<br>
           ${r.arrives != null ? `<span class="tag ok">✅ ${r.arrives} arrivé${r.arrives > 1 ? "s" : ""}</span>` : ""}${c.reste ? ` <b>${euro(c.reste)}</b>` : ` <span class="tag ok">payé</span>`}</div></div>`).join("") || `<p class="hint">Aucune réservation pour l'instant.</p>`}`;
     const inp = $("resaSearch"); inp.oninput = () => { resaFiltre = inp.value; const pos = inp.selectionStart; renderResa(); const n = $("resaSearch"); n.focus(); n.setSelectionRange(pos, pos); };
@@ -10043,6 +10098,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   }
   $("resaBody").addEventListener("click", async (e) => {
     if (!resaEv) return;
+    if(e.target.closest("[data-visites]"))return;
     const ed = e.target.closest("[data-resa-edit]"); if (ed) { if (isResp()) openResaForm(resas.find(r => String(r.id) === ed.dataset.resaEdit)); return; }
     const ar = e.target.closest("[data-resa-arr]"); if (ar) { openArrivee(resas.find(r => String(r.id) === ar.dataset.resaArr)); return; }
     if (resaTab !== "tables") return;
@@ -10192,7 +10248,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         String(a[0].r.nom).localeCompare(String(b[0].r.nom), "fr"));
     $("resaBody").innerHTML = `<input id="resaSearch" type="search" placeholder="🔎 ${avecPrenoms(resaEv) ? "Nom, prénom enfant, téléphone…" : "Nom ou téléphone…"}" value="${esc(resaFiltre)}" style="font-size:18px" />
       ${L.map(g => (g.length > 1 ? `<div class="hint"><b>${g.length} réservations liées · ${euro(g.reduce((total, x) => total + x.c.reste, 0))} restant</b></div>` : "") + g.map(({ r, c }) => `<div class="resa-row ${r.arrives != null ? "arrive" : ""}" data-resa-arr="${esc(r.id)}">
-        <div class="tx"><b style="font-size:17px">${r.arrives != null ? "✅ " : ""}${esc(r.nom)}</b><small>${c.actives} place${c.actives > 1 ? "s" : ""}${+r.bebes ? ` + ${r.bebes} bébé${r.bebes > 1 ? "s" : ""}` : ""}${(r.placement || []).length ? " · 🪑 Table " + r.placement.map(p => p.t + 1).join(" + ") : ""}</small></div>
+        <div class="tx"><b style="font-size:17px">${r.arrives != null ? "✅ " : ""}${esc(r.nom)}</b><small>${c.actives} place${c.actives > 1 ? "s" : ""}${+r.bebes ? ` + ${r.bebes} bébé${r.bebes > 1 ? "s" : ""}` : ""}${(r.placement || []).length ? " · 🪑 Table " + r.placement.map(p => p.t + 1).join(" + ") : ""}</small>${badgeVisites(r)}</div>
         <div class="rt">${r.arrives != null ? `${r.arrives} arrivé${r.arrives > 1 ? "s" : ""}${c.reste ? `<br><b style="color:#b4123c">reste ${euro(c.reste)}</b>` : ""}` : c.reste ? `à encaisser<br><b>${euro(Math.min(c.reste, c.actives * c.soldePlace))}</b>` : `<span class="tag ok">déjà payé</span>`}</div></div>`).join("")).join("") || `<p class="hint">Aucune réservation trouvée.</p>`}`;
     const inp = $("resaSearch"); inp.oninput = () => { resaFiltre = inp.value; const pos = inp.selectionStart; renderResa(); const n = $("resaSearch"); n.focus(); n.setSelectionRange(pos, pos); };
     optionsPlan();
@@ -10502,8 +10558,10 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if (caisseTab === "produits") return renderProduits();
     if (caisseTab === "cloture") return renderCloture();
     const P = produitsEv(ev).filter(p => caisseTab === "tombola" ? p.categorie === "tombola" : p.categorie !== "tombola");
+    const favoris=favorisVentes(P,ok);
+    const ordre=[...favoris,...P.filter(p=>!favoris.includes(p))];
     const clo = clotureDe(ev), fondCaisse = caisseTab === "tombola" ? (clo.tombola || {}) : clo;
-    $("caisseBody").innerHTML = (fondCaisse.fond == null && fondCaisse.fondDetail == null ? `<div class="alert-bar gold" data-goclo style="cursor:pointer">💶 Fond de caisse pas encore indiqué → touchez ici</div>` : "") + `<div class="caisse-grid">${P.map(p => { const r = resteDe(p); return `<button type="button" class="prod cat-${esc(p.categorie)}" data-prod="${esc(p.id)}" ${r != null && r <= 0 ? "disabled" : ""}><span class="e">${caisseVisuel(p)}</span><b>${esc(p.nom)}</b><small>${p.prix == null ? "prix libre" : euro(p.prix)}${p.note ? " · " + esc(p.note) : ""}</small>${r != null ? `<span class="tag ${r <= 0 ? "ko" : r <= seuilBas(p) ? "or" : ""}" style="display:table;margin:3px auto 0">${r <= 0 ? "épuisé" : "reste " + r}</span>` : ""}</button>`; }).join("")}</div>
+    $("caisseBody").innerHTML = (fondCaisse.fond == null && fondCaisse.fondDetail == null ? `<div class="alert-bar gold" data-goclo style="cursor:pointer">💶 Fond de caisse pas encore indiqué → touchez ici</div>` : "") + `<div class="caisse-grid">${ordre.map(p => { const r = resteDe(p); return `<button type="button" class="prod cat-${esc(p.categorie)}" data-prod="${esc(p.id)}" ${r != null && r <= 0 ? "disabled" : ""}><span class="e">${caisseVisuel(p)}</span><b>${favoris.includes(p)?"⭐ ":""}${esc(p.nom)}</b><small>${p.prix == null ? "prix libre" : euro(p.prix)}${p.note ? " · " + esc(p.note) : ""}</small>${r != null ? `<span class="tag ${r <= 0 ? "ko" : r <= seuilBas(p) ? "or" : ""}" style="display:table;margin:3px auto 0">${r <= 0 ? "épuisé" : "reste " + r}</span>` : ""}</button>`; }).join("")}</div>
       <div class="panier">${panier.length ? panier.map((l, i) => `<div class="l"><span>${esc(l.nom)} <small>${euro(l.prix)}</small></span><button type="button" data-pm="${i}">−</button><b style="min-width:26px;text-align:center">${l.qte}</b><button type="button" data-pp="${i}">+</button><b style="min-width:70px;text-align:right">${euro(r2(l.prix * l.qte))}</b></div>`).join("") : `<p class="hint" style="margin:4px 0">Touchez les produits pour remplir le panier.</p>`}
         <div class="tot"><span>Total</span><span>${euro(totPanier())}</span></div>
         <div class="pay-btns"><button type="button" class="btn primary" id="payCash" ${panier.length ? "" : "disabled"}>💶 Cash</button><button type="button" class="btn primary" id="paySumup" ${panier.length ? "" : "disabled"}>💳 SumUp</button></div>
@@ -10536,16 +10594,34 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if (an) { if (an.dataset.sure !== "1") { an.dataset.sure = "1"; an.textContent = "Sûr ?"; return; }
       const v = ventes.find(x => x.id === an.dataset.vannul); if (v) { await caisseStore.saveVente({ ...v, annulee: true }); ventes = await caisseStore.ventes(cxEv.id); renderCaisse(); toast("Vente annulée"); } return; }
   });
+  function detailMonnaie(montant){
+    let reste=Math.round(montant*100);
+    if(!Number.isSafeInteger(reste)||reste<=0)return "";
+    const morceaux=[];
+    for(const valeur of COUPURES){
+      const cents=Math.round(valeur*100), qte=Math.floor(reste/cents);
+      if(!qte)continue;
+      reste%=cents;
+      const billet=valeur>=5;
+      morceaux.push(`<span style="display:inline-flex;align-items:center;gap:4px;font-size:17px;font-weight:800">${qte} × <span style="display:grid;place-items:center;background:${billet?"#d2f3df":"#ffe6a3"};color:#232038;border:2px solid ${billet?"#469374":"#bb861d"};border-radius:${billet?"6px":"50%"};width:${billet?68:47}px;height:${billet?35:47}px">${valeur>=1?valeur+" €":cents+" c"}</span></span>`);
+    }
+    return '<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:8px 0" aria-label="Suggestion de monnaie">'+morceaux.join("")+'</div>';
+  }
+  function favorisVentes(produits, transactions){
+    return produits.filter(p=>resteDe(p)==null || resteDe(p)>0)
+      .map(p=>({p,n:vendusDe(p.id,transactions)})).filter(x=>x.n>0)
+      .sort((a,b)=>b.n-a.n).slice(0,3).map(x=>x.p);
+  }
   function ouvrirPaiement(mode) {
     const tot = totPanier();
     $("caissePay").innerHTML = mode === "cash" ? `<h2>💶 Cash · ${euro(tot)}</h2>
         <label for="payRecu">Reçu du client (€)</label><input id="payRecu" type="text" inputmode="decimal" class="big-money" value="${String(tot).replace(".", ",")}" />
         <div class="quick">${[...new Set([tot, 5, 10, 20, 50].filter(x => x >= tot))].map(x => `<button type="button" data-recu="${x}">${x === tot ? "Compte juste" : euro(x)}</button>`).join("")}</div>
-        <div class="rendu" id="payRendu">À rendre : 0,00 €</div>`
+        <div class="rendu" id="payRendu">À rendre : 0,00 €</div><div id="payDetail"></div>`
       : `<h2>💳 SumUp · ${euro(tot)}</h2><p class="hint">Faites payer ${euro(tot)} sur le terminal SumUp, puis validez quand le paiement est accepté ✅.</p>`;
     $("caissePay").innerHTML += `<div class="actions"><button type="button" class="btn ghost" id="payAnnul">Retour</button><button type="button" class="btn primary" id="payOk">✅ Valider et imprimer</button></div>`;
     $("caissePayBg").classList.remove("hidden");
-    const maj = () => { const r = num($("payRecu").value); $("payRendu").textContent = r >= tot ? `À rendre : ${euro(r2(r - tot))}` : `Il manque ${euro(r2(tot - r))}`; $("payRendu").style.color = r >= tot ? "#17714f" : "#b4123c"; };
+    const maj = () => { const r = num($("payRecu").value); $("payDetail").innerHTML=detailMonnaie(r-tot); $("payRendu").textContent = r >= tot ? `À rendre : ${euro(r2(r - tot))}` : `Il manque ${euro(r2(tot - r))}`; $("payRendu").style.color = r >= tot ? "#17714f" : "#b4123c"; };
     if (mode === "cash") { $("payRecu").oninput = maj; maj(); $("caissePay").querySelectorAll("[data-recu]").forEach(b => b.onclick = () => { $("payRecu").value = String(b.dataset.recu).replace(".", ","); maj(); }); }
     $("payAnnul").onclick = () => $("caissePayBg").classList.add("hidden");
     $("payOk").onclick = async () => {
@@ -11021,9 +11097,9 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const cash = ventes.filter(v => !v.annulee && v.mode === "cash");
     const cashVentes = cash.filter(v => !estVenteTombola(v)).reduce((t, v) => t + +v.total, 0);
     const cashTombola = cash.filter(estVenteTombola).reduce((t, v) => t + +v.total, 0);
-    let cashAccueil = 0;
-    try { cashAccueil = (await resaStore.list(ev.id)).filter(r => r.mode_paiement === "cash").reduce((t, r) => t + (+r.paye_jour || 0), 0); } catch (e) {}
-    return { cashVentes: r2(cashVentes), cashTombola: r2(cashTombola), cashAccueil: r2(cashAccueil) };
+    let cashAccueil = 0, pointages=null;
+    try { pointages=await resaStore.list(ev.id); cashAccueil = pointages.filter(r => r.mode_paiement === "cash").reduce((t, r) => t + (+r.paye_jour || 0), 0); } catch (e) {}
+    return { pointages, cashVentes: r2(cashVentes), cashTombola: r2(cashTombola), cashAccueil: r2(cashAccueil) };
   }
   async function renderCloture() {
     const ev = cxEv, clo = clotureDe(ev), type = clotureMode;
@@ -11054,6 +11130,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <button type="button" class="btn ${type === "tombola" ? "primary" : "ghost"}" data-cloture-mode="tombola" style="flex:1">🎟️ Caisse tombola</button>
     </div>
     <p class="hint" style="margin:0 0 12px">${type === "tombola" ? "Cette caisse contient uniquement les ventes de tickets tombola. Son fond et son comptage sont indépendants." : "Caisse des ventes hors tombola. Les espèces encaissées à l’accueil peuvent être ajoutées si elles sont dans cette caisse."}</p>
+    ${type==="vente" && !estNM(ev) ? absencesAccueil(A.pointages,ev) : ""}
     <div class="panel" style="margin:0 0 8px"><h3>1️⃣ Fond de caisse au début : ${euro(fond)}</h3>
       <p class="hint">Indique le nombre de billets et de pièces mis dans cette caisse avant les ventes. Le total se calcule automatiquement.</p>
       ${ancien ? `<div class="alert-bar gold">Ancien fond enregistré : <b>${euro(+etat.fond || 0)}</b>. Dès que tu modifies une coupure ci-dessous, le détail remplacera cet ancien montant.</div>` : ""}
@@ -11202,6 +11279,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <p class="hint" style="margin-top:0">${groupe.map(e => `${parseISO(e.date).toLocaleDateString("fr-BE", { weekday: "short", day: "numeric", month: "short" })} ${/montage/i.test(e.titre) ? "(montage)" : ""}`).join(" · ")}</p>
       <div class="resa-kpis"><div><b style="color:${res >= 0 ? "#17714f" : "#b4123c"}">${euro(res)}</b><small>résultat (encaissé − dépenses − équipe)</small>${entrees>0 ? `<small>Marge sur encaissements · ${(100*res/entrees).toLocaleString("fr-BE",{maximumFractionDigits:1})} %</small>` : ""}</div>
         ${reste ? `<div><b style="color:#b4123c">${euro(reste)}</b><small>💰 encore à réclamer</small></div>` : ""}<div><b>${presents}/${places}</b><small>présents / places${bebes ? ` + ${bebes} bébé${bebes > 1 ? "s" : ""}` : ""}</small></div></div>
+      ${!estNM(main) ? absencesAccueil(R.filter(r=>String(r.evenement_id)===String(main.id)),main) : ""}
       <div class="panel"><h3>🎟️ Réservations</h3>${ligne(`${R.length} réservation${R.length > 1 ? "s" : ""} · ${places} places`, "")}${ligne("Encaissé (acomptes + jour J)", euro(encResa))}${reste ? ligne("Reste à réclamer", euro(reste), "color:#b4123c") : ""}${avoirs ? ligne("Avoirs donnés (excusés)", euro(avoirs)) : ""}</div>
       <div class="panel"><h3>🛒 Caisse</h3>${ligne(`${Vok.length} vente${Vok.length > 1 ? "s" : ""}`, euro(caisse))}${ligne("💶 Cash", euro(cash))}${ligne("💳 SumUp", euro(r2(caisse - cash)))}
         ${[...parCategorie].map(([cat, montant]) => ligne(esc(cat), euro(r2(montant)))).join("")}
@@ -11293,7 +11371,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   }
   async function imprimerTicket(v, reimp) {
     const ev = events.find(e => String(e.id) === String(v.evenement_id)) || cxEv, mode = impMode();
-    $("caissePay").innerHTML = `<h2>🧾 Ticket n° ${v.numero}${v.mode === "cash" && +v.rendu > 0 ? ` · rendre ${euro(+v.rendu)}` : ""}</h2>${apercuTicket({...v,duplicata:!!reimp}, ev)}
+    $("caissePay").innerHTML = `<h2>🧾 Ticket n° ${v.numero}${v.mode === "cash" && +v.rendu > 0 ? ` · rendre ${euro(+v.rendu)}` : ""}</h2>${!reimp && v.mode==="cash" ? detailMonnaie(v.rendu) : ""}${apercuTicket({...v,duplicata:!!reimp}, ev)}
       <div class="actions"><button type="button" class="btn ghost" id="tkReimp">🖨️ Réimprimer</button><button type="button" class="btn primary" id="tkOk">Vente suivante ✨</button></div>`;
     $("caissePayBg").classList.remove("hidden");
     $("tkOk").onclick = () => $("caissePayBg").classList.add("hidden");
