@@ -9930,6 +9930,28 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       </div>`).join("") || "Aucun mail envoyé pour cet événement.";
     } catch (err) { if (resaMailEventId === evId) zone.textContent = "Historique indisponible : " + (err.message || err); }
   }
+  const rubriquesAvis=[["note","Général"],["animations","Personnages et animations"],["accueil","Accueil et organisation"]];
+  function avisFaible(m){return rubriquesAvis.some(([k])=>m[k]!=null && m[k]<=3)}
+  function statsAvis(mots){
+    const avis=mots.filter(m=>m.note!=null),retours=avis.filter(m=>m.retour);
+    if(!avis.length)return '<p class="hint">Aucune note pour le moment.</p>';
+    const moyennes=rubriquesAvis.map(([k,t])=>{
+      const valeurs=avis.filter(m=>m[k]!=null);
+      const moyenne=valeurs.length?(valeurs.reduce((s,m)=>s+m[k],0)/valeurs.length).toLocaleString("fr-BE",{maximumFractionDigits:2})+" / 5":"—";
+      return `<div class="gains-l"><span>${t} (${valeurs.length})</span><b>${moyenne}</b></div>`;
+    }).join("");
+    const oui=retours.filter(m=>m.retour==="Oui").length;
+    return `<div style="text-align:left"><b>⭐ ${avis.length} avis · 🟠 ${avis.filter(avisFaible).length} à examiner</b>${moyennes}
+      <p>${retours.length?Math.round(100*oui/retours.length)+" % souhaitent revenir ("+oui+"/"+retours.length+" réponses)":"Aucune réponse sur le retour"}</p></div>`;
+  }
+  function ligneAvis(m){
+    const notes=rubriquesAvis.filter(([k])=>m[k]!=null).map(([k,t])=>t+" "+Number(m[k])+"/5");
+    return `<article style="border-top:1px solid #aa99bc;margin-top:12px;padding:12px 0;overflow-wrap:anywhere">
+      ${avisFaible(m)?'<b class="tag or">🟠 À examiner</b> ':""}<b>${esc(m.signature||"Anonyme")}</b> · <small>${new Date(m.cree).toLocaleString("fr-BE")}</small>
+      <div>${notes.join(" · ")}</div>${m.retour?"Retour envisagé · "+esc(m.retour):""}
+      ${m.precision_avis?`<div style="border-left:4px solid #ef902c;padding-left:9px;white-space:pre-wrap"><b>${esc(m.raisons?.join(", ")||"À améliorer")}</b><br>${esc(m.precision_avis)}</div>`:""}
+      <div style="white-space:pre-wrap">${esc(m.mot)}</div></article>`;
+  }
   async function panneauLivre(ev,action="lire"){
     const zone=$("livreZone");
     if(!isResp()||!zone||ev!==resaEv)return;
@@ -9949,16 +9971,16 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         zone.querySelector("button").onclick=()=>panneauLivre(ev,"creer");return;
       }
       const url=lien(livre.jeton);
-      const {data:mots,error:err}=await sb.from("mots_fantasy").select("signature,mot,cree").eq("evenement_id",ev.id).order("cree",{ascending:false});
+      const {data:mots,error:err}=await sb.from("mots_fantasy").select("signature,mot,cree,note,animations,accueil,retour,raisons,precision_avis").eq("evenement_id",ev.id).order("cree",{ascending:false});
       if(err)throw err;
       if(!zone.isConnected||ev!==resaEv)return;
-      zone.innerHTML=`<div style="text-align:center"><h3>${livre.ouvert?"Livre ouvert":"Livre fermé"} · ${mots.length} message(s)</h3>
+      zone.innerHTML=`<div style="text-align:center"><h3>${livre.ouvert?"Livre ouvert":"Livre fermé"} · ${mots.length} contribution(s)</h3>${statsAvis(mots)}
         ${livre.ouvert?`<div id="livreQR"></div><a target="_blank" rel="noopener" href="${esc(url)}">Voir la page des familles</a>
         <input aria-label="Lien du livre" readonly id="livreURL" value="${esc(url)}"><button type="button" class="btn ghost" id="copieLivre">Copier le lien</button>
         <button type="button" class="btn primary" id="merciLivre">💌 Préparer les remerciements</button>`:""}
         <button type="button" class="btn ghost" id="majLivre">Actualiser</button>
         <button type="button" class="btn ghost" id="etatLivre">${livre.ouvert?"Fermer le livre":"Rouvrir le livre"}</button></div>
-        ${mots.map(m=>`<article style="border-top:1px solid #aa99bc;margin-top:12px;padding:12px 0;overflow-wrap:anywhere"><b>${esc(m.signature||"Anonyme")}</b> · <small>${new Date(m.cree).toLocaleString("fr-BE")}</small><div style="white-space:pre-wrap">${esc(m.mot)}</div></article>`).join("")}`;
+        ${mots.map(ligneAvis).join("")}`;
       $("majLivre").onclick=()=>panneauLivre(ev);
       $("etatLivre").onclick=async()=>{
         const {error}=await sb.from("livres_fantasy").update({ouvert:!livre.ouvert}).eq("evenement_id",ev.id);
@@ -9978,7 +10000,7 @@ Merci d’avoir partagé « ${ev.titre} » avec nous ! 💜
 
 Toute l’équipe de Fantasy Kids Events espère que vous êtes repartis avec de la magie plein les yeux.
 
-Quel moment a le plus fait sourire votre famille ? Vous pouvez nous raconter votre souvenir dans notre livre d’or privé en suivant ce lien :
+Quel moment a le plus fait sourire votre famille ? Vous pouvez noter l’événement et nous laisser un petit mot dans notre livre d’or privé en suivant ce lien :
 
 ${url}
 
