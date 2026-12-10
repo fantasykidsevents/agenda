@@ -672,6 +672,17 @@
   .opt-row .qt b{min-width:22px;text-align:center}
 background:#fff;border-radius:14px;padding:10px 12px;margin-bottom:10px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
   .dem-row .actions{margin-top:8px}
+  .res-badge{display:inline-block;min-width:18px;margin-left:6px;padding:0 6px;border-radius:9px;background:#ff3b5c;color:#fff;font:800 12px/18px system-ui;vertical-align:middle}.res-badge:empty{display:none}
+  .res-row{display:flex;align-items:center;gap:8px;background:#fff;border-radius:14px;padding:9px 10px;margin-bottom:7px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .res-row .em{font-size:24px;flex:0 0 auto}.res-row .tx{flex:1;min-width:0}.res-row .tx b{display:block;overflow-wrap:anywhere}
+  .res-row .tx small{display:block;color:#7a6f96}.res-row .qt{display:flex;align-items:center;gap:4px;flex:0 0 auto}
+  .res-row .qt button{width:30px;height:30px;border-radius:50%;border:0;background:#efe7ff;color:#5b2ba8;font-size:17px;font-weight:800}
+  .res-row .qt b{min-width:26px;text-align:center}
+  .res-row.perime{box-shadow:inset 4px 0 0 #e0244d,0 1px 4px rgba(0,0,0,.06)}.res-row.bientot{box-shadow:inset 4px 0 0 #f0a020,0 1px 4px rgba(0,0,0,.06)}.res-row.vide{opacity:.55}
+  .res-date.perime{color:#c2183f;font-weight:800}.res-date.bientot{color:#a66300;font-weight:800}
+  .res-alerte{border-radius:14px;padding:10px 12px;margin:6px 0;font-size:14px}.res-alerte.rouge{background:#ffe8ee;color:#8f1634}.res-alerte.orange{background:#fff4df;color:#7a4b00}
+  .res-cat{font-weight:800;margin:12px 2px 6px;color:#5b2ba8}
+  body.dark .res-row{background:#251f36}body.dark .res-alerte.rouge{background:#3d1622;color:#ffb3c4}body.dark .res-alerte.orange{background:#3a2c10;color:#ffd58a}
   .lu-par{text-align:right;font-size:11.5px;color:#8a80a6;margin:2px 10px 6px}
   .devis-box{background:#f6efff;border-radius:16px;padding:12px 14px;margin:12px 0}
   body.dark .devis-box{background:#2c2540}
@@ -2118,7 +2129,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     <!-- Vue Chiffres (responsables) -->
     <section id="viewStats" class="hidden">
       <div class="fk-gestion-heading"><div><span class="fk-kicker">FANTASY KIDS EVENTS · ESPACE RESPONSABLE</span><h2>✨ Mon bureau</h2><p>Les bons outils, au bon endroit.</p></div><span class="fk-gestion-spark" aria-hidden="true">✦</span></div>
-<div class="simple-groups" id="simpleGestion"><details class="simple-group"><summary>📋 À faire</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gTodoHome"><span>📋</span>Mes tâches à traiter</button><button type="button" class="evt-tile" id="gGardien"><span>🛡️</span>Contrôles à vérifier</button><button type="button" id="gDevis" class="evt-tile" >📜 Devis clients · Réponses et relances</button></div></details><details class="simple-group"><summary>🎭 Prestations</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gBilans"><span>📝</span>Bilans</button><button type="button" class="evt-tile" id="gIncidents"><span>⚠️</span>Incidents</button><button type="button" class="evt-tile hidden" id="fkTrash" style="grid-column:1/-1"><span>🗑️</span>Corbeille des demandes</button></div></details><details class="simple-group"><summary>🎪 Événements</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gEvts"><span>🎪</span>Événements</button><button type="button" id="gRegie" class="evt-tile" >🎛️ Régie des événements</button><button type="button" id="gPromo" class="evt-tile" >🎟️ Codes promo · Événements</button></div></details><details class="simple-group"><summary>👥 Équipe</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gEquipe"><span>👥</span>Équipe</button><button type="button" class="evt-tile" id="gInfos"><span>📣</span>Infos équipe</button><button type="button" class="evt-tile" id="gPolls"><span>🗳️</span>Sondages</button><button type="button" class="evt-tile" id="gHeures"><span>⏱️</span>Heures & points</button><button type="button" class="evt-tile" id="gIdeas"><span>💡</span>Boîte à idées</button></div></details><details class="simple-group"><summary>👤 Clients</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gClients"><span>👤</span>Clients</button><button type="button" class="evt-tile" id="gEmails"><span>📧</span>E-mails</button></div></details><details class="simple-group"><summary>💶 Finances</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gFin"><span>💶</span>Finances</button><button type="button" class="evt-tile" id="gPaies"><span>👛</span>Paiements équipe</button><button type="button" class="evt-tile" id="gExport"><span>📥</span>Export compta</button><a href="factures.html" class="evt-tile" >🧾 Factures & devis · Créer, consulter et imprimer</a></div></details><details class="simple-group"><summary>🛒 Caisse</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gCaissePresta"><span>💰</span>Caisse des prestations</button><button type="button" class="evt-tile" id="gCaisseLibre"><span>🛒</span>Caisse hors événement</button></div></details><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="gStock"><span>🎨</span>Stock</button></div><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="costBtn"><span>👗</span>Costumes</button></div><details class="simple-group"><summary>📊 Statistiques</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gMagiqueMensuel"><span>✨</span>Bilan mensuel</button><button type="button" class="evt-tile" id="gRecap"><span>✨</span>Fantasy en chiffres</button></div></details><details class="simple-group"><summary>📖 Documentation</summary><div class="g-tiles"><button type="button" class="evt-tile" id="guideBtn"><span>📖</span>Guide</button><button type="button" class="evt-tile" id="gGrimoire"><span>📖✨</span>Grimoires des membres</button></div></details><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="gReglages"><span>⚙️</span>Réglages</button></div></div>
+<div class="simple-groups" id="simpleGestion"><details class="simple-group"><summary>📋 À faire</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gTodoHome"><span>📋</span>Mes tâches à traiter</button><button type="button" class="evt-tile" id="gGardien"><span>🛡️</span>Contrôles à vérifier</button><button type="button" id="gDevis" class="evt-tile" >📜 Devis clients · Réponses et relances</button></div></details><details class="simple-group"><summary>🎭 Prestations</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gBilans"><span>📝</span>Bilans</button><button type="button" class="evt-tile" id="gIncidents"><span>⚠️</span>Incidents</button><button type="button" class="evt-tile hidden" id="fkTrash" style="grid-column:1/-1"><span>🗑️</span>Corbeille des demandes</button></div></details><details class="simple-group"><summary>🎪 Événements</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gEvts"><span>🎪</span>Événements</button><button type="button" id="gRegie" class="evt-tile" >🎛️ Régie des événements</button><button type="button" id="gPromo" class="evt-tile" >🎟️ Codes promo · Événements</button></div></details><details class="simple-group"><summary>👥 Équipe</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gEquipe"><span>👥</span>Équipe</button><button type="button" class="evt-tile" id="gInfos"><span>📣</span>Infos équipe</button><button type="button" class="evt-tile" id="gPolls"><span>🗳️</span>Sondages</button><button type="button" class="evt-tile" id="gHeures"><span>⏱️</span>Heures & points</button><button type="button" class="evt-tile" id="gIdeas"><span>💡</span>Boîte à idées</button></div></details><details class="simple-group"><summary>👤 Clients</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gClients"><span>👤</span>Clients</button><button type="button" class="evt-tile" id="gEmails"><span>📧</span>E-mails</button></div></details><details class="simple-group"><summary>💶 Finances</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gFin"><span>💶</span>Finances</button><button type="button" class="evt-tile" id="gPaies"><span>👛</span>Paiements équipe</button><button type="button" class="evt-tile" id="gExport"><span>📥</span>Export compta</button><a href="factures.html" class="evt-tile" >🧾 Factures & devis · Créer, consulter et imprimer</a></div></details><details class="simple-group"><summary>🛒 Caisse</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gCaissePresta"><span>💰</span>Caisse des prestations</button><button type="button" class="evt-tile" id="gCaisseLibre"><span>🛒</span>Caisse hors événement</button></div></details><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="gStock"><span>🎨</span>Stock</button><button type="button" class="evt-tile" id="gReserve"><span>🍫</span>Réserve bar &amp; buffet<b id="gReserveN" class="res-badge"></b></button></div><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="costBtn"><span>👗</span>Costumes</button></div><details class="simple-group"><summary>📊 Statistiques</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gMagiqueMensuel"><span>✨</span>Bilan mensuel</button><button type="button" class="evt-tile" id="gRecap"><span>✨</span>Fantasy en chiffres</button></div></details><details class="simple-group"><summary>📖 Documentation</summary><div class="g-tiles"><button type="button" class="evt-tile" id="guideBtn"><span>📖</span>Guide</button><button type="button" class="evt-tile" id="gGrimoire"><span>📖✨</span>Grimoires des membres</button></div></details><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="gReglages"><span>⚙️</span>Réglages</button></div></div>
       <section id="gPromoPanel" class="panel hidden" aria-label="Codes promo">
         <div class="hc-head"><h3>🎟️ Codes promo</h3><div class="after-btns"><button type="button" class="sig" id="gPromoRefresh">Actualiser</button><button type="button" class="sig" id="gPromoClose">Fermer</button></div></div>
         <p class="hint">Les offres concernent les réservations d’événements du site. Les réductions déjà accordées restent acquises.</p>
@@ -3031,6 +3042,35 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
 </div>
 
 <!-- ============ 🎨 STOCK CONSOMMABLES ============ -->
+<div id="reserveBg" class="sheet-bg hidden">
+  <div class="sheet">
+    <div class="grab"></div>
+    <h2>🍫 Réserve bar &amp; buffet</h2>
+    <p class="hint" style="margin-top:0">Tout ce qui est rangé en réserve : boissons, sirops (gratuits pour les enfants), chips, gâteaux, bonbons… avec la <b>date de péremption</b>. L'app te prévient <b>7 jours avant</b>. (À part de la caisse.)</p>
+    <div id="resAlertes"></div>
+    <div class="seg" id="resFiltre" style="margin:8px 0"></div>
+    <div id="resList"></div>
+    <details class="fold" id="resAddFold" style="margin-top:12px"><summary id="resAddTitre">➕ Ajouter un produit</summary>
+      <div class="row" style="align-items:flex-end">
+        <div style="flex:0 0 60px"><button type="button" id="resEmBtn" class="emo-btn">📦</button></div>
+        <div style="flex:1"><label for="resNom">Produit</label><input id="resNom" type="text" placeholder="Ex. Chips paprika" /></div>
+      </div>
+      <div class="row">
+        <div><label for="resCat">Catégorie</label><select id="resCat"><option value="bar">🥤 Bar (boissons)</option><option value="sirop">🍹 Sirops (eau aromatisée gratuite)</option><option value="buffet">🍬 Buffet (chips, gâteaux, bonbons…)</option><option value="autre">📦 Autre</option></select></div>
+        <div><label for="resQte">Quantité</label><input id="resQte" type="number" min="0" step="0.5" inputmode="decimal" placeholder="12" /></div>
+        <div><label for="resUnite">Unité</label><select id="resUnite"><option>bouteilles</option><option>canettes</option><option>paquets</option><option>boîtes</option><option>sachets</option><option>pièces</option><option>litres</option></select></div>
+      </div>
+      <div class="row">
+        <div><label for="resDate">Date de péremption</label><input id="resDate" type="date" /></div>
+        <div><label for="resNote">Note</label><input id="resNote" type="text" placeholder="Ex. étagère du haut" /></div>
+      </div>
+      <p class="hint" style="margin:4px 0 0">Même produit avec 2 dates différentes ? Ajoute-le 2 fois (une ligne par date).</p>
+      <p class="err" id="resErr"></p>
+      <div class="actions"><button type="button" class="btn ghost hidden" id="resAnnul">Annuler</button><button type="button" class="btn primary" id="resSave">➕ Ajouter</button></div>
+    </details>
+    <div class="actions"><button type="button" class="btn ghost" id="resClose">Fermer</button></div>
+  </div>
+</div>
 <div id="stockBg" class="sheet-bg hidden">
   <div class="sheet">
     <div class="grab"></div>
@@ -8270,6 +8310,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   function openFromLink() {
     if (linkHandled) return;
     const qs = new URLSearchParams(location.search);
+    if (qs.get("vue") === "reserve") { linkHandled = true; history.replaceState(null, "", location.pathname); setTimeout(() => openReserve(), 400); return; }
     if (qs.get("vue")) { const tb = document.querySelector(`.tab[data-view="${qs.get("vue")}"]`); linkHandled = true; history.replaceState(null, "", location.pathname); if (tb) setTimeout(() => tb.click(), 50); return; }
     if (qs.get("checklist")) { linkHandled = true; history.replaceState(null, "", location.pathname); setTimeout(openCK, 50); return; }
     if (qs.has("infos")) { const infoId=qs.get("infos"); linkHandled = true; history.replaceState(null, "", location.pathname); setTimeout(() => openInfosEquipe(infoId), 50); return; }
@@ -8299,6 +8340,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       return;
     }
     if (e.data && e.data.checklist) { openCK(); return; }
+    if (e.data && e.data.vue === "reserve") { openReserve(); return; }
     if (e.data && e.data.vue) { const tb = document.querySelector(`.tab[data-view="${e.data.vue}"]`); if (tb) tb.click(); return; }
     if (e.data && e.data.chat) { closeForm(); chargerChatGroupes().then(() => openChat(e.data.chat)); return; }
     if (e.data && e.data.ev) { const ev = events.find(x => String(x.id) === e.data.ev); if (ev) (e.data.signal ? openJour(ev) : openForm(ev)); }
@@ -12559,6 +12601,77 @@ ${url}
     $("stockMagnetSummary").textContent="🧲 Magnets · "+items.length+" modèles"+(known.length?" · "+known.reduce((s,x)=>s+x.quantite,0)+" comptés":"")+(unknown?" · "+unknown+" à compter":"");
     $("stockMagnetList").innerHTML='<p class="hint">Matériel d’animation · Touchez la quantité pour saisir le stock réel. Stock faible à 10 pièces ou moins. Rappel selon les animations confirmées avec atelier créatif dans les 14 jours (hors Flash et Rising Star).</p>'+items.map(x=>`<div class="stk-row"><span class="tx"><b>${esc(x.nom)}</b><small>${x.quantite==null?"À compter":x.quantite===0?"🔴 Vide":x.quantite<=stockLowThreshold(x)?"🟠 Stock faible":"✅ Disponible"}</small>${magnetBesoinTxt(x)?`<small style="color:var(--violet-d)">${esc(magnetBesoinTxt(x))}</small>`:""}</span><span class="et"><button type="button" data-magnet-id="${esc(x.id)}" data-magnet-action="minus" aria-label="Retirer un magnet ${esc(x.nom)}" ${x.quantite==null||x.quantite===0?"disabled":""}>−</button><button type="button" class="on" data-magnet-id="${esc(x.id)}" data-magnet-action="set" aria-label="Modifier la quantité de ${esc(x.nom)}">${x.quantite==null?"À saisir":x.quantite}</button><button type="button" data-magnet-id="${esc(x.id)}" data-magnet-action="plus" aria-label="Ajouter un magnet ${esc(x.nom)}" ${x.quantite==null?"disabled":""}>+</button></span>${isResp()?`<button type="button" class="x" data-stk-rm="${esc(x.id)}" aria-label="Retirer le modèle">✕</button>`:""}</div>`).join("")+(isResp()?'<button type="button" class="btn ghost" id="stockMagnetAdd" style="width:100%;margin-top:8px">➕ Ajouter un modèle</button>':"");
   }
+  // 🍫 Réserve bar & buffet : quantités + dates de péremption (à part de la caisse)
+  const RES_CATS = { bar: "🥤 Bar", sirop: "🍹 Sirops (gratuits)", buffet: "🍬 Buffet", autre: "📦 Autre" };
+  const LS_RES = "fk_reserve_demo";
+  let reserve = [], resFiltre = "tout", resEdit = null, resEmoji = "📦";
+  const joursAvant = (d) => d ? Math.round((new Date(d + "T12:00:00") - new Date(todayISO() + "T12:00:00")) / 864e5) : null;
+  const resEtat = (r) => { const j = joursAvant(r.peremption); return j == null || !(+r.quantite > 0) ? "" : j < 0 ? "perime" : j <= 7 ? "bientot" : ""; };
+  const resStore = {
+    async list() { if (DEMO) return lsJ(LS_RES, []);
+      try { const { data, error } = await sb.from("reserve").select("*").order("peremption", { ascending: true, nullsFirst: false }); if (error) throw error; return data || []; } catch (e) { console.error("réserve", e); return reserve; } },
+    async save(r) { if (DEMO) { const a = lsJ(LS_RES, []); const i = a.findIndex(x => x.id === r.id); if (i >= 0) a[i] = r; else a.push(r); lsS(LS_RES, a); return; }
+      const { error } = await sb.from("reserve").upsert(r); if (error) throw error; },
+    async del(id) { if (DEMO) { lsS(LS_RES, lsJ(LS_RES, []).filter(x => x.id !== id)); return; }
+      const { error } = await sb.from("reserve").delete().eq("id", id); if (error) throw error; },
+  };
+  async function reserveReload() { reserve = await resStore.list(); majBadgeReserve(); }
+  function majBadgeReserve() { const n = reserve.filter(r => resEtat(r)).length; const b = $("gReserveN"); if (b) b.textContent = n ? String(n) : ""; }
+  function renderReserve() {
+    const tri = (a, b) => (a.peremption || "9999").localeCompare(b.peremption || "9999") || String(a.nom).localeCompare(String(b.nom));
+    const per = reserve.filter(r => resEtat(r) === "perime").sort(tri), bt = reserve.filter(r => resEtat(r) === "bientot").sort(tri);
+    const dfr = (d) => new Date(d + "T12:00:00").toLocaleDateString("fr-BE", { day: "numeric", month: "short", year: "numeric" });
+    $("resAlertes").innerHTML = (per.length ? `<div class="res-alerte rouge">⚠️ <b>Périmé :</b> ${per.map(r => `${esc(r.nom)} (${dfr(r.peremption)})`).join(", ")}</div>` : "")
+      + (bt.length ? `<div class="res-alerte orange">⏳ <b>Bientôt périmé :</b> ${bt.map(r => `${esc(r.nom)} (${joursAvant(r.peremption) === 0 ? "aujourd'hui" : "dans " + joursAvant(r.peremption) + " j"})`).join(", ")}</div>` : "");
+    $("resFiltre").innerHTML = [["tout", "Tout"], ...Object.entries(RES_CATS)].map(([k, l]) => `<label><input type="radio" name="resF" value="${k}" ${resFiltre === k ? "checked" : ""}/><span>${l}</span></label>`).join("");
+    const L = reserve.filter(r => resFiltre === "tout" || r.categorie === resFiltre);
+    const peut = isGest();
+    $("resList").innerHTML = !L.length ? `<p class="hint">Rien pour l'instant. Ajoute ton premier produit en bas 👇</p>` : Object.keys(RES_CATS).filter(c => L.some(r => r.categorie === c)).map(c => `<div class="res-cat">${RES_CATS[c]}</div>` + L.filter(r => r.categorie === c).sort(tri).map(r => {
+      const et = resEtat(r), j = joursAvant(r.peremption);
+      return `<div class="res-row ${et} ${+r.quantite > 0 ? "" : "vide"}"><span class="em">${esc(r.emoji || "📦")}</span><div class="tx"><b>${esc(r.nom)}</b>
+        <small>${+r.quantite || 0} ${esc(r.unite || "")} · ${r.peremption ? `<span class="res-date ${et}">${et === "perime" ? "⚠️ périmé depuis le " : "📅 jusqu’au "}${dfr(r.peremption)}${et === "bientot" ? ` (${j === 0 ? "aujourd'hui" : "dans " + j + " j"})` : ""}</span>` : "pas de date"}${r.note ? " · " + esc(r.note) : ""}</small></div>
+        <div class="qt">${peut ? `<button type="button" data-rq="${esc(r.id)}" data-d="-1">−</button>` : ""}<b>${+r.quantite || 0}</b>${peut ? `<button type="button" data-rq="${esc(r.id)}" data-d="1">+</button>` : ""}</div>
+        ${peut ? `<button type="button" class="tag" data-redit="${esc(r.id)}" style="border:0;cursor:pointer">✏️</button>` : ""}</div>`; }).join("")).join("");
+    $("resAddFold").classList.toggle("hidden", !peut);
+  }
+  function resForm(r) {
+    resEdit = r ? r.id : null; resEmoji = r?.emoji || "📦"; $("resEmBtn").textContent = resEmoji;
+    $("resNom").value = r?.nom || ""; $("resCat").value = r?.categorie || "buffet"; $("resQte").value = r ? (+r.quantite || 0) : "";
+    $("resUnite").value = r?.unite || "paquets"; $("resDate").value = r?.peremption || ""; $("resNote").value = r?.note || ""; $("resErr").textContent = "";
+    $("resSave").textContent = r ? "💾 Enregistrer" : "➕ Ajouter"; $("resAddTitre").textContent = r ? `✏️ Modifier : ${r.nom}` : "➕ Ajouter un produit";
+    $("resAnnul").classList.toggle("hidden", !r); $("resAnnul").textContent = r ? "🗑️ Supprimer" : "Annuler"; $("resAnnul").dataset.sure = "";
+  }
+  async function openReserve() { await reserveReload(); resForm(null); renderReserve(); $("reserveBg").classList.remove("hidden"); document.body.style.overflow = "hidden"; }
+  const closeReserve = () => { $("reserveBg").classList.add("hidden"); document.body.style.overflow = ""; };
+  $("gReserve").onclick = openReserve; $("resClose").onclick = closeReserve;
+  $("resEmBtn").onclick = async () => { const em = await choisirEmoji(resEmoji); if (em) { resEmoji = em; $("resEmBtn").textContent = em; } };
+  $("resFiltre").addEventListener("change", (e) => { if (e.target.name === "resF") { resFiltre = e.target.value; renderReserve(); } });
+  $("reserveBg").addEventListener("click", async (e) => {
+    if (e.target.id === "reserveBg") return closeReserve();
+    const q = e.target.closest("[data-rq]");
+    if (q) { const r = reserve.find(x => String(x.id) === q.dataset.rq); if (!r) return;
+      const n = Math.max(0, Math.round(((+r.quantite || 0) + +q.dataset.d) * 10) / 10);
+      try { await resStore.save({ ...r, quantite: n, maj_par: chatMe(), maj_le: new Date().toISOString() }); r.quantite = n; renderReserve(); majBadgeReserve();
+        if (n === 0) toast(`📦 ${r.nom} : plus rien en réserve`); } catch (err) { toast("Erreur : " + (err.message || err)); } return; }
+    const ed = e.target.closest("[data-redit]");
+    if (ed) { const r = reserve.find(x => String(x.id) === ed.dataset.redit); if (r) { resForm(r); $("resAddFold").open = true; $("resAddFold").scrollIntoView({ behavior: "smooth", block: "start" }); } return; }
+  });
+  $("resAnnul").onclick = async () => {
+    if (!resEdit) { resForm(null); $("resAddFold").open = false; return; }
+    const b = $("resAnnul"); if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Sûr ? (supprimer)"; return; }
+    try { await resStore.del(resEdit); await reserveReload(); resForm(null); $("resAddFold").open = false; renderReserve(); toast("🗑️ Produit retiré de la réserve"); } catch (err) { toast("Erreur : " + (err.message || err)); }
+  };
+  $("resSave").onclick = async () => {
+    const nom = $("resNom").value.trim(); if (!nom) { $("resErr").textContent = "Indique le nom du produit."; $("resNom").focus(); return; }
+    const ancien = resEdit ? reserve.find(x => x.id === resEdit) : null;
+    const r = { id: resEdit || uuid(), emoji: resEmoji, nom, categorie: $("resCat").value, quantite: Math.max(0, +String($("resQte").value).replace(",", ".") || 0),
+      unite: $("resUnite").value, peremption: $("resDate").value || null, note: $("resNote").value.trim() || null, maj_par: chatMe(), maj_le: new Date().toISOString(),
+      alerte: ancien && ancien.peremption === ($("resDate").value || null) ? (ancien.alerte || null) : null };
+    try { $("resSave").disabled = true; await resStore.save(r); await reserveReload(); const modif = !!resEdit; resForm(null); $("resAddFold").open = false; renderReserve(); toast(modif ? "💾 Enregistré" : "✨ Ajouté à la réserve"); }
+    catch (err) { $("resErr").textContent = "Erreur : " + (err.message || err); } finally { $("resSave").disabled = false; }
+  };
+  setTimeout(() => { if (typeof isGest === "function" && isGest()) reserveReload(); }, 2500);
+
   function renderStock() {
     renderMagnets();
     const aa = stockAAcheter().sort((a,b)=>Number(stockHasQty(b)&&animationsMagnet(b).length>0)-Number(stockHasQty(a)&&animationsMagnet(a).length>0));
