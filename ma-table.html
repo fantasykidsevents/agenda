@@ -1,18 +1,16 @@
 <!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Ma table · Fantasy Kids Events</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 70% 0,#654393,transparent 58%),linear-gradient(160deg,#281645,#13254e);min-height:100vh;color:white;font:16px/1.45 system-ui;text-align:center}main{max-width:480px;margin:auto;padding:20px 16px 40px}header img{display:block;width:min(192px,65vw);height:114px;margin:0 auto 10px;object-fit:contain;background:radial-gradient(ellipse,#fff 48%,#ffffffed 64%,#ffffff00 73%);filter:drop-shadow(0 0 10px #fff) drop-shadow(0 0 16px #ffffffcc)}h1{font:italic 42px Georgia;color:#ffe9ac;margin:7px 0 18px}h2{font-size:19px;margin:0}article,a,button{display:block;width:100%;margin:12px 0;border-radius:20px;padding:17px;border:none;font:inherit;color:#311f51;text-decoration:none;background:#fffaf1}article{text-align:left;display:flex;gap:14px;align-items:center}article span{font-size:32px}article b{font-size:19px}article.fini{background:#e2daee}article.appel{background:#b3fad5;color:#09462b;box-shadow:0 0 0 3px #39c98f;animation:flash .6s ease-out 3}strong{font-size:24px;display:block}button,a{cursor:pointer;background:#ffe5a4;font-weight:700}small{display:block;color:#ede4fb}#etat{font-size:15px;margin-top:12px}#erreur{background:#512347;padding:14px;border-radius:14px}button{padding:10px;font-size:15px}#vibre{background:transparent;color:white;border:1px solid #baaad6}a[hidden],[hidden]{display:none!important}@keyframes flash{50%{transform:scale(1.025)}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
-</style></head><body><main>
-<header><img src="logo.png" alt="Fantasy Kids Events"><h2 id="titre"></h2><h1 id="numero">Ma table</h1></header>
+<link rel="stylesheet" href="familles.css?v=1"></head><body><main class="table">
+<header><svg class="decor" viewBox="0 0 390 216" aria-hidden="true"></svg><img src="logo.png" alt="Fantasy Kids Events"><h2 id="titre"></h2><h1 id="numero">Ma table</h1></header>
 <div id="erreur" role="alert" hidden></div>
 <section id="postes" aria-live="polite" hidden>
-<article id="photo"><span>📸</span><div><b>Espace photo</b><div></div></div></article>
-<article id="buffet"><span>🍽️</span><div><b>Buffet</b><div></div></div></article>
+<article id="photo"><span class="icone"><svg aria-hidden="true" viewBox="0 0 36 36"><path d="M4 10H10L13 6H23L26 10H32Q34 10 34 12V28Q34 30 32 30H4Q2 30 2 28V12Q2 10 4 10ZM25 20A7 7 0 1 1 11 20A7 7 0 1 1 25 20M28 14h2"/></svg></span><div><b>Espace photo</b><div></div></div></article>
+<article id="buffet"><span class="icone"><svg aria-hidden="true" viewBox="0 0 36 36"><path d="M2 28H34L31 31H5ZM5 25C5 6 31 6 31 25ZM18 11V7M15 7H21M10 21Q11 17 15 16"/></svg></span><div><b>Buffet</b><div></div></div></article>
 </section>
 <div id="etat" role="status">Connexion à votre table…</div>
 <small>Gardez cette page ouverte et votre écran allumé pour voir votre appel.</small>
 <button id="vibre" hidden>Activer la vibration</button>
-<a id="livre" hidden target="_blank" rel="noopener">📖 Donner mon avis · Livre d’or</a>
-</main><script src="config.js"></script><script>
+<a id="livre" hidden target="_blank" rel="noopener"><svg aria-hidden="true" viewBox="0 0 36 36"><path d="M18 10Q12 5 2 7V28Q12 26 18 31Q24 26 34 28V7Q24 5 18 10V31M6 13L13 14M6 18L13 19M23 14L30 13M23 19L30 18"/></svg><span><b>Signer le livre d’or</b>Partagez votre avis avec l’équipe</span></a>
+</main><script src="familles.js?v=1"></script><script src="config.js"></script><script>
 const el=id=>document.getElementById(id),cle=location.hash.slice(1);
 let timer,cycle=0,vibrer=false,dernier="";
 if(typeof navigator.vibrate==="function"){
@@ -20,7 +18,7 @@ if(typeof navigator.vibrate==="function"){
  el("vibre").onclick=()=>{vibrer=!vibrer && navigator.vibrate(90);el("vibre").textContent=vibrer?"Vibration activée · désactiver":"Activer la vibration"};
 }
 function montrer(d){
- el("titre").textContent=d.titre||"Fantasy Kids Events";
+ habillage(d.titre);el("titre").textContent=d.titre||"Fantasy Kids Events";
  el("numero").textContent="Table "+d.numero;
  el("erreur").hidden=true;el("postes").hidden=false;
  const appel=["photo","buffet"].find(p=>d[p]==="appel")||"";

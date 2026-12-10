@@ -1,24 +1,21 @@
 <!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Livre d’or · Fantasy Kids Events</title>
-<style>
-*{box-sizing:border-box}body{margin:0;padding:24px 16px 40px;color:#31214f;background:radial-gradient(ellipse at 75% 5%,#774caf,transparent 58%),linear-gradient(155deg,#241441,#321960 62%,#122346);min-height:100vh;font:16px/1.5 system-ui}main{max-width:490px;margin:auto}header{text-align:center;color:#fff}img{display:block;width:min(192px,65vw);height:114px;margin:0 auto 10px;object-fit:contain;background:radial-gradient(ellipse,#fff 48%,#ffffffed 64%,#ffffff00 73%);filter:drop-shadow(0 0 10px #fff) drop-shadow(0 0 16px #ffffffcc)}h1{font:italic 42px Georgia;color:#ffe5a7;margin:12px 0 4px}h2{font-size:20px;margin:0 0 22px}section{background:#fffcf8;border-radius:26px;padding:24px;box-shadow:0 14px 44px #100a294d;border:2px solid #e8cf98}label{font-weight:700;display:block;margin:12px 0 5px}textarea,input,button{width:100%;font:inherit;border:1px solid #cfc4de;border-radius:14px;padding:12px;background:white;color:inherit}button{background:#61339d;color:white;font-weight:700;cursor:pointer}button:disabled{opacity:.6}small{color:#655773}p{margin:0 0 12px}#etat:empty{display:none}#etat{margin:10px 0;text-align:center;font-weight:600}
-section{padding:18px}fieldset{border:0;margin:0 0 12px;padding:0;min-width:0}legend{font-weight:700;font-size:15px}label{cursor:pointer;font-size:14px}label input{position:absolute;opacity:0;width:1px}label:focus-within span{outline:2px solid #61339d}.choix{display:flex;flex-wrap:wrap;gap:6px}.choix label,.etoiles label{margin:0}.choix span{display:block;border:1px solid #dcd1ee;border-radius:20px;padding:7px 10px;font-weight:500}.choix input:checked+span{background:#61339d;color:white}.etoiles{display:flex;gap:2px;align-items:center}.etoiles span{display:grid;place-items:center;width:clamp(35px,11vw,46px);height:44px;font:34px Arial;color:#9484ab}.etoiles .on{color:#b66b00}.efface{font-size:13px;width:auto;background:none;color:#61339d;text-decoration:underline;padding:4px}#raison{background:#fff1dc;padding:12px;border-radius:16px}#fb{display:block;text-align:center;color:#573096;font-weight:bold}
-</style></head><body><main><header><img src="logo.png" alt="Fantasy Kids Events"><h1>✧ Livre d’or ✧</h1><h2 id="titre"></h2></header>
-<section><form hidden id="formulaire">
+<link rel="stylesheet" href="familles.css?v=1"></head><body><main><header><svg class="decor" viewBox="0 0 390 216" aria-hidden="true"></svg><img src="logo.png" alt="Fantasy Kids Events"><h2 id="titre"></h2><h1>Livre d’or</h1></header>
+<section class="papier"><form hidden id="formulaire">
 <div id="notes"></div>
 <fieldset id="raison" hidden><legend>Que pourrions-nous améliorer ?</legend>
 <div class="choix" id="motifs"></div><label for="detail">Qu’est-ce qui vous a déplu ? (obligatoire)</label>
 <textarea id="detail" maxlength="800" rows="2" placeholder="Quelques mots suffisent…"></textarea></fieldset>
 <fieldset><legend>Reviendriez-vous ?</legend><div class="choix" id="retour"></div></fieldset>
-<label for="mot">Un petit mot pour l’équipe ? (facultatif)</label>
-<textarea maxlength="800" rows="2" id="mot"></textarea>
-<label for="signature">Votre nom (obligatoire)</label><input id="signature" maxlength="50" required placeholder="Votre nom de famille" autocomplete="family-name">
-<p><small>Votre avis reste privé et réservé aux responsables de Fantasy Kids Events.</small></p>
-<button type="submit">Envoyer mon avis ✨</button></form>
+<label for="mot">Un petit mot pour l’équipe ?</label>
+<textarea maxlength="800" rows="2" id="mot" placeholder="Votre plus beau souvenir… (facultatif)"></textarea>
+<label for="signature">Votre nom *</label><input id="signature" maxlength="50" required placeholder="Votre nom de famille" autocomplete="family-name">
+<p><small>* Champs obligatoires. Seuls les responsables de Fantasy Kids Events liront votre avis.</small></p>
+<button type="submit">Envoyer mon avis  ✦</button></form>
 <div id="etat" role="status">Ouverture du livre…</div>
 <div hidden id="suite"><a id="fb" href="https://www.facebook.com/jwkidsevents/reviews" target="_blank" rel="noopener noreferrer">Laisser aussi un avis public sur Facebook</a></div></section></main>
-<script src="config.js"></script><script>
+<script src="familles.js?v=1"></script><script src="config.js"></script><script>
 const el=id=>document.getElementById(id),form=el("formulaire"),etat=el("etat"),cle=location.hash.slice(1);
-const categories=["L’événement en général (obligatoire)","Personnages et animations","Accueil et organisation"];
+const categories=["Votre note globale *","Personnages et animations","Accueil et organisation"];
 el("notes").innerHTML=categories.map((c,i)=>`<fieldset><legend>${c}</legend><div class="etoiles">${[1,2,3,4,5].map(n=>`<label><input type="radio" name="n${i}" value="${n}" aria-label="${n} sur 5" ${i?"":"required"}><span aria-hidden="true">☆</span></label>`).join("")}${i?`<button hidden type="button" class="efface">Effacer</button>`:""}</div></fieldset>`).join("");
 function choix(id,options,type){
  el(id).innerHTML=options.map(x=>`<label><input type="${type}" name="${id}" value="${x}"><span>${x}</span></label>`).join("");
@@ -44,7 +41,7 @@ async function appel(nom,params={}){
  if(!r.ok)throw Error();return r.json();
 }
 const ferme="Ce livre est fermé ou le lien est incomplet.";
-appel("livre_fantasy").then(t=>{if(!t){etat.textContent=ferme;return}el("titre").textContent=t;etat.textContent="";form.hidden=false}).catch(()=>etat.textContent="Impossible d’ouvrir le livre. Vérifiez votre connexion et rechargez la page.");
+appel("livre_fantasy").then(t=>{if(!t){etat.textContent=ferme;return}habillage(t);el("titre").textContent=t;etat.textContent="";form.hidden=false}).catch(()=>etat.textContent="Impossible d’ouvrir le livre. Vérifiez votre connexion et rechargez la page.");
 let envoi;
 form.onsubmit=async e=>{
  e.preventDefault();const b=form.querySelector("[type=submit]");
