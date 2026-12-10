@@ -10660,6 +10660,7 @@ ${url}
         <div class="park-row">Annuler <input id="rfAnN" type="number" min="1" max="${c.actives}" value="${c.actives}" style="width:70px" /> place(s) le <input id="rfAnLe" type="date" value="${todayISO()}" /><button type="button" class="btn ghost" id="rfAnOk">❌ Annuler</button></div>
         <p class="hint">À payer en tout : ${euro(c.du)} · reçu ${euro((+r.acompte_recu || 0) + (+r.paye_jour || 0))}${+r.avoir_utilise ? ` + avoir ${euro(+r.avoir_utilise)}` : ""} · <b>reste ${euro(c.reste)}</b>${c.avoir ? ` · avoir créé ${euro(c.avoir)}` : ""}</p>` : ""}
       <div id="rfErr" class="err"></div>
+      ${!nv && resas.some(x => x.id !== r.id && ((r.groupe && x.groupe === r.groupe) || (cleNomFam(r).includes(" ") && cleNomFam(x) === cleNomFam(r)) || (contactFam(r) && contactFam(x) === contactFam(r))) && (cleNomFam(x) === cleNomFam(r) || (contactFam(r) && contactFam(x) === contactFam(r)))) ? `<button type="button" class="btn ghost" id="rfFusion" style="width:100%;margin:8px 0">🧩 Fusionner avec les autres réservations de cette famille (une seule ligne)</button>` : ""}
       <div class="actions">${!nv ? `<button type="button" class="btn danger" id="rfDel">Supprimer</button>` : ""}<button type="button" class="btn ghost" id="rfCancel">Annuler</button><button type="button" class="btn primary" id="rfSave">Enregistrer</button></div>`;
     $("resaFormBg").classList.remove("hidden");
     if ($("rfSwap")) $("rfSwap").onclick = () => { const w = $("rfNom").value.trim().split(/\s+/); if (w.length > 1) $("rfNom").value = [...w.slice(1), w[0]].join(" "); };
@@ -10708,6 +10709,25 @@ ${url}
         await sauver(o); await resaReload(); openResaForm(resas.find(x => x.id === o.id) || o); renderResa(); });
       document.querySelectorAll("[data-rfann]").forEach(b => b.onclick = async () => { const o = lire(); o.annulations = o.annulations.filter((a, i) => i !== +b.dataset.rfann);
         await sauver(o); await resaReload(); openResaForm(resas.find(x => x.id === o.id) || o); renderResa(); });
+      if ($("rfFusion")) $("rfFusion").onclick = async () => {
+        const fam = resas.filter(x => x.id === r.id || ((cleNomFam(x) === cleNomFam(r) && cleNomFam(r).includes(" ")) || (contactFam(r) && contactFam(x) === contactFam(r))));
+        if (fam.length < 2) return;
+        const base = [...fam].sort((a, b) => String(a.created_at || "").localeCompare(String(b.created_at || "")))[0];
+        const somme = (k) => fam.reduce((t, x) => t + (+x[k] || 0), 0);
+        const pl = new Map(); fam.forEach(x => (x.placement || []).forEach(p => pl.set(p.t, (pl.get(p.t) || 0) + (+p.n || 0))));
+        const o = { ...base, nom: nomPrenomOrdre(base.nom), places: somme("places"), bebes: somme("bebes"), acompte_recu: Math.round(somme("acompte_recu") * 100) / 100,
+          avoir_utilise: Math.round(somme("avoir_utilise") * 100) / 100 || base.avoir_utilise || 0,
+          adultes: fam.some(x => x.adultes != null) ? somme("adultes") : null, enfants: fam.some(x => x.enfants != null) ? somme("enfants") : null,
+          email: fam.map(x => x.email).find(Boolean) || null, telephone: fam.map(x => x.telephone).find(Boolean) || null,
+          source: fam.some(x => x.source === "site") ? "site" : base.source,
+          notes: fam.map(x => x.notes).filter(Boolean).join("\n— ") || null,
+          arrives: fam.some(x => x.arrives != null) ? somme("arrives") : null,
+          placement: [...pl].map(([t, n]) => ({ t, n })), groupe: fam.map(x => x.groupe).find(Boolean) || null };
+        if (!confirm(`Fusionner ${fam.length} réservations en une seule ?\n\n${nomPrenomOrdre(base.nom)} : ${o.places} place(s)${o.bebes ? " + " + o.bebes + " bébé(s)" : ""}\nAcompte reçu : ${euro(o.acompte_recu)}`)) return;
+        try { await resaStore.save(o); for (const x of fam) if (x.id !== base.id) await resaStore.remove(x.id);
+          $("resaFormBg").classList.add("hidden"); await resaReload(); renderResa(); toast("🧩 Réservations fusionnées"); }
+        catch (err) { $("rfErr").textContent = "Erreur : " + (err.message || err); }
+      };
       $("rfDel").onclick = async () => { const b = $("rfDel"); if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Sûr ?"; return; }
         try { await resaStore.remove(r.id); $("resaFormBg").classList.add("hidden"); await resaReload(); renderResa(); toast("Réservation supprimée"); } catch (err) { $("rfErr").textContent = "Erreur : " + (err.message || err); } };
     }
