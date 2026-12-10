@@ -1989,7 +1989,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       </select>
     </div>
 
-    <div style="text-align:right"><button class="btn hidden" id="fkTrash">🗑️ Corbeille des demandes</button></div>
+    
     <dialog id="fkTrashDialog" style="border:0;border-radius:22px;width:min(90vw,480px);max-height:80vh;padding:20px;box-sizing:border-box;color:#30223f;background:white">
     <form method="dialog" style="float:right"><button class="btn">Fermer</button></form>
     <h3>Corbeille</h3><p>Les demandes d’animation en attente sont conservées 30 jours après suppression.</p><div id="fkTrashRows"></div></dialog>
@@ -2118,7 +2118,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     <!-- Vue Chiffres (responsables) -->
     <section id="viewStats" class="hidden">
       <div class="fk-gestion-heading"><div><span class="fk-kicker">FANTASY KIDS EVENTS · ESPACE RESPONSABLE</span><h2>✨ Mon bureau</h2><p>Les bons outils, au bon endroit.</p></div><span class="fk-gestion-spark" aria-hidden="true">✦</span></div>
-<div class="simple-groups" id="simpleGestion"><details class="simple-group"><summary>📋 À faire</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gTodoHome"><span>📋</span>Mes tâches à traiter</button><button type="button" class="evt-tile" id="gGardien"><span>🛡️</span>Contrôles à vérifier</button><button type="button" id="gDevis" class="evt-tile" >📜 Devis clients · Réponses et relances</button></div></details><details class="simple-group"><summary>🎭 Prestations</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gBilans"><span>📝</span>Bilans</button><button type="button" class="evt-tile" id="gIncidents"><span>⚠️</span>Incidents</button></div></details><details class="simple-group"><summary>🎪 Événements</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gEvts"><span>🎪</span>Événements</button><button type="button" id="gRegie" class="evt-tile" >🎛️ Régie des événements</button><button type="button" id="gPromo" class="evt-tile" >🎟️ Codes promo · Événements</button></div></details><details class="simple-group"><summary>👥 Équipe</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gEquipe"><span>👥</span>Équipe</button><button type="button" class="evt-tile" id="gInfos"><span>📣</span>Infos équipe</button><button type="button" class="evt-tile" id="gPolls"><span>🗳️</span>Sondages</button><button type="button" class="evt-tile" id="gHeures"><span>⏱️</span>Heures & points</button><button type="button" class="evt-tile" id="gIdeas"><span>💡</span>Boîte à idées</button></div></details><details class="simple-group"><summary>👤 Clients</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gClients"><span>👤</span>Clients</button><button type="button" class="evt-tile" id="gEmails"><span>📧</span>E-mails</button></div></details><details class="simple-group"><summary>💶 Finances</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gFin"><span>💶</span>Finances</button><button type="button" class="evt-tile" id="gPaies"><span>👛</span>Paiements équipe</button><button type="button" class="evt-tile" id="gExport"><span>📥</span>Export compta</button><a href="factures.html" class="evt-tile" >🧾 Factures & devis · Créer, consulter et imprimer</a></div></details><details class="simple-group"><summary>🛒 Caisse</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gCaissePresta"><span>💰</span>Caisse des prestations</button><button type="button" class="evt-tile" id="gCaisseLibre"><span>🛒</span>Caisse hors événement</button></div></details><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="gStock"><span>🎨</span>Stock</button></div><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="costBtn"><span>👗</span>Costumes</button></div><details class="simple-group"><summary>📊 Statistiques</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gMagiqueMensuel"><span>✨</span>Bilan mensuel</button><button type="button" class="evt-tile" id="gRecap"><span>✨</span>Fantasy en chiffres</button></div></details><details class="simple-group"><summary>📖 Documentation</summary><div class="g-tiles"><button type="button" class="evt-tile" id="guideBtn"><span>📖</span>Guide</button><button type="button" class="evt-tile" id="gGrimoire"><span>📖✨</span>Grimoires des membres</button></div></details><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="gReglages"><span>⚙️</span>Réglages</button></div></div>
+<div class="simple-groups" id="simpleGestion"><details class="simple-group"><summary>📋 À faire</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gTodoHome"><span>📋</span>Mes tâches à traiter</button><button type="button" class="evt-tile" id="gGardien"><span>🛡️</span>Contrôles à vérifier</button><button type="button" id="gDevis" class="evt-tile" >📜 Devis clients · Réponses et relances</button></div></details><details class="simple-group"><summary>🎭 Prestations</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gBilans"><span>📝</span>Bilans</button><button type="button" class="evt-tile" id="gIncidents"><span>⚠️</span>Incidents</button><button type="button" class="evt-tile hidden" id="fkTrash" style="grid-column:1/-1"><span>🗑️</span>Corbeille des demandes</button></div></details><details class="simple-group"><summary>🎪 Événements</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gEvts"><span>🎪</span>Événements</button><button type="button" id="gRegie" class="evt-tile" >🎛️ Régie des événements</button><button type="button" id="gPromo" class="evt-tile" >🎟️ Codes promo · Événements</button></div></details><details class="simple-group"><summary>👥 Équipe</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gEquipe"><span>👥</span>Équipe</button><button type="button" class="evt-tile" id="gInfos"><span>📣</span>Infos équipe</button><button type="button" class="evt-tile" id="gPolls"><span>🗳️</span>Sondages</button><button type="button" class="evt-tile" id="gHeures"><span>⏱️</span>Heures & points</button><button type="button" class="evt-tile" id="gIdeas"><span>💡</span>Boîte à idées</button></div></details><details class="simple-group"><summary>👤 Clients</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gClients"><span>👤</span>Clients</button><button type="button" class="evt-tile" id="gEmails"><span>📧</span>E-mails</button></div></details><details class="simple-group"><summary>💶 Finances</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gFin"><span>💶</span>Finances</button><button type="button" class="evt-tile" id="gPaies"><span>👛</span>Paiements équipe</button><button type="button" class="evt-tile" id="gExport"><span>📥</span>Export compta</button><a href="factures.html" class="evt-tile" >🧾 Factures & devis · Créer, consulter et imprimer</a></div></details><details class="simple-group"><summary>🛒 Caisse</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gCaissePresta"><span>💰</span>Caisse des prestations</button><button type="button" class="evt-tile" id="gCaisseLibre"><span>🛒</span>Caisse hors événement</button></div></details><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="gStock"><span>🎨</span>Stock</button></div><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="costBtn"><span>👗</span>Costumes</button></div><details class="simple-group"><summary>📊 Statistiques</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gMagiqueMensuel"><span>✨</span>Bilan mensuel</button><button type="button" class="evt-tile" id="gRecap"><span>✨</span>Fantasy en chiffres</button></div></details><details class="simple-group"><summary>📖 Documentation</summary><div class="g-tiles"><button type="button" class="evt-tile" id="guideBtn"><span>📖</span>Guide</button><button type="button" class="evt-tile" id="gGrimoire"><span>📖✨</span>Grimoires des membres</button></div></details><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="gReglages"><span>⚙️</span>Réglages</button></div></div>
       <section id="gPromoPanel" class="panel hidden" aria-label="Codes promo">
         <div class="hc-head"><h3>🎟️ Codes promo</h3><div class="after-btns"><button type="button" class="sig" id="gPromoRefresh">Actualiser</button><button type="button" class="sig" id="gPromoClose">Fermer</button></div></div>
         <p class="hint">Les offres concernent les réservations d’événements du site. Les réductions déjà accordées restent acquises.</p>
@@ -15604,7 +15604,7 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
 #caisseBg .caisse-sheet:has(.caisse-grid)>*:not(#caisseBody){flex:none}
 #caisseBg .grab{display:none}
 #caisseBg #fkDirectionBar{padding:0 52px 0 0;background:transparent}
-#caisseBg #caisseTitre{margin:-48px 265px 0 0;height:44px;line-height:44px;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#caisseBg:has(#fkDirectionBar:not([style*="display: none"])) #caisseTitre{margin:-48px 265px 0 0;height:44px;line-height:44px;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #caisseBg #caisseTabs,#caisseBg .actions,#caisseBg .alert-bar{margin:0!important;padding:3px}
 #caisseBg #caisseTabs span,#caisseBg .actions button{padding:8px;font-size:14px}
 #caisseBg #caisseBody:has(.caisse-grid){flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,30%);grid-template-rows:minmax(0,1fr);align-items:stretch;gap:6px}
@@ -15623,6 +15623,16 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
 #caisseBg .panier .pay-btns button{padding:12px 4px;font-size:18px}
 #caisseBg .panier .caisse-logo{min-height:0;flex:0 1 115px;object-fit:contain}
 }
+#simpleGestion>.simple-direct .evt-tile{height:100%}
+#simpleGestion>.simple-group:not([open])>summary{font-size:clamp(13px,3.8vw,16px);padding:14px 8px}
+#resaBg .resa-sheet,#resaFormBg .sheet{max-width:min(100%,760px);max-height:96dvh;box-sizing:border-box}
+#resaBg .resa-row .tx{min-width:0;overflow-wrap:anywhere}
+@media (max-height:520px) and (orientation:landscape){
+ #resaBg,#resaFormBg{align-items:flex-start}
+ #resaBg .resa-sheet,#resaFormBg .sheet{width:100%;max-width:none;max-height:100dvh;border-radius:0;padding:10px max(16px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+ #resaBg .grab{display:none}
+}
+@media(max-width:599px){#caisseBg #caisseTitre{margin:0;height:auto;line-height:1.2}}
 #fkDirectionBar{position:sticky;top:0;z-index:25;background:var(--bg,#fff);padding:4px 54px 6px 4px;display:flex;justify-content:flex-end}
 #caisseBg #fkLandscape{display:block!important;background:#6323af;color:white;border:0;border-radius:14px;min-height:44px;font:700 16px system-ui;padding:8px 18px;cursor:pointer}
 #caisseBg .panier{top:56px}
@@ -15641,14 +15651,18 @@ html.fkFlip .sheet-bg{top:var(--fkTop,0px)!important;bottom:auto!important;heigh
 }
 </style>
 <script>(()=>{
- const root=document.documentElement,o=screen.orientation,key="fk_tablet_landscape";
- const tablet=Math.min(screen.width,screen.height)>=600&&(navigator.maxTouchPoints>0||/Android/i.test(navigator.userAgent));
- let wide=tablet||localStorage.getItem(key)==="1",busy=false;
+ const root=document.documentElement,o=screen.orientation;
+ const tablet=Math.min(screen.width,screen.height)>=600&&!/iPhone|iPod/i.test(navigator.userAgent)&&(navigator.maxTouchPoints>0||/Android/i.test(navigator.userAgent));
+ const caisse=document.getElementById("caisseBg");
+ const bar=document.getElementById("fkDirectionBar");
+ let wide=false,busy=false,requested=false;
+ if(!tablet)bar.style.display="none";
  function topOffset(){root.style.setProperty("--fkTop",document.body.scrollTop+"px")}
  function apply(){
+   wide=tablet&&!caisse.classList.contains("hidden");
    const turn=wide&&innerHeight>innerWidth;
    root.classList.toggle("fkTurn",turn);
-   root.classList.toggle("fkReverse",localStorage.getItem("fkInverse")==="1");
+   root.classList.toggle("fkReverse",turn&&localStorage.getItem("fkInverse")==="1");
    root.classList.toggle("fkFlip",wide&&!turn&&localStorage.getItem("fkFlipWide")==="1");
    const btn=document.getElementById("fkLandscape");
    if(btn)btn.textContent=wide?"↻ Retourner l’écran":"↔ Mode paysage";
@@ -15656,22 +15670,24 @@ html.fkFlip .sheet-bg{top:var(--fkTop,0px)!important;bottom:auto!important;heigh
  }
  async function lock(){
    apply();
-   if(!wide||busy||document.hidden)return;
+   if(!wide){if(requested){try{o.unlock()}catch{}requested=false}return}
+   if(busy||document.hidden)return;requested=true;
    busy=true;
-   try{await o.lock("landscape")}catch{}finally{busy=false;apply()}
+   try{await o.lock("landscape")}catch{}finally{busy=false;apply();if(!wide){try{o.unlock()}catch{}requested=false}}
  }
  document.addEventListener("click",e=>{
-   if(!e.target.closest("#fkLandscape"))return;
+   if(!wide||!e.target.closest("#fkLandscape"))return;
    if(root.classList.contains("fkTurn")){
      localStorage.setItem("fkInverse",root.classList.contains("fkReverse")?"0":"1");apply();return;
    }
    if(wide){localStorage.setItem("fkFlipWide",root.classList.contains("fkFlip")?"0":"1");apply();return;}
-   wide=true;localStorage.setItem(key,"1");lock();
+
  },true);
  document.body.addEventListener("scroll",topOffset,{passive:true});
  window.addEventListener("resize",apply);
  for(const name of ["pageshow","focus"])window.addEventListener(name,lock);
  for(const name of ["visibilitychange","fullscreenchange"])document.addEventListener(name,lock);
+ new MutationObserver(lock).observe(caisse,{attributes:true,attributeFilter:["class"]});
  o?.addEventListener?.("change",apply);
  lock();
 })();</script>
