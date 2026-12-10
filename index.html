@@ -1882,6 +1882,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   #themeMoodStrip{display:none!important}
   @media(max-width:380px){.nuit-ban.th-ban-noel .nm-mini{flex-basis:80px;width:80px;height:68px}body.th-noel .magic-admin-welcome .mag-admin-art{width:95px;height:85px}}
 </style>
+<style>.cartes-familles{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:8px;margin:12px 0}.cartes-familles article{background:#fff;color:#342059;border-radius:14px;text-align:center;padding:10px;font-size:13px}.cartes-familles b,.cartes-familles small,.cartes-familles span{display:block}.cartes-familles b{font-size:21px}.cartes-familles img{display:block;margin:auto;width:min(100%,210px)}.cartes-familles a{display:inline-block;padding:8px 0;color:#60229c}</style>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="mag-svg-defs" aria-hidden="true" focusable="false">
@@ -11294,11 +11295,40 @@ ${url}
     P.cur = [...P.cur, ...choix]; P.passe = P.passe.filter(t => !choix.includes(t));
     return choix;
   }
+  async function preparerTables(ev,zone){
+    if(!isResp()||!ev||DEMO){zone.textContent="Disponible pour les responsables en ligne.";return;}
+    zone.textContent="Préparation des cartes…";
+    try{
+      const lignes=capsDe(ev).map((_,indice)=>({evenement_id:ev.id,indice}));
+      const {error}=await sb.from("tables_familles").upsert(lignes,{onConflict:"evenement_id,indice",ignoreDuplicates:true});
+      if(error)throw error;
+      const rep=await sb.from("tables_familles").select("indice,cle").eq("evenement_id",ev.id).lt("indice",lignes.length).order("indice");
+      if(rep.error||rep.data.length!==lignes.length)throw Error();
+      if(!window.qrcode)await new Promise((ok,ko)=>{const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js";s.onload=ok;s.onerror=ko;document.head.append(s)});
+      if(!zone.isConnected||tEv!==ev)return;
+      const cartes=rep.data.map(({indice,cle})=>{
+        const url=new URL("ma-table.html#"+cle,location.href).href;
+        const qr=window.qrcode(0,"M");qr.addData(url);qr.make();
+        return `<article><b>Table ${indice+1}</b><small>${esc(ev.titre)}</small><img alt="Table ${indice+1}" src="${qr.createDataURL(8,32)}"><span>Scannez et gardez la page ouverte pour suivre votre tour au buffet et aux photos.</span><a target="_blank" rel="noopener" href="${esc(url)}">Voir la page</a> · <a download="table-${indice+1}.gif" href="${qr.createDataURL(8,32)}">QR code</a></article>`;
+      });
+      zone.innerHTML='<button class="btn primary" type="button">Imprimer les cartes · 6 par A4</button><div class="cartes-familles">'+cartes.join("")+'</div>';
+      zone.querySelector("button").onclick=()=>{
+        const w=window.open("","_blank");if(!w)return toast("Autorisez les fenêtres pour imprimer.");
+        const pages=[];
+        for(let i=0;i<cartes.length;i+=6)pages.push("<section>"+cartes.slice(i,i+6).map(c=>c.split("<a ")[0]+"</article>").join("")+"</section>");
+        w.document.open();w.document.write(`<!doctype html><html lang="fr"><meta charset="utf-8"><title>Cartes des tables</title><style>@page{size:A4;margin:10mm}*{box-sizing:border-box}body{margin:0;color:#342059;font:11pt Arial;text-align:center}section{display:grid;grid-template-columns:repeat(2,94mm);grid-auto-rows:91mm;break-after:page}section:last-child{break-after:auto}article{padding:4mm;border:1px dashed #b3a5c7;break-inside:avoid}b,small,img{display:block;margin:auto}b{font: bold 22pt Georgia}small{height:6mm;overflow:hidden}img{width:53mm;height:53mm}span{display:block;font-size:10pt}</style><body>${pages.join("")}</body></html>`);w.document.close();
+        Promise.all(Array.from(w.document.images,img=>img.decode())).then(()=>w.print()).catch(()=>toast("Attendez le chargement puis imprimez les cartes."));
+      };
+    }catch{zone.textContent="Cartes indisponibles. Vérifiez la connexion puis refermez et rouvrez ce volet."}
+  }
   function renderTournante(flash) {
     const e = tEtat(), tot = tTables.length;
     const fini = (p) => e[p].fait.length >= tot;
     const resteA = (p) => tTables.filter(t => !e[p].fait.includes(t)).length;
     $("tournBody").innerHTML = `<h2>🔄 Tournante · ${esc(baseTitre(tEv.titre))}</h2>
+      <details id="tablesQR" style="margin:12px 0"><summary style="cursor:pointer;font-weight:800">📱 Pages familles · QR codes par table</summary>
+      <p class="hint">Les appels apparaissent sur la page ouverte de chaque table. Le lien du livre d’or est visible quand celui-ci est ouvert.</p><div id="cartesQR"></div></details>
+      ${!DEMO && e.maj && e.maj!==cfgCaisse(tEv)._tournante?.maj?'<p class="alert-bar gold">Appel enregistré ici uniquement. Les familles ne voient pas encore ce changement. <button type="button" id="syncTour">Réessayer</button></p>':""}
       <div class="tourn-postes">${POSTES.map(([p, t]) => `<div class="poste ${p}"><h3>${t}</h3>
         <div class="num ${flash === p ? "tourn-flash" : ""}">${e[p].cur.length ? e[p].cur.map(x => x + 1).join(" + ") : fini(p) ? "🎉" : "–"}<small>${e[p].cur.length ? `table${e[p].cur.length > 1 ? "s" : ""} appelée${e[p].cur.length > 1 ? "s" : ""}` : fini(p) ? "toutes les tables sont passées" : `${resteA(p)} table${resteA(p) > 1 ? "s" : ""} à appeler`}</small></div>
         ${p === "photo" && e[p].cur.length ? `<div class="pass">${e[p].cur.map(x => `<button type="button" data-clap="${x}" style="background:#111;color:#fff">🎬 Clap ${x + 1}</button>`).join("")}</div>` : ""}
@@ -11308,6 +11338,8 @@ ${url}
         return `<div class="t-cell ${act ? "" : "vide"} ${cur ? "cour" : ""} ${ph && bu ? "fini" : ""}" ${act ? `data-clap="${i}" style="cursor:pointer" title="🎬 Clap"` : ""}><b>${i + 1}</b>${act ? `${ph ? "📸✅" : e.photo.cur.includes(i) ? "📸⏳" : "📸·"} ${bu ? "🍽️✅" : e.buffet.cur.includes(i) ? "🍽️⏳" : "🍽️·"}` : "vide"}</div>`; }).join("")}</div>
       ${fini("photo") && fini("buffet") && !e.photo.cur.length && !e.buffet.cur.length ? `<div class="alert-bar gold" style="margin-top:10px;text-align:center;font-size:17px">🎉 Toutes les tables sont passées au photo et au buffet !</div>` : ""}
       <p class="hint" style="margin-top:8px">🎬 Clap : avant de photographier une table, affichez « TABLE 3 » et prenez-le en photo → on sait où commence chaque table dans l'appareil et à l'impression (touchez aussi un numéro dans la grille). Tirage au hasard, jamais une table à deux postes en même temps. Une table « passée » sera rappelée plus tard.${tTables.length < capsDe(tEv).length ? " Les tables vides (sans réservation placée) sont ignorées." : ""}</p>`;
+    $("tablesQR").ontoggle=ev=>{if(ev.target.open&&ev.target.isConnected)preparerTables(tEv,$("cartesQR"))};
+    if($("syncTour"))$("syncTour").onclick=async()=>{await tSauver(tEtat());if(tEv)renderTournante()};
   }
   $("tournBody").addEventListener("click", async (ev) => {
     if (!tEv) return; const e = tEtat();

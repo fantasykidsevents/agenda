@@ -1,6 +1,6 @@
 <!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Livre d’or · Fantasy Kids Events</title>
 <style>
-*{box-sizing:border-box}body{margin:0;padding:24px 16px 40px;color:#31214f;background:radial-gradient(ellipse at 75% 5%,#774caf,transparent 58%),linear-gradient(155deg,#241441,#321960 62%,#122346);min-height:100vh;font:16px/1.5 system-ui}main{max-width:490px;margin:auto}header{text-align:center;color:#fff}img{width:128px;max-height:100px;object-fit:contain;filter:drop-shadow(0 0 9px white)}h1{font:italic 42px Georgia;color:#ffe5a7;margin:12px 0 4px}h2{font-size:20px;margin:0 0 22px}section{background:#fffcf8;border-radius:26px;padding:24px;box-shadow:0 14px 44px #100a294d;border:2px solid #e8cf98}label{font-weight:700;display:block;margin:12px 0 5px}textarea,input,button{width:100%;font:inherit;border:1px solid #cfc4de;border-radius:14px;padding:12px;background:white;color:inherit}button{background:#61339d;color:white;font-weight:700;cursor:pointer}button:disabled{opacity:.6}small{color:#655773}p{margin:0 0 12px}#etat:empty{display:none}#etat{margin:10px 0;text-align:center;font-weight:600}
+*{box-sizing:border-box}body{margin:0;padding:24px 16px 40px;color:#31214f;background:radial-gradient(ellipse at 75% 5%,#774caf,transparent 58%),linear-gradient(155deg,#241441,#321960 62%,#122346);min-height:100vh;font:16px/1.5 system-ui}main{max-width:490px;margin:auto}header{text-align:center;color:#fff}img{display:block;width:min(192px,65vw);height:114px;margin:0 auto 10px;object-fit:contain;background:radial-gradient(ellipse,#fff 48%,#ffffffed 64%,#ffffff00 73%);filter:drop-shadow(0 0 10px #fff) drop-shadow(0 0 16px #ffffffcc)}h1{font:italic 42px Georgia;color:#ffe5a7;margin:12px 0 4px}h2{font-size:20px;margin:0 0 22px}section{background:#fffcf8;border-radius:26px;padding:24px;box-shadow:0 14px 44px #100a294d;border:2px solid #e8cf98}label{font-weight:700;display:block;margin:12px 0 5px}textarea,input,button{width:100%;font:inherit;border:1px solid #cfc4de;border-radius:14px;padding:12px;background:white;color:inherit}button{background:#61339d;color:white;font-weight:700;cursor:pointer}button:disabled{opacity:.6}small{color:#655773}p{margin:0 0 12px}#etat:empty{display:none}#etat{margin:10px 0;text-align:center;font-weight:600}
 section{padding:18px}fieldset{border:0;margin:0 0 12px;padding:0;min-width:0}legend{font-weight:700;font-size:15px}label{cursor:pointer;font-size:14px}label input{position:absolute;opacity:0;width:1px}label:focus-within span{outline:2px solid #61339d}.choix{display:flex;flex-wrap:wrap;gap:6px}.choix label,.etoiles label{margin:0}.choix span{display:block;border:1px solid #dcd1ee;border-radius:20px;padding:7px 10px;font-weight:500}.choix input:checked+span{background:#61339d;color:white}.etoiles{display:flex;gap:2px;align-items:center}.etoiles span{display:grid;place-items:center;width:clamp(35px,11vw,46px);height:44px;font:34px Arial;color:#9484ab}.etoiles .on{color:#b66b00}.efface{font-size:13px;width:auto;background:none;color:#61339d;text-decoration:underline;padding:4px}#raison{background:#fff1dc;padding:12px;border-radius:16px}#fb{display:block;text-align:center;color:#573096;font-weight:bold}
 </style></head><body><main><header><img src="logo.png" alt="Fantasy Kids Events"><h1>✧ Livre d’or ✧</h1><h2 id="titre"></h2></header>
 <section><form hidden id="formulaire">
@@ -11,7 +11,7 @@ section{padding:18px}fieldset{border:0;margin:0 0 12px;padding:0;min-width:0}leg
 <fieldset><legend>Reviendriez-vous ?</legend><div class="choix" id="retour"></div></fieldset>
 <label for="mot">Un petit mot pour l’équipe ? (facultatif)</label>
 <textarea maxlength="800" rows="2" id="mot"></textarea>
-<label for="signature">Signature (facultative)</label><input id="signature" maxlength="50" placeholder="Prénom ou surnom" autocomplete="off">
+<label for="signature">Votre nom (obligatoire)</label><input id="signature" maxlength="50" required placeholder="Votre nom de famille" autocomplete="family-name">
 <p><small>Votre avis reste privé et réservé aux responsables de Fantasy Kids Events.</small></p>
 <button type="submit">Envoyer mon avis ✨</button></form>
 <div id="etat" role="status">Ouverture du livre…</div>
@@ -34,6 +34,7 @@ function afficher(){
  });
  el("raison").hidden=!faible;el("raison").disabled=!faible;el("detail").required=faible;
 }
+el("signature").oninput=()=>el("signature").setCustomValidity("");
 form.onchange=afficher;
 document.querySelectorAll(".efface").forEach(b=>b.onclick=()=>{b.parentElement.querySelectorAll("input").forEach(x=>x.checked=false);afficher()});
 afficher();
@@ -48,6 +49,7 @@ let envoi;
 form.onsubmit=async e=>{
  e.preventDefault();const b=form.querySelector("[type=submit]");
  if(b.disabled)return;
+ if(!/\p{L}/u.test(el("signature").value)){el("signature").setCustomValidity("Merci d’indiquer votre nom.");el("signature").reportValidity();return}
  afficher();const [generale,animation,organisation]=notes(),data=new FormData(form),precision_mot=el("raison").hidden?"":el("detail").value.trim();
  if(!el("raison").hidden&&precision_mot.replace(/\s/g,"").length<2){etat.textContent="Précisez ce qui vous a déplu en quelques mots.";el("detail").focus();return}
  b.disabled=true;etat.textContent="Envoi…";

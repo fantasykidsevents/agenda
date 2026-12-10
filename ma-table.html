@@ -1,0 +1,59 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Ma table · Fantasy Kids Events</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 70% 0,#654393,transparent 58%),linear-gradient(160deg,#281645,#13254e);min-height:100vh;color:white;font:16px/1.45 system-ui;text-align:center}main{max-width:480px;margin:auto;padding:20px 16px 40px}header img{display:block;width:min(192px,65vw);height:114px;margin:0 auto 10px;object-fit:contain;background:radial-gradient(ellipse,#fff 48%,#ffffffed 64%,#ffffff00 73%);filter:drop-shadow(0 0 10px #fff) drop-shadow(0 0 16px #ffffffcc)}h1{font:italic 42px Georgia;color:#ffe9ac;margin:7px 0 18px}h2{font-size:19px;margin:0}article,a,button{display:block;width:100%;margin:12px 0;border-radius:20px;padding:17px;border:none;font:inherit;color:#311f51;text-decoration:none;background:#fffaf1}article{text-align:left;display:flex;gap:14px;align-items:center}article span{font-size:32px}article b{font-size:19px}article.fini{background:#e2daee}article.appel{background:#b3fad5;color:#09462b;box-shadow:0 0 0 3px #39c98f;animation:flash .6s ease-out 3}strong{font-size:24px;display:block}button,a{cursor:pointer;background:#ffe5a4;font-weight:700}small{display:block;color:#ede4fb}#etat{font-size:15px;margin-top:12px}#erreur{background:#512347;padding:14px;border-radius:14px}button{padding:10px;font-size:15px}#vibre{background:transparent;color:white;border:1px solid #baaad6}a[hidden],[hidden]{display:none!important}@keyframes flash{50%{transform:scale(1.025)}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head><body><main>
+<header><img src="logo.png" alt="Fantasy Kids Events"><h2 id="titre"></h2><h1 id="numero">Ma table</h1></header>
+<div id="erreur" role="alert" hidden></div>
+<section id="postes" aria-live="polite" hidden>
+<article id="photo"><span>📸</span><div><b>Espace photo</b><div></div></div></article>
+<article id="buffet"><span>🍽️</span><div><b>Buffet</b><div></div></div></article>
+</section>
+<div id="etat" role="status">Connexion à votre table…</div>
+<small>Gardez cette page ouverte et votre écran allumé pour voir votre appel.</small>
+<button id="vibre" hidden>Activer la vibration</button>
+<a id="livre" hidden target="_blank" rel="noopener">📖 Donner mon avis · Livre d’or</a>
+</main><script src="config.js"></script><script>
+const el=id=>document.getElementById(id),cle=location.hash.slice(1);
+let timer,cycle=0,vibrer=false,dernier="";
+if(typeof navigator.vibrate==="function"){
+ el("vibre").hidden=false;
+ el("vibre").onclick=()=>{vibrer=!vibrer && navigator.vibrate(90);el("vibre").textContent=vibrer?"Vibration activée · désactiver":"Activer la vibration"};
+}
+function montrer(d){
+ el("titre").textContent=d.titre||"Fantasy Kids Events";
+ el("numero").textContent="Table "+d.numero;
+ el("erreur").hidden=true;el("postes").hidden=false;
+ const appel=["photo","buffet"].find(p=>d[p]==="appel")||"";
+ for(const p of ["photo","buffet"]){
+  const bloc=el(p);
+  if(bloc.className===d[p])continue;
+  bloc.className=d[p];
+  bloc.querySelector("div div").innerHTML=d[p]==="appel"?"<strong>C’est votre tour !</strong>"+(p==="photo"?"Rejoignez l’espace photo.":"Rendez-vous au buffet."):d[p]==="fini"?"✓ Passage terminé":"En attente de votre tour";
+ }
+ if(appel&&appel!==dernier&&vibrer)navigator.vibrate([200,120,200]);
+ dernier=appel;
+ el("livre").hidden=!d.livre;if(d.livre)el("livre").href="livre-or.html#"+d.livre;
+ el("etat").textContent="● En direct · "+new Date().toLocaleTimeString("fr-BE");
+}
+async function actualiser(){
+ clearTimeout(timer);const tour=++cycle;
+ if(document.hidden)return;
+ const ctrl=new AbortController(),limite=setTimeout(()=>ctrl.abort(),7000);
+ try{
+  if(!/^[a-f0-9-]{36}$/i.test(cle)){el("erreur").hidden=false;el("erreur").textContent="Scannez à nouveau le QR code de la table.";el("etat").textContent="";return}
+  const r=await fetch(APP_CONFIG.SUPABASE_URL+"/rest/v1/rpc/etat_table_famille",{method:"POST",signal:ctrl.signal,cache:"no-store",headers:{apikey:APP_CONFIG.SUPABASE_ANON_KEY,"Content-Type":"application/json"},body:JSON.stringify({jeton_table:cle})});
+  if(!r.ok)throw Error();
+  const d=await r.json();if(tour!==cycle)return;
+  if(!d){el("postes").hidden=el("livre").hidden=true;el("erreur").hidden=false;el("erreur").textContent="Cette table n’est plus disponible. Demandez à l’équipe.";el("etat").textContent="";return}
+  montrer(d);
+ }catch{
+  if(tour!==cycle)return;
+  el("postes").hidden=el("livre").hidden=true;el("etat").textContent="Reconnexion en cours…";
+  el("erreur").hidden=false;el("erreur").textContent="Connexion interrompue. Vérifiez votre tour auprès de l’équipe.";
+ }finally{clearTimeout(limite)}
+ timer=setTimeout(actualiser,5000);
+}
+document.addEventListener("visibilitychange",()=>{el("postes").hidden=true;el("etat").textContent="Actualisation…";actualiser()});
+window.addEventListener("online",actualiser);window.addEventListener("offline",actualiser);
+window.addEventListener("hashchange",()=>location.reload());actualiser();
+</script></body></html>
