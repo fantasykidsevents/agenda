@@ -8311,7 +8311,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const t = iso(new Date(Date.now() - 2 * 864e5));
     const l = events.filter(e => e.type_evenement === "evenement" && e.statut !== "annule" && !estHors(e) && !estNM(e) && e.date >= t).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 30);
     const afficher = () => { $("evtsBody").innerHTML = l.length ? l.map(e => `<div class="mine-head" style="margin-bottom:10px"><b>${esc(e.titre || "Événement")}</b><br><small style="text-transform:capitalize">${esc(fmtLong(e.date))}${e.heure_debut ? " · " + hhmm(e.heure_debut) : ""}</small><br>${placesResume(e)}
-      <div class="evt-tiles" style="margin-top:8px"><button type="button" class="evt-tile" data-qt="resa" data-id="${esc(e.id)}"><span>🎟️</span>Réservations</button><button type="button" class="evt-tile" data-qt="caisse" data-id="${esc(e.id)}"><span>🛒</span>Caisse</button><button type="button" class="evt-tile" data-qt="tourn" data-id="${esc(e.id)}"><span>🔄</span>Tournante</button><button type="button" class="evt-tile" data-qt="bilan" data-id="${esc(e.id)}"><span>📊</span>Bilan</button><button type="button" class="evt-tile" data-qt="borne" data-id="${esc(e.id)}"><span>📟</span>Borne</button><button type="button" class="evt-tile" data-qt="fiche" data-id="${esc(e.id)}"><span>📝</span>Fiche</button></div></div>`).join("")
+      <div class="evt-tiles" style="margin-top:8px"><button type="button" class="evt-tile" data-qt="resa" data-id="${esc(e.id)}"><span>🎟️</span>Réservations</button><button type="button" class="evt-tile" data-qt="caisse" data-id="${esc(e.id)}"><span>🛒</span>Caisse</button><button type="button" class="evt-tile" data-qt="tourn" data-id="${esc(e.id)}"><span>🔄</span>Tournante</button><button type="button" class="evt-tile" data-qt="der" data-id="${esc(e.id)}"><span>📜</span>Déroulé</button><button type="button" class="evt-tile" data-qt="bilan" data-id="${esc(e.id)}"><span>📊</span>Bilan</button><button type="button" class="evt-tile" data-qt="borne" data-id="${esc(e.id)}"><span>📟</span>Borne</button><button type="button" class="evt-tile" data-qt="fiche" data-id="${esc(e.id)}"><span>📝</span>Fiche</button></div></div>`).join("")
       : `<p class="hint">Aucun événement à venir dans l'agenda.</p>`; };
     afficher();
     $("evtsBg").classList.remove("hidden"); document.body.style.overflow = "hidden";
@@ -8325,7 +8325,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   $("evtsClose").onclick = closeEvts; $("evtsBg").addEventListener("click", (e) => { if (e.target.id === "evtsBg") closeEvts(); });
   $("evtsBody").addEventListener("click", (e) => {
     const b = e.target.closest("[data-qt]"); if (!b) return; const id = b.dataset.id, ev = events.find(x => String(x.id) === id); closeEvts();
-    ({ resa: () => openResa(id), caisse: () => openCaisse(id), tourn: () => openTournante(id), bilan: () => openBilan(id), borne: () => ouvrirBorne(ev), fiche: () => openForm(ev) })[b.dataset.qt]();
+    ({ resa: () => openResa(id), caisse: () => openCaisse(id), tourn: () => openTournante(id), der: () => openDeroule(id), bilan: () => openBilan(id), borne: () => ouvrirBorne(ev), fiche: () => openForm(ev) })[b.dataset.qt]();
   });
   $("gEvts").onclick = openEvts;
   $("gRegie").onclick = () => document.querySelector('.tab[data-view="regie"]')?.click();
@@ -14628,7 +14628,7 @@ ${url}
         ${kpi(dataOk(V) ? Vok.length : "—", "🧾 Transactions enregistrées", true)}
       </div>
       <div class="regie-block"><h3>⚡ Accès rapide</h3><div class="regie-actions">
-        ${billetsExternes ? "" : `<button type="button" data-regie-action="accueil">🎟️ Accueil / arrivées</button><button type="button" data-regie-action="reservations">📋 Réservations</button><button type="button" data-regie-action="tournante">🔄 Tournante</button>`}
+        ${billetsExternes ? "" : `<button type="button" data-regie-action="accueil">🎟️ Accueil / arrivées</button><button type="button" data-regie-action="reservations">📋 Réservations</button><button type="button" data-regie-action="tournante">🔄 Tournante</button><button type="button" data-regie-action="deroule">📜 Déroulé</button>`}
         ${billetsExternes?"":'<button type="button" data-regie-action="rentabilite">📈 Rentabilité</button>'}
         <button type="button" data-regie-action="suivi">📊 Suivi des ventes</button>
         <button type="button" data-regie-action="caisse">🛒 Ouvrir la caisse</button>
@@ -14696,6 +14696,7 @@ ${url}
         case "rentabilite": await openBilan(ev.id);break;
         case "accueil": await openResa(ev.id,"accueil");break;
         case "tournante": if(!estNM(ev)) await openTournante(ev.id);break;
+        case "deroule": if(!estNM(ev)) openDeroule(ev.id);break;
         case "reservations": await openResa(ev.id,"liste");break;
         case "suivi": {
           await openCaisse(ev.id);
