@@ -10689,7 +10689,7 @@ ${url}
         <div class="tot"><span>Total</span><span>${euro(totPanier())}</span></div>
         <div class="pay-btns"><button type="button" class="btn primary" id="payCash" ${panier.length ? "" : "disabled"}>💶 Cash</button><button type="button" class="btn primary" id="paySumup" ${panier.length ? "" : "disabled"}>💳 SumUp</button></div>
         ${panier.length ? `<button type="button" class="btn ghost" id="panierVider" style="width:100%;margin-top:6px">Vider le panier</button>` : ""}
-        <button type="button" class="btn primary" style="display:block;width:100%;margin:12px 0;min-height:46px;background:#6932bc;color:white;font-weight:800" id="fkLandscape">${document.documentElement.dataset.fkWide==="1"?"↻ Rotation auto":"↔ Mode paysage"}</button>
+        <button type="button" class="btn primary" style="display:block;width:100%;margin:12px 0;min-height:46px;background:#6932bc;color:white;font-weight:800" id="fkLandscape">${document.documentElement.dataset.fkWide==="1"?"↔ Verrouiller en paysage":"↔ Mode paysage"}</button>
         <img class="caisse-logo" src="logo.png" alt="Fantasy Kids Events"></div>`;
   }
   $("caisseBody").addEventListener("click", async (e) => {
@@ -11578,8 +11578,52 @@ ${url}
     const ep = itf.alternate.endpoints.find(e => e.direction === "out");
     for (let i = 0; i < data.length; i += 4096) await usbDev.transferOut(ep.endpointNumber, data.slice(i, i + 4096));
   }
+  function envoyerRawLocal(data){
+    return new Promise((resolve,reject)=>{
+      const socket=new WebSocket("ws://127.0.0.1:40213/");
+      let fini=false;
+      const terminer=err=>{
+        if(fini)return;
+        fini=true;clearTimeout(timer);
+        try{socket.close()}catch{}
+        if(err)reject(new Error("Envoi non confirmé. Vérifiez Server for RawBT et le ticket avant de réimprimer."));else resolve();
+      };
+      const timer=setTimeout(()=>terminer(true),6000);
+      socket.onerror=()=>terminer(true);
+      socket.onclose=()=>terminer(true);
+      socket.onopen=()=>{
+        if(fini)return;
+        try{
+          let str="";for(const octet of data)str+=String.fromCharCode(octet);
+          socket.send("intent:base64,"+btoa(str)+"#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;");
+          const check=()=>{if(!fini){if(socket.bufferedAmount)setTimeout(check,40);else terminer(false)}};
+          check();
+        }catch{terminer(true)}
+      };
+    });
+  }
+  let fileTicketsDirects=Promise.resolve();
   async function imprimerTicket(v, reimp) {
     const ev = events.find(e => String(e.id) === String(v.evenement_id)) || cxEv, mode = impMode();
+    if(mode==="serveur"&&!DEMO){
+      const test=v.id==="test";
+      if(!test){
+        $("caissePayBg").classList.add("hidden");
+        let info=$("fkRenduDirect");
+        if(!info){info=document.createElement("div");info.id="fkRenduDirect";info.className="alert-bar blue";$("caisseBody").before(info)}
+        info.textContent="Ticket "+v.numero+(v.mode==="cash"?" · À rendre "+euro(+v.rendu||0):" · SumUp");
+        clearTimeout(info._delay);info._delay=setTimeout(()=>info.remove(),12000);
+      }
+      fileTicketsDirects=fileTicketsDirects.then(async()=>{
+        try{
+          await envoyerRawLocal(escposTicket({...v,duplicata:!!reimp},ev));
+          if(test||reimp)toast("Ticket envoyé au serveur local. Vérifiez le papier.");
+        }catch(err){
+          alert((test?"Test":"Vente enregistrée · ticket "+v.numero)+" — "+err.message+" Vérifiez le papier avant toute réimpression.");
+        }
+      });
+      return fileTicketsDirects;
+    }
     $("caissePay").innerHTML = `<h2>🧾 Ticket n° ${v.numero}${v.mode === "cash" && +v.rendu > 0 ? ` · rendre ${euro(+v.rendu)}` : ""}</h2>${!reimp && v.mode==="cash" ? detailMonnaie(v.rendu) : ""}${apercuTicket({...v,duplicata:!!reimp}, ev)}
       <div class="actions"><button type="button" class="btn ghost" id="tkReimp">🖨️ Réimprimer</button><button type="button" class="btn primary" id="tkOk">Vente suivante ✨</button></div>`;
     $("caissePayBg").classList.remove("hidden");
@@ -11598,8 +11642,10 @@ ${url}
   $("caisseImp").onclick = () => {
     const m = impMode();
     $("caissePay").innerHTML = `<h2>🖨️ Imprimante à ticket</h2>
-      <label class="chk"><input type="radio" name="impM" value="rawbt" ${m === "rawbt" ? "checked" : ""} /> <b>Bluetooth via RawBT</b> (conseillé)</label>
-      <p class="hint" style="margin:2px 0 8px 26px">Installez l'appli gratuite « RawBT » (Play Store) sur la tablette, associez la MUNBYN en Bluetooth dans RawBT une seule fois, puis faites un test.</p>
+      <label class="chk"><input type="radio" name="impM" value="serveur" ${m==="serveur"?"checked":""} /> <b>Automatique · Server for RawBT</b></label>
+      <p class="hint">Lancez Server for RawBT sur cette tablette (WebSocket 40213). Testez avant toute vente. Envoi direct sans aperçu. <a href="https://play.google.com/store/apps/details?id=rawbt.server" target="_blank" rel="noopener">Installer le complément</a></p>
+      <label class="chk"><input type="radio" name="impM" value="rawbt" ${m === "rawbt" ? "checked" : ""} /> <b>Bluetooth via RawBT</b> (ouvre RawBT)</label>
+      <p class="hint" style="margin:2px 0 8px 26px">Installez l'appli gratuite « RawBT » (Play Store) sur la tablette, associez l’imprimante en Bluetooth dans RawBT une seule fois, puis faites un test.</p>
       <label class="chk"><input type="radio" name="impM" value="compact" ${m==="compact"?"checked":""} /> <b>Bluetooth RawBT sans logo</b> · ticket léger</label>
       <label class="chk"><input type="radio" name="impM" value="usb" ${m === "usb" ? "checked" : ""} /> <b>Câble USB</b> (adaptateur USB-C → USB)</label>
       <p class="hint" style="margin:2px 0 8px 26px">Branchez l'imprimante à la tablette ; au premier ticket, Chrome demande d'autoriser l'imprimante.</p>
@@ -15542,38 +15588,34 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
 <script src="gestion-bilans.js?v=1"></script>
 <script src="suivi-fantasy.js?v=1"></script>
 <script>(()=>{
- function label(wide){document.documentElement.dataset.fkWide=wide?"1":"0";const btn=document.getElementById("fkLandscape");if(btn)btn.textContent=wide?"↻ Rotation auto":"↔ Mode paysage"}
- const orientation=screen.orientation;
- let forced=false,full=false;
- async function auto(){
-   forced=false;
-   label(false);
-   if(full&&document.fullscreenElement)await document.exitFullscreen().catch(()=>{});
-   full=false;
-   try{orientation.unlock()}catch{}
-   if(matchMedia("(display-mode: standalone)").matches){
-     try{await orientation.lock("any")}catch{}
-   }
+ const o=screen.orientation,key="fk_tablet_landscape";
+ const tablet=Math.min(screen.width,screen.height)>=600&&(navigator.maxTouchPoints>0||/Android/i.test(navigator.userAgent));
+ let wide=tablet||localStorage.getItem(key)==="1",busy=false;
+ function label(){
+   document.documentElement.dataset.fkWide=wide?"1":"0";
+   const b=document.getElementById("fkLandscape");
+   if(b)b.textContent=wide?"↔ Verrouiller en paysage":"↔ Mode paysage";
  }
- document.addEventListener("click",async ev=>{
-   if(!ev.target.closest("#fkLandscape"))return;
-   if(forced){await auto();return}
+ async function lock(gesture=false){
+   label();
+   if(!wide||busy||document.hidden)return;
+   busy=true;
    try{
-     if(!orientation?.lock)throw Error();
-     if(!document.fullscreenElement&&document.documentElement.requestFullscreen){
-       try{await document.documentElement.requestFullscreen();full=true}catch{}
-     }
-     await orientation.lock("landscape");
-     forced=true;
-     label(true);
+     if(gesture&&!document.fullscreenElement&&!matchMedia("(display-mode: standalone)").matches&&document.documentElement.requestFullscreen)
+       await document.documentElement.requestFullscreen().catch(()=>{});
+     await o.lock("landscape");
    }catch{
-     await auto();
-     alert("Mode paysage indisponible. Activez la rotation automatique de la tablette et ouvrez Fantasy App dans Chrome.");
-   }
- });
- document.addEventListener("fullscreenchange",()=>{if(full&&!document.fullscreenElement){full=false;auto()}});
- window.addEventListener("pageshow",()=>{if(!forced)auto()});
- document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!forced)auto()});
+     if(gesture&&innerHeight>innerWidth)alert("Android refuse la rotation. Tournez la tablette puis verrouillez le mode Paysage dans le volet rapide.");
+   }finally{busy=false}
+ }
+ document.addEventListener("click",e=>{
+   if(e.target.closest("#fkLandscape")){wide=true;localStorage.setItem(key,"1");lock(true)}
+   else if(wide&&innerHeight>innerWidth&&e.target.closest("[data-caisse],[data-qt=caisse],#evtCaisse"))lock(true);
+ },true);
+ for(const name of ["pageshow","focus"])window.addEventListener(name,()=>lock());
+ for(const name of ["visibilitychange","fullscreenchange"])document.addEventListener(name,()=>lock());
+ o?.addEventListener?.("change",()=>{if(innerHeight>innerWidth)lock()});
+ lock();
 })();</script>
 </body>
 </html>
