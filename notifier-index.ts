@@ -1926,7 +1926,7 @@ async function traiterAnticipations(equipe: any[]) {
   return resultats;
 }
 
-const MAILING_FILTRES = ["tous", "confirmes", "acomptes_manquants"];
+const MAILING_FILTRES = ["tous", "confirmes", "acomptes_manquants", "presents"];
 const MAILING_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAILING_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -1949,7 +1949,7 @@ async function mailingDestinataires(evenementId: string, filtre: string, rappel=
   // Une limite haute détecte un jeu de données trop grand au lieu d'omettre
   // silencieusement des familles (pagination nécessaire au-delà de 499).
   const { data: lignes, error: erreurResa } = await sb.from("reservations")
-    .select("id,nom,email,places,acompte_recu,confirmee_le,annulations,code_promo_id,promo_type,promo_montant,avoir_utilise,paye_jour")
+    .select("id,nom,email,places,acompte_recu,confirmee_le,annulations,code_promo_id,promo_type,promo_montant,avoir_utilise,paye_jour,arrives")
     .eq("evenement_id", evenementId).order("id").limit(500);
   if (erreurResa) throw erreurResa;
   if ((lignes || []).length >= 500) throw new Error("Plus de 499 réservations : contacte l'administrateur avant l'envoi.");
@@ -1959,7 +1959,7 @@ async function mailingDestinataires(evenementId: string, filtre: string, rappel=
     const places = Math.max(0, Number(r.places) || 0);
     const annulees = Array.isArray(r.annulations) ? r.annulations.reduce((n, a) => n + Math.max(0, Number(a?.n) || 0), 0) : 0;
     const actives = Math.max(0, places - annulees);
-    if (!actives || (filtre !== "tous" && !r.confirmee_le) || (reservationId&&r.id!==reservationId)) continue;
+    if (!actives || (filtre === "presents" ? !(Number(r.arrives)>0) : filtre !== "tous" && !r.confirmee_le) || (reservationId&&r.id!==reservationId)) continue;
     const manquant=rappel?acompteRappelMontant(r,Math.max(0,Number(ev.resa_prix)||0)):0;
     if(rappel&&manquant<=0)continue;
     if (filtre === "acomptes_manquants" && !rappel) {
@@ -2052,12 +2052,15 @@ async function mailingRequete(req: Request, p: any) {
         const texte=`Bonjour,\n\n${message}\n\n${details.map(x=>texteVirement(x.montant,x.comm,"Acompte restant à verser")).join("\n\n")}\n\nSi votre virement a déjà été effectué, merci de ne pas tenir compte de ce rappel.\nL'équipe Fantasy Kids Events`;
         await envoyerEmail(r.email,sujet,html,texte,[],{canal:"client"});
       }else{
+      const personnel=filtre==="presents"?message.replaceAll("{nom}",()=>r.nom):message;
+      const contenu=esc(personnel).replace(/\n/g,"<br>");
+      const htmlMessage=filtre==="presents"?contenu.replace(/https:\/\/[a-zA-Z0-9.-]+(?::\d+)?\/[a-zA-Z0-9_./-]*livre-or\.html#[a-fA-F0-9-]{36}/g,url=>'<a href="'+url+'" style="color:#61339d;font-weight:bold">Signer le livre d’or 💜</a>'):contenu;
       const html = `<div style="font-family:Arial,sans-serif;max-width:540px;margin:auto;color:#251b3e">${BANDE}
         <h2 style="margin:20px 0 8px">💜 ${esc(ev.titre || "Fantasy Kids Events")}</h2>
-        <p style="font-size:15px;line-height:1.7">${esc(message).replace(/\n/g, "<br>")}</p>
+        <p style="font-size:15px;line-height:1.7">${htmlMessage}</p>
         <p style="font-size:13px;color:#776b88">Ce message concerne votre réservation à l'événement ${esc(ev.titre || "Fantasy Kids Events")}.</p>
         ${SIGNATURE}</div>`;
-      const texte = `${message}\n\nCe message concerne votre réservation à l'événement ${ev.titre || "Fantasy Kids Events"}.\nL'équipe Fantasy Kids Events`;
+      const texte = `${personnel}\n\nCe message concerne votre réservation à l'événement ${ev.titre || "Fantasy Kids Events"}.\nL'équipe Fantasy Kids Events`;
       await envoyerEmail(r.email, sujet, html, texte, [], { canal: "client" });
       }
       envoyes++;

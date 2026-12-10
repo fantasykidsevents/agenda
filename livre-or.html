@@ -1,0 +1,27 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Livre d’or · Fantasy Kids Events</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:24px 16px 40px;color:#31214f;background:radial-gradient(ellipse at 75% 5%,#774caf,transparent 58%),linear-gradient(155deg,#241441,#321960 62%,#122346);min-height:100vh;font:16px/1.5 system-ui}main{max-width:490px;margin:auto}header{text-align:center;color:#fff}img{width:128px;max-height:100px;object-fit:contain;filter:drop-shadow(0 0 9px white)}h1{font:italic 42px Georgia;color:#ffe5a7;margin:12px 0 4px}h2{font-size:20px;margin:0 0 22px}section{background:#fffcf8;border-radius:26px;padding:24px;box-shadow:0 14px 44px #100a294d;border:2px solid #e8cf98}label{font-weight:700;display:block;margin:12px 0 5px}textarea,input,button{width:100%;font:inherit;border:1px solid #cfc4de;border-radius:14px;padding:12px;background:white;color:inherit}button{background:#61339d;color:white;font-weight:700;cursor:pointer}button:disabled{opacity:.6}small{color:#655773}p{margin:0 0 12px}#etat:empty{display:none}#etat{margin:10px 0;text-align:center;font-weight:600}
+</style></head><body><main><header><img src="logo.png" alt="Fantasy Kids Events"><h1>✧ Livre d’or ✧</h1><h2 id="titre"></h2></header>
+<section><form hidden id="formulaire"><p>Quel moment vous a fait sourire aujourd’hui ? L’équipe aimerait beaucoup lire votre souvenir. 💜</p>
+<label for="mot">Votre petit mot</label><textarea required minlength="2" maxlength="800" rows="5" id="mot" placeholder="On se souviendra longtemps de…"></textarea>
+<label for="signature">Signature <small>(facultative)</small></label><input id="signature" maxlength="50" placeholder="Un prénom ou un surnom" autocomplete="off">
+<p><small>Seuls les responsables de Fantasy Kids Events liront votre message. Évitez les noms complets et les coordonnées.</small></p>
+<input hidden tabindex="-1" id="site" autocomplete="off"><button>Déposer mon message ✨</button></form><div id="etat" role="status">Ouverture du livre…</div></section></main>
+<script src="config.js"></script><script>
+const el=id=>document.getElementById(id),form=el("formulaire"),etat=el("etat"),cle=location.hash.slice(1);
+async function livre(params={}){
+ if(!/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(cle))return null;
+ const r=await fetch(APP_CONFIG.SUPABASE_URL+"/rest/v1/rpc/livre_fantasy",{method:"POST",headers:{apikey:APP_CONFIG.SUPABASE_ANON_KEY,"Content-Type":"application/json"},body:JSON.stringify({cle,...params})});
+ if(!r.ok)throw Error();return r.json();
+}
+const ferme="Ce livre est fermé ou le lien est incomplet.";
+livre().then(t=>{if(!t){etat.textContent=ferme;return}el("titre").textContent=t;etat.textContent="";form.hidden=false}).catch(()=>etat.textContent="Impossible d’ouvrir le livre. Vérifiez votre connexion et rechargez la page.");
+form.onsubmit=async e=>{
+ e.preventDefault();const texte=el("mot").value.trim(),b=form.querySelector("button");
+ if(b.disabled||el("site").value)return;
+ if(texte.length<2){etat.textContent="Ajoutez quelques mots avant d’envoyer.";return}
+ b.disabled=true;etat.textContent="Envoi…";
+ try{const t=await livre({texte,auteur:el("signature").value.trim()});form.hidden=true;etat.textContent=t?"Merci pour votre petit mot ! 💜 Toute l’équipe vous souhaite de garder de merveilleux souvenirs de cette journée.":ferme}
+ catch{etat.textContent="Envoi impossible. Votre texte est conservé ici, réessayez dans un instant.";b.disabled=false}
+};
+</script></body></html>

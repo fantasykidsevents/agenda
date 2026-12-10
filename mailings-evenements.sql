@@ -8,7 +8,7 @@ begin;
 create table if not exists public.mailings_evenements (
   id uuid primary key,
   evenement_id uuid not null references public.evenements(id) on delete cascade,
-  filtre text not null check (filtre in ('tous', 'confirmes', 'acomptes_manquants')),
+  filtre text not null check (filtre in ('tous', 'confirmes', 'acomptes_manquants', 'presents')),
   sujet text not null check (char_length(sujet) between 3 and 140),
   message text not null check (char_length(message) between 10 and 4000),
   statut text not null default 'en_cours'
