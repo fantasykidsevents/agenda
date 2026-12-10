@@ -10689,7 +10689,7 @@ ${url}
         <div class="tot"><span>Total</span><span>${euro(totPanier())}</span></div>
         <div class="pay-btns"><button type="button" class="btn primary" id="payCash" ${panier.length ? "" : "disabled"}>💶 Cash</button><button type="button" class="btn primary" id="paySumup" ${panier.length ? "" : "disabled"}>💳 SumUp</button></div>
         ${panier.length ? `<button type="button" class="btn ghost" id="panierVider" style="width:100%;margin-top:6px">Vider le panier</button>` : ""}
-        <button type="button" class="btn primary" style="display:block;width:100%;margin:12px 0;min-height:46px;background:#6932bc;color:white;font-weight:800" id="fkLandscape">${document.documentElement.dataset.fkWide==="1"?"↔ Verrouiller en paysage":"↔ Mode paysage"}</button>
+        <button type="button" class="btn primary" style="display:block;width:100%;margin:12px 0;min-height:46px;background:#6932bc;color:white;font-weight:800" id="fkLandscape">${document.documentElement.dataset.fkWide==="1"?"↻ Inverser le sens":"↔ Mode paysage"}</button>
         <img class="caisse-logo" src="logo.png" alt="Fantasy Kids Events"></div>`;
   }
   $("caisseBody").addEventListener("click", async (e) => {
@@ -11531,17 +11531,21 @@ ${url}
     const photos = v.annulee ? 0 : (v.lignes || []).reduce((n, l) =>
       n + (l.cat === "photo" ? (+l.qte || 0) * (/pack|3 photos?/i.test(l.nom) ? 3 : 1) : 0), 0);
     const noms = personnagesTicket(ev);
-    if (photos && noms.length) {
+    const mixte=photos>0 && v.lignes.some(l=>l.cat!=="photo" && +l.qte>0);
+    if(mixte){
+      L.push({c:true,t:"Merci pour votre achat"},{c:true,t:"www.fantasykidsevents.be"},{coupe:true,t:""},{c:true,b:true,t:"Fantasy Kids Events"},{c:true,t:ev?.titre||""},{c:true,t:d.toLocaleDateString("fr-BE")+"   "+photos+" photo"+(photos>1?"s":"")});
+    }
+    if (photos && (noms.length||mixte)) {
       L.push({ t: "-".repeat(LARG) }, { c:true, b:true, t:(v.duplicata?"DUPLICATA - ":"")+"TICKET PHOTO N° " + v.numero },
-        { c:true, t:"Cochez 3 personnages pour chaque photo." });
+        { c:true, t:noms.length?"Cochez 3 personnages pour chaque photo.":"À valider par l’équipe photo." });
       for (let i = 1; i <= photos; i++) {
-        L.push({ t:"" }, { c:true, b:true, t:"PHOTO " + i });
+        L.push({ t:"" }, { c:true, b:true, t:(noms.length?"":"[ ] ")+"PHOTO " + i });
         for (let j = 0; j < noms.length; j += 3)
           L.push({ t:noms.slice(j,j+3).map(n => ("[ ] " + n).padEnd(16)).join("").trimEnd() });
       }
       L.push({ t:"" }, { c:true, t:"Remettez ce ticket à l’équipe photo." });
     }
-    L.push({ t: "" }); L.push({ c: true, t: "Merci pour votre achat ✨" }); L.push({ c: true, t: "www.fantasykidsevents.be" });
+    if(!mixte)L.push({t:""},{c:true,t:"Merci pour votre achat"},{c:true,t:"www.fantasykidsevents.be"});
     return L;
   }
   function escposTicket(v, ev, compact=false) {
@@ -11552,6 +11556,7 @@ ${url}
     B.push(0x1b, 0x61, 1, 0x1d, 0x76, 0x30, 0, xb & 255, xb >> 8, H & 255, H >> 8, ...bits, 0x0a);   // logo (image raster)
     }
     lignesTicket(v, ev).forEach(l => {
+      if(l.coupe){B.push(27,97,0,27,69,0,29,33,0,10,10,10,29,86,66,0);return;}
       B.push(0x1b, 0x61, l.c ? 1 : 0, 0x1b, 0x45, l.b ? 1 : 0, 0x1d, 0x21, l.big ? 0x11 : 0x00);
       B.push(...encTxt(l.t), 0x0a);
     });
@@ -11563,7 +11568,7 @@ ${url}
     const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const cx = cv.getContext("2d"), im = cx.createImageData(W, H);
     for (let i = 0; i < W * H; i++) { const on = bits[i >> 3] & (0x80 >> (i & 7)); im.data.set(on ? [0, 0, 0, 255] : [255, 255, 255, 255], i * 4); }
     cx.putImageData(im, 0, 0);
-    const txt = lignesTicket(v, ev).map(l => l.c ? " ".repeat(Math.max(0, Math.floor((LARG - l.t.length) / 2))) + l.t : l.t).map(t => esc(t)).join("\n");
+    const txt = lignesTicket(v, ev).map(l => l.coupe ? null : l.c ? " ".repeat(Math.max(0, Math.floor((LARG - l.t.length) / 2))) + l.t : l.t).map(t => t===null ? '</div><div class="ticket-prev" style="margin-top:16px">' : esc(t)).join("\n");
     return `<div class="ticket-prev"><img src="${cv.toDataURL()}" alt="Fantasy" />${txt}</div>`;
   }
   const impMode = () => lsJ(LS_IMP, { mode: "rawbt" }).mode;
@@ -15592,34 +15597,51 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
 </script>
 <script src="gestion-bilans.js?v=1"></script>
 <script src="suivi-fantasy.js?v=1"></script>
+<style>
+@media screen and (orientation:portrait){
+ html.fkTurn{overflow:hidden!important;position:fixed;inset:0}
+ html.fkTurn body{position:absolute!important;inset:0 auto auto 0!important;transform-origin:0 0;transform:translateX(100vw) rotate(90deg);width:100vh!important;width:100dvh!important;height:100vw!important;min-height:0!important;overflow-y:auto}
+ html.fkTurn.fkReverse body{transform:translateY(100dvh) rotate(-90deg)}
+ html.fkTurn .sheet-bg{top:var(--fkTop,0px)!important;bottom:auto!important;height:100vw!important;width:100%}
+ html.fkTurn .sheet-bg .sheet{max-height:100vw!important;touch-action:pan-y}
+ html.fkTurn #caisseBg .caisse-sheet,html.fkTurn #caissePayBg .sheet{height:100vw!important;width:100%!important;max-width:none!important}
+ html.fkTurn #caisseBody:has(> .caisse-grid){display:grid;grid-template-columns:1fr minmax(290px,32%);gap:14px;align-items:start}
+ html.fkTurn #caisseBody>.alert-bar{grid-column:1/-1}
+ html.fkTurn .panier{max-height:94vw!important;overflow:auto}
+}
+</style>
 <script>(()=>{
- const o=screen.orientation,key="fk_tablet_landscape";
+ const root=document.documentElement,o=screen.orientation,key="fk_tablet_landscape";
  const tablet=Math.min(screen.width,screen.height)>=600&&(navigator.maxTouchPoints>0||/Android/i.test(navigator.userAgent));
  let wide=tablet||localStorage.getItem(key)==="1",busy=false;
- function label(){
-   document.documentElement.dataset.fkWide=wide?"1":"0";
-   const b=document.getElementById("fkLandscape");
-   if(b)b.textContent=wide?"↔ Verrouiller en paysage":"↔ Mode paysage";
+ function topOffset(){root.style.setProperty("--fkTop",document.body.scrollTop+"px")}
+ function apply(){
+   const turn=wide&&innerHeight>innerWidth;
+   root.classList.toggle("fkTurn",turn);
+   root.classList.toggle("fkReverse",localStorage.getItem("fkInverse")==="1");
+   root.dataset.fkWide=turn?"1":"0";
+   const btn=document.getElementById("fkLandscape");
+   if(btn)btn.textContent=turn?"↻ Inverser le sens":"↔ Mode paysage";
+   topOffset();
  }
- async function lock(gesture=false){
-   label();
+ async function lock(){
+   apply();
    if(!wide||busy||document.hidden)return;
    busy=true;
-   try{
-     if(gesture&&!document.fullscreenElement&&!matchMedia("(display-mode: standalone)").matches&&document.documentElement.requestFullscreen)
-       await document.documentElement.requestFullscreen().catch(()=>{});
-     await o.lock("landscape");
-   }catch{
-     if(gesture&&innerHeight>innerWidth)alert("Android refuse la rotation. Tournez la tablette puis verrouillez le mode Paysage dans le volet rapide.");
-   }finally{busy=false}
+   try{await o.lock("landscape")}catch{}finally{busy=false;apply()}
  }
  document.addEventListener("click",e=>{
-   if(e.target.closest("#fkLandscape")){wide=true;localStorage.setItem(key,"1");lock(true)}
-   else if(wide&&innerHeight>innerWidth&&e.target.closest("[data-caisse],[data-qt=caisse],#evtCaisse"))lock(true);
+   if(!e.target.closest("#fkLandscape"))return;
+   if(root.classList.contains("fkTurn")){
+     localStorage.setItem("fkInverse",root.classList.contains("fkReverse")?"0":"1");apply();return;
+   }
+   wide=true;localStorage.setItem(key,"1");lock();
  },true);
- for(const name of ["pageshow","focus"])window.addEventListener(name,()=>lock());
- for(const name of ["visibilitychange","fullscreenchange"])document.addEventListener(name,()=>lock());
- o?.addEventListener?.("change",()=>{if(innerHeight>innerWidth)lock()});
+ document.body.addEventListener("scroll",topOffset,{passive:true});
+ window.addEventListener("resize",apply);
+ for(const name of ["pageshow","focus"])window.addEventListener(name,lock);
+ for(const name of ["visibilitychange","fullscreenchange"])document.addEventListener(name,lock);
+ o?.addEventListener?.("change",apply);
  lock();
 })();</script>
 </body>
