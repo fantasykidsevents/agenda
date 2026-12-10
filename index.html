@@ -1989,6 +1989,10 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       </select>
     </div>
 
+    <div style="text-align:right"><button class="btn hidden" id="fkTrash">🗑️ Corbeille des demandes</button></div>
+    <dialog id="fkTrashDialog" style="border:0;border-radius:22px;width:min(90vw,480px);max-height:80vh;padding:20px;box-sizing:border-box;color:#30223f;background:white">
+    <form method="dialog" style="float:right"><button class="btn">Fermer</button></form>
+    <h3>Corbeille</h3><p>Les demandes d’animation en attente sont conservées 30 jours après suppression.</p><div id="fkTrashRows"></div></dialog>
     <!-- Vue calendrier -->
     <section id="viewCal">
       <div id="themePreviewSample" class="nuit-ban hidden"></div>
@@ -4735,7 +4739,37 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
 
   });
 
-  function render() { appliquerSaisonFantasy(); majWho(); majCloche(); modeNuit(); renderThemePreviewUI(); renderBirthdaySurprise(); renderNext(); renderMagicAdminWelcome(); renderModeAccueil(); renderCentreControle(); renderAnticipationsPanel(); view === "cal" ? renderCal() : view === "list" ? renderList() : view === "stats" ? renderStats() : view === "chat" ? renderChatList() : view === "pt" ? renderPtVue() : view === "regie" ? renderRegie() : renderMine(); if (chatLoaded) chatBadges(); }
+  $("fkTrash").onclick=async()=>{
+    if(!isResp()||DEMO)return;
+    const dlg=$("fkTrashDialog"), box=$("fkTrashRows");
+    box.textContent="Chargement…";
+    if(!dlg.open)dlg.showModal();
+    try{
+      const {data,error}=await sb.from("corbeille_demandes").select("id,suppression,fiche->>titre,fiche->>parent,fiche->>date").order("suppression",{ascending:false});
+      if(error)throw error;
+      if(!isResp()||!dlg.open)return;
+      box.textContent=data.length?"":"La corbeille est vide.";
+      for(const row of data){
+        const line=document.createElement("div");
+        line.style.cssText="padding:14px 0;border-top:1px solid #ddd";
+        const label=[row.parent,row.titre,(row.date||"").split("-").reverse().join("/")].filter(Boolean).join(" · ");
+        line.innerHTML="<strong>"+esc(label)+"</strong><p>Expiration le "+new Date(Date.parse(row.suppression)+2592000000).toLocaleString("fr-BE")+"</p>";
+        const btn=document.createElement("button");
+        btn.textContent="Restaurer";btn.className="btn primary";
+        btn.onclick=async()=>{
+          if(!isResp()||!confirm("Restaurer cette demande en attente ?\n"+label))return;
+          btn.disabled=true;
+          try{
+            const {error}=await sb.rpc("restaurer_demande",{cible:row.id});
+            if(error)throw error;
+          }catch(e){btn.disabled=false;alert(e.message||"Restauration impossible");return;}
+          dlg.close();toast("Demande restaurée");await reload();
+        };
+        line.append(btn);box.append(line);
+      }
+    }catch(e){box.textContent="Impossible de charger la corbeille. Réessayez.";}
+  };
+  function render() { $("fkTrash").classList.toggle("hidden",DEMO||!isResp()); if(!isResp())$("fkTrashDialog").close(); appliquerSaisonFantasy(); majWho(); majCloche(); modeNuit(); renderThemePreviewUI(); renderBirthdaySurprise(); renderNext(); renderMagicAdminWelcome(); renderModeAccueil(); renderCentreControle(); renderAnticipationsPanel(); view === "cal" ? renderCal() : view === "list" ? renderList() : view === "stats" ? renderStats() : view === "chat" ? renderChatList() : view === "pt" ? renderPtVue() : view === "regie" ? renderRegie() : renderMine(); if (chatLoaded) chatBadges(); }
   function renderMagicAdminWelcome() {
     const box = $("magicAdminWelcome"); if (!box) return;
     if (!isResp() || view !== "cal") { box.classList.add("hidden"); return; }
