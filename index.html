@@ -10495,7 +10495,8 @@ ${url}
     const groupes = new Map();
     for (const x of C.filter(x => x.c.actives > 0)) {
       const contact = String(x.r.email || "").trim().toLowerCase() || telNorm(x.r.telephone);
-      const cle = x.r.groupe ? "g:" + x.r.groupe : (contact ? contact : "n:" + (cleNomFam(x.r) || x.r.id));
+      // à l'accueil : on regroupe seulement les réservations d'une MÊME famille (même téléphone/e-mail ou même nom complet), pas les familles « ensemble » à table
+      const cle = contact ? "c:" + contact : "n:" + (cleNomFam(x.r).includes(" ") ? cleNomFam(x.r) : x.r.id);
       if (!groupes.has(cle)) groupes.set(cle, []);
       groupes.get(cle).push(x);
     }
@@ -10504,7 +10505,7 @@ ${url}
       .sort((a,b) => Number(a.every(x => x.r.arrives != null)) - Number(b.every(x => x.r.arrives != null)) ||
         nomPrenomOrdre(a[0].r.nom).localeCompare(nomPrenomOrdre(b[0].r.nom), "fr", { sensitivity: "base" }));
     $("resaBody").innerHTML = `<input id="resaSearch" type="search" placeholder="🔎 ${avecPrenoms(resaEv) ? "Nom, prénom enfant, téléphone…" : "Nom ou téléphone…"}" value="${esc(resaFiltre)}" style="font-size:18px" />
-      ${L.map(g => (g.length > 1 ? `<div class="hint"><b>${g.length} réservations liées · ${euro(g.reduce((total, x) => total + x.c.reste, 0))} restant</b></div>` : "") + g.map(({ r, c }) => `<div class="resa-row ${r.arrives != null ? "arrive" : ""}" data-resa-arr="${esc(r.id)}">
+      ${L.map(g => (g.length > 1 ? `<div class="hint"><b>👨‍👩‍👧 Même famille · ${g.length} réservations · ${euro(g.reduce((total, x) => total + x.c.reste, 0))} restant au total</b></div>` : "") + g.map(({ r, c }) => `<div class="resa-row ${r.arrives != null ? "arrive" : ""}" data-resa-arr="${esc(r.id)}">
         <div class="tx"><b style="font-size:17px">${r.arrives != null ? "✅ " : ""}${esc(r.nom)}</b><small>${c.actives} place${c.actives > 1 ? "s" : ""}${+r.bebes ? ` + ${r.bebes} bébé${r.bebes > 1 ? "s" : ""}` : ""}${(r.placement || []).length ? " · 🪑 Table " + r.placement.map(p => p.t + 1).join(" + ") : ""}</small>${badgeVisites(r)}</div>
         <div class="rt">${r.arrives != null ? `${r.arrives} arrivé${r.arrives > 1 ? "s" : ""}${c.reste ? `<br><b style="color:#b4123c">reste ${euro(c.reste)}</b>` : ""}` : c.reste ? `à encaisser<br><b>${euro(Math.min(c.reste, c.actives * c.soldePlace))}</b>` : `<span class="tag ok">déjà payé</span>`}</div></div>`).join("")).join("") || `<p class="hint">Aucune réservation trouvée.</p>`}`;
     const inp = $("resaSearch"); inp.oninput = () => { resaFiltre = inp.value; const pos = inp.selectionStart; renderResa(); const n = $("resaSearch"); n.focus(); n.setSelectionRange(pos, pos); };
