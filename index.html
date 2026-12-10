@@ -13837,7 +13837,7 @@ ${url}
         ${kpi(dataOk(V) ? Vok.length : "—", "🧾 Transactions enregistrées", true)}
       </div>
       <div class="regie-block"><h3>⚡ Accès rapide</h3><div class="regie-actions">
-        ${billetsExternes ? "" : `<button type="button" data-regie-action="accueil">🎟️ Accueil / arrivées</button><button type="button" data-regie-action="reservations">📋 Réservations</button>`}
+        ${billetsExternes ? "" : `<button type="button" data-regie-action="accueil">🎟️ Accueil / arrivées</button><button type="button" data-regie-action="reservations">📋 Réservations</button><button type="button" data-regie-action="tournante">🔄 Tournante</button>`}
         ${billetsExternes?"":'<button type="button" data-regie-action="rentabilite">📈 Rentabilité</button>'}
         <button type="button" data-regie-action="suivi">📊 Suivi des ventes</button>
         <button type="button" data-regie-action="caisse">🛒 Ouvrir la caisse</button>
@@ -13904,6 +13904,7 @@ ${url}
       switch(b.dataset.regieAction){
         case "rentabilite": await openBilan(ev.id);break;
         case "accueil": await openResa(ev.id,"accueil");break;
+        case "tournante": if(!estNM(ev)) await openTournante(ev.id);break;
         case "reservations": await openResa(ev.id,"liste");break;
         case "suivi": {
           await openCaisse(ev.id);
