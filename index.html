@@ -672,6 +672,13 @@
   .opt-row .qt b{min-width:22px;text-align:center}
 background:#fff;border-radius:14px;padding:10px 12px;margin-bottom:10px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
   .dem-row .actions{margin-top:8px}
+  .crs-row{display:flex;align-items:center;gap:10px;background:#fff;border-radius:12px;padding:10px 12px;margin-bottom:6px;box-shadow:0 1px 4px rgba(0,0,0,.06);cursor:pointer}
+  .crs-row input{width:24px!important;height:24px;flex:0 0 auto;accent-color:#17a35a}
+  .crs-row .tx{flex:1;min-width:0}.crs-row .tx b{overflow-wrap:anywhere}.crs-row .tx small{display:block;color:#7a6f96}
+  .crs-row.ok{opacity:.55}.crs-row.ok .tx b{text-decoration:line-through}
+  .crs-row .del{border:0;background:none;font-size:16px;cursor:pointer;opacity:.6}
+  .crs-mag{display:flex;justify-content:space-between;font-weight:800;margin:14px 2px 6px;color:#5b2ba8}
+  body.dark .crs-row{background:#251f36}
   .res-badge{display:inline-block;min-width:18px;margin-left:6px;padding:0 6px;border-radius:9px;background:#ff3b5c;color:#fff;font:800 12px/18px system-ui;vertical-align:middle}.res-badge:empty{display:none}
   .res-row{display:flex;align-items:center;gap:8px;background:#fff;border-radius:14px;padding:9px 10px;margin-bottom:7px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
   .res-row .em{font-size:24px;flex:0 0 auto}.res-row .tx{flex:1;min-width:0}.res-row .tx b{display:block;overflow-wrap:anywhere}
@@ -2129,7 +2136,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     <!-- Vue Chiffres (responsables) -->
     <section id="viewStats" class="hidden">
       <div class="fk-gestion-heading"><div><span class="fk-kicker">FANTASY KIDS EVENTS · ESPACE RESPONSABLE</span><h2>✨ Mon bureau</h2><p>Les bons outils, au bon endroit.</p></div><span class="fk-gestion-spark" aria-hidden="true">✦</span></div>
-<div class="simple-groups" id="simpleGestion"><details class="simple-group"><summary>📋 À faire</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gTodoHome"><span>📋</span>Mes tâches à traiter</button><button type="button" class="evt-tile" id="gGardien"><span>🛡️</span>Contrôles à vérifier</button><button type="button" id="gDevis" class="evt-tile" >📜 Devis clients · Réponses et relances</button></div></details><details class="simple-group"><summary>🎭 Prestations</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gBilans"><span>📝</span>Bilans</button><button type="button" class="evt-tile" id="gIncidents"><span>⚠️</span>Incidents</button><button type="button" class="evt-tile hidden" id="fkTrash" style="grid-column:1/-1"><span>🗑️</span>Corbeille des demandes</button></div></details><details class="simple-group"><summary>🎪 Événements</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gEvts"><span>🎪</span>Événements</button><button type="button" id="gRegie" class="evt-tile" >🎛️ Régie des événements</button><button type="button" id="gPromo" class="evt-tile" >🎟️ Codes promo · Événements</button></div></details><details class="simple-group"><summary>👥 Équipe</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gEquipe"><span>👥</span>Équipe</button><button type="button" class="evt-tile" id="gInfos"><span>📣</span>Infos équipe</button><button type="button" class="evt-tile" id="gPolls"><span>🗳️</span>Sondages</button><button type="button" class="evt-tile" id="gHeures"><span>⏱️</span>Heures & points</button><button type="button" class="evt-tile" id="gIdeas"><span>💡</span>Boîte à idées</button></div></details><details class="simple-group"><summary>👤 Clients</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gClients"><span>👤</span>Clients</button><button type="button" class="evt-tile" id="gEmails"><span>📧</span>E-mails</button></div></details><details class="simple-group"><summary>💶 Finances</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gFin"><span>💶</span>Finances</button><button type="button" class="evt-tile" id="gPaies"><span>👛</span>Paiements équipe</button><button type="button" class="evt-tile" id="gExport"><span>📥</span>Export compta</button><a href="factures.html" class="evt-tile" >🧾 Factures & devis · Créer, consulter et imprimer</a></div></details><details class="simple-group"><summary>🛒 Caisse</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gCaissePresta"><span>💰</span>Caisse des prestations</button><button type="button" class="evt-tile" id="gCaisseLibre"><span>🛒</span>Caisse hors événement</button></div></details><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="gStock"><span>🎨</span>Stock</button></div><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="gReserve"><span>🍫</span>Réserve bar &amp; buffet<b id="gReserveN" class="res-badge"></b></button></div><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="costBtn"><span>👗</span>Costumes</button></div><details class="simple-group"><summary>📊 Statistiques</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gMagiqueMensuel"><span>✨</span>Bilan mensuel</button><button type="button" class="evt-tile" id="gRecap"><span>✨</span>Fantasy en chiffres</button></div></details><details class="simple-group"><summary>📖 Documentation</summary><div class="g-tiles"><button type="button" class="evt-tile" id="guideBtn"><span>📖</span>Guide</button><button type="button" class="evt-tile" id="gGrimoire"><span>📖✨</span>Grimoires des membres</button></div></details><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="gReglages"><span>⚙️</span>Réglages</button></div></div>
+<div class="simple-groups" id="simpleGestion"><details class="simple-group"><summary>📋 À faire</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gTodoHome"><span>📋</span>Mes tâches à traiter</button><button type="button" class="evt-tile" id="gGardien"><span>🛡️</span>Contrôles à vérifier</button><button type="button" id="gDevis" class="evt-tile" >📜 Devis clients · Réponses et relances</button></div></details><details class="simple-group"><summary>🎭 Prestations</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gBilans"><span>📝</span>Bilans</button><button type="button" class="evt-tile" id="gIncidents"><span>⚠️</span>Incidents</button><button type="button" class="evt-tile hidden" id="fkTrash" style="grid-column:1/-1"><span>🗑️</span>Corbeille des demandes</button></div></details><details class="simple-group"><summary>🎪 Événements</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gEvts"><span>🎪</span>Événements</button><button type="button" id="gRegie" class="evt-tile" >🎛️ Régie des événements</button><button type="button" id="gPromo" class="evt-tile" >🎟️ Codes promo · Événements</button></div></details><details class="simple-group"><summary>👥 Équipe</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gEquipe"><span>👥</span>Équipe</button><button type="button" class="evt-tile" id="gInfos"><span>📣</span>Infos équipe</button><button type="button" class="evt-tile" id="gPolls"><span>🗳️</span>Sondages</button><button type="button" class="evt-tile" id="gHeures"><span>⏱️</span>Heures & points</button><button type="button" class="evt-tile" id="gIdeas"><span>💡</span>Boîte à idées</button></div></details><details class="simple-group"><summary>👤 Clients</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gClients"><span>👤</span>Clients</button><button type="button" class="evt-tile" id="gEmails"><span>📧</span>E-mails</button></div></details><details class="simple-group"><summary>💶 Finances</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gFin"><span>💶</span>Finances</button><button type="button" class="evt-tile" id="gPaies"><span>👛</span>Paiements équipe</button><button type="button" class="evt-tile" id="gExport"><span>📥</span>Export compta</button><a href="factures.html" class="evt-tile" >🧾 Factures & devis · Créer, consulter et imprimer</a></div></details><details class="simple-group"><summary>🛒 Caisse</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gCaissePresta"><span>💰</span>Caisse des prestations</button><button type="button" class="evt-tile" id="gCaisseLibre"><span>🛒</span>Caisse hors événement</button></div></details><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="gStock"><span>🎨</span>Stock</button></div><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="gReserve"><span>🍫</span>Réserve bar &amp; buffet<b id="gReserveN" class="res-badge"></b></button></div><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="gCourses"><span>🛒</span>Liste de courses<b id="gCoursesN" class="res-badge" style="background:#8a3cf7"></b></button></div><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="costBtn"><span>👗</span>Costumes</button></div><details class="simple-group"><summary>📊 Statistiques</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gMagiqueMensuel"><span>✨</span>Bilan mensuel</button><button type="button" class="evt-tile" id="gRecap"><span>✨</span>Fantasy en chiffres</button></div></details><details class="simple-group"><summary>📖 Documentation</summary><div class="g-tiles"><button type="button" class="evt-tile" id="guideBtn"><span>📖</span>Guide</button><button type="button" class="evt-tile" id="gGrimoire"><span>📖✨</span>Grimoires des membres</button></div></details><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="gReglages"><span>⚙️</span>Réglages</button></div></div>
       <section id="gPromoPanel" class="panel hidden" aria-label="Codes promo">
         <div class="hc-head"><h3>🎟️ Codes promo</h3><div class="after-btns"><button type="button" class="sig" id="gPromoRefresh">Actualiser</button><button type="button" class="sig" id="gPromoClose">Fermer</button></div></div>
         <p class="hint">Les offres concernent les réservations d’événements du site. Les réductions déjà accordées restent acquises.</p>
@@ -3042,6 +3049,45 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
 </div>
 
 <!-- ============ 🎨 STOCK CONSOMMABLES ============ -->
+<div id="coursesBg" class="sheet-bg hidden">
+  <div class="sheet">
+    <div class="grab"></div>
+    <h2>🛒 Liste de courses</h2>
+    <p class="hint" style="margin-top:0">Coche au fur et à mesure dans le magasin ✅ La liste est partagée : toute l'équipe gestion voit ce qui est déjà pris.</p>
+    <div class="row" style="align-items:flex-end;margin-bottom:6px"><div style="flex:1"><label for="crsListe">Liste</label><select id="crsListe"></select></div>
+      <div style="flex:0 0 auto"><button type="button" class="btn ghost" id="crsNouv">➕ Nouvelle liste</button></div></div>
+    <div id="crsResume" class="hint" style="font-weight:700"></div>
+    <div id="crsList"></div>
+    <details class="fold" id="crsAddFold" style="margin-top:12px"><summary>➕ Ajouter un article</summary>
+      <div class="row">
+        <div><label for="crsMag">Magasin</label><select id="crsMag"><option>Aldi</option><option>Action</option><option>Okay</option><option>Amazon</option><option>Autre</option></select></div>
+        <div style="flex:2"><label for="crsArt">Article</label><input id="crsArt" type="text" placeholder="Ex. Chips 250 g" /></div>
+        <div><label for="crsQte">Quantité</label><input id="crsQte" type="text" placeholder="Ex. 5 sachets" /></div>
+      </div>
+      <p class="err" id="crsErr"></p>
+      <div class="actions"><button type="button" class="btn primary" id="crsAdd">➕ Ajouter</button></div>
+    </details>
+    <div class="actions" style="flex-wrap:wrap"><button type="button" class="btn ghost" id="crsVider">🧹 Retirer les articles cochés</button><button type="button" class="btn ghost" id="crsClose">Fermer</button></div>
+  </div>
+</div>
+<div id="crsAchatBg" class="sheet-bg hidden">
+  <div class="sheet">
+    <div class="grab"></div>
+    <h2 id="crsAchatTitre">✅ Acheté</h2>
+    <p class="hint" style="margin-top:0">Indique ce que tu as vraiment acheté : ça s'ajoute tout seul à la <b>🍫 Réserve</b> avec la date de péremption.</p>
+    <div class="row">
+      <div><label for="caQte">Quantité achetée</label><input id="caQte" type="number" min="0" step="0.5" inputmode="decimal" /></div>
+      <div><label for="caUnite">Unité</label><select id="caUnite"><option>bouteilles</option><option>canettes</option><option>paquets</option><option>sachets</option><option>boîtes</option><option>pots</option><option>flacons</option><option>bombes</option><option>rouleaux</option><option>pièces</option><option>kg</option><option>litres</option></select></div>
+    </div>
+    <div class="row">
+      <div><label for="caCat">Catégorie</label><select id="caCat"><option value="bar">🥤 Bar</option><option value="sirop">🍹 Sirops</option><option value="buffet">🍬 Buffet</option><option value="autre">📦 Autre</option></select></div>
+      <div><label for="caDate">Date de péremption</label><input id="caDate" type="date" /></div>
+    </div>
+    <label class="chk" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="caRes" checked /> <span>Ajouter à la réserve</span></label>
+    <p class="err" id="caErr"></p>
+    <div class="actions"><button type="button" class="btn ghost" id="caSimple">Juste cocher</button><button type="button" class="btn primary" id="caOk">✅ Valider</button></div>
+  </div>
+</div>
 <div id="resMajBg" class="sheet-bg hidden">
   <div class="sheet">
     <div class="grab"></div>
@@ -12716,6 +12762,124 @@ ${url}
     } catch (err) { $("resMajErr").textContent = "Erreur : " + (err.message || err); }
     finally { $("resMajOk").disabled = false; }
   };
+
+  // 🛒 Liste de courses partagée (table courses), à cocher dans le magasin
+  const LS_CRS = "fk_courses_demo", MAGS = ["Aldi", "Action", "Okay", "Amazon", "Autre"];
+  const MAG_EMO = { Aldi: "🟦", Action: "🟥", Okay: "🟨", Amazon: "📦", Autre: "🛍️" };
+  let courses = [];
+  const crsStore = {
+    async list() { if (DEMO) return lsJ(LS_CRS, []);
+      try { const { data, error } = await sb.from("courses").select("*").order("ordre").order("created_at"); if (error) throw error; return data || []; } catch (e) { console.error("courses", e); return courses; } },
+    async save(r) { if (DEMO) { const a = lsJ(LS_CRS, []); const i = a.findIndex(x => x.id === r.id); if (i >= 0) a[i] = r; else a.push(r); lsS(LS_CRS, a); return; }
+      const { error } = await sb.from("courses").upsert(r); if (error) throw error; },
+    async del(ids) { if (DEMO) { lsS(LS_CRS, lsJ(LS_CRS, []).filter(x => !ids.includes(x.id))); return; }
+      const { error } = await sb.from("courses").delete().in("id", ids); if (error) throw error; },
+  };
+  function majBadgeCourses() { const n = courses.filter(c => !c.coche).length; const b = $("gCoursesN"); if (b) b.textContent = n ? String(n) : ""; }
+  const LS_CRS_LISTE = "fk_courses_liste";
+  let crsListe = lsJ(LS_CRS_LISTE, null);
+  const listesDispo = () => [...new Set(courses.map(c => c.liste || "Liste de courses"))];
+  function renderCourses() {
+    const listes = listesDispo(); if (!crsListe) crsListe = listes[listes.length - 1] || "Liste de courses";
+    $("crsListe").innerHTML = [...new Set([...listes, crsListe])].map(l => `<option ${l === crsListe ? "selected" : ""}>${esc(l)}</option>`).join("");
+    const tous = courses; courses = tous.filter(c => (c.liste || "Liste de courses") === crsListe);
+    try { renderCoursesListe(); } finally { courses = tous; }
+    majBadgeCourses();
+  }
+  function renderCoursesListe() {
+    const reste = courses.filter(c => !c.coche).length;
+    $("crsResume").textContent = courses.length ? (reste ? `${reste} article${reste > 1 ? "s" : ""} à acheter · ${courses.length - reste} déjà pris` : "🎉 Tout est acheté !") : "";
+    const mags = [...MAGS, ...new Set(courses.map(c => c.magasin).filter(m => !MAGS.includes(m)))];
+    $("crsList").innerHTML = !courses.length ? `<p class="hint">La liste est vide. Ajoute un article en bas 👇</p>` : mags.filter(m => courses.some(c => (c.magasin || "Autre") === m)).map(m => {
+      const L = courses.filter(c => (c.magasin || "Autre") === m), r = L.filter(c => !c.coche).length;
+      return `<div class="crs-mag"><span>${MAG_EMO[m] || "🛍️"} ${esc(m)}</span><small>${r ? r + " à prendre" : "✅ fini"}</small></div>` + L.sort((a, b) => (a.coche ? 1 : 0) - (b.coche ? 1 : 0) || (a.ordre || 0) - (b.ordre || 0)).map(c =>
+        `<label class="crs-row ${c.coche ? "ok" : ""}"><input type="checkbox" data-crs="${esc(c.id)}" ${c.coche ? "checked" : ""}/><span class="tx"><b>${esc(c.article)}</b>${c.quantite ? `<small>${esc(c.quantite)}${c.coche && c.coche_par ? " · pris par " + esc(c.coche_par) : ""}</small>` : (c.coche && c.coche_par ? `<small>pris par ${esc(c.coche_par)}</small>` : "")}</span><button type="button" class="del" data-crsdel="${esc(c.id)}" title="Supprimer">✕</button></label>`).join("");
+    }).join("");
+  }
+  async function openCourses() { courses = await crsStore.list(); renderCourses(); $("coursesBg").classList.remove("hidden"); document.body.style.overflow = "hidden"; }
+  const closeCourses = () => { $("coursesBg").classList.add("hidden"); document.body.style.overflow = ""; };
+  $("gCourses").onclick = openCourses; $("crsClose").onclick = closeCourses;
+  $("coursesBg").addEventListener("click", async (e) => {
+    if (e.target.id === "coursesBg") return closeCourses();
+    const d = e.target.closest("[data-crsdel]");
+    if (d) { e.preventDefault(); try { await crsStore.del([d.dataset.crsdel]); courses = courses.filter(c => c.id !== d.dataset.crsdel); renderCourses(); } catch (err) { toast("Erreur : " + (err.message || err)); } }
+  });
+  async function crsCocher(c, oui) {
+    const n = { ...c, coche: oui, coche_par: oui ? chatMe() : null, coche_le: oui ? new Date().toISOString() : null };
+    await crsStore.save(n); Object.assign(c, n); renderCourses();
+  }
+  $("coursesBg").addEventListener("change", async (e) => {
+    const cb = e.target.closest("[data-crs]"); if (!cb) return;
+    const c = courses.find(x => String(x.id) === cb.dataset.crs); if (!c) return;
+    if (!cb.checked) { try { await crsCocher(c, false); } catch (err) { cb.checked = true; toast("Erreur : " + (err.message || err)); } return; }
+    cb.checked = false; ouvrirAchat(c);   // ✅ acheté : quantité, date de péremption → réserve
+  });
+  // ✅ Fenêtre « acheté » : pré-remplie à partir de la ligne (ex. « 10 bouteilles »)
+  let achatC = null;
+  const UNITES = ["bouteilles", "canettes", "paquets", "sachets", "boîtes", "pots", "flacons", "bombes", "rouleaux", "pièces", "kg", "litres"];
+  function devineCat(t) { const x = String(t || "").toLowerCase();
+    if (/sirop|monin/.test(x)) return "sirop";
+    if (/chocomel|c[ée]c[ée]mel|lait|coca|eau|jus|jupiler|bi[eè]re|caf[ée]|fanta|sprite/.test(x)) return "bar";
+    if (/chips|gaufre|cake|muffin|oreo|star|truffe|bonbon|sp[ée]culoos|pop-?corn|marshmallow|sucre d|biscuit|chocolat blanc|g[aâ]teau/.test(x)) return "buffet";
+    return "autre"; }
+  function ouvrirAchat(c) {
+    achatC = c; $("crsAchatTitre").textContent = `✅ Acheté : ${c.article}`;
+    const q = String(c.quantite || ""), m = q.match(/(\d+(?:[.,]\d+)?)/);
+    $("caQte").value = m ? m[1].replace(",", ".") : "1";
+    $("caUnite").value = UNITES.find(u => q.toLowerCase().includes(u.replace(/s$/, ""))) || (/kg/.test(q) ? "kg" : "pièces");
+    $("caCat").value = devineCat(c.article); $("caDate").value = "";
+    $("caRes").checked = !/gobelet|touillette|serviette|essuie|papier wc|sac|éponge|eponge/i.test(c.article);
+    $("caErr").textContent = ""; $("crsAchatBg").classList.remove("hidden");
+  }
+  const fermerAchat = () => { $("crsAchatBg").classList.add("hidden"); achatC = null; };
+  $("crsAchatBg").addEventListener("click", (e) => { if (e.target.id === "crsAchatBg") fermerAchat(); });
+  $("caSimple").onclick = async () => { if (!achatC) return; const c = achatC; fermerAchat(); try { await crsCocher(c, true); } catch (err) { toast("Erreur : " + (err.message || err)); } };
+  $("caOk").onclick = async () => {
+    if (!achatC) return; const c = achatC;
+    const qte = Math.max(0, +String($("caQte").value).replace(",", ".") || 0);
+    if ($("caRes").checked && !(qte > 0)) { $("caErr").textContent = "Indique la quantité achetée."; return; }
+    $("caOk").disabled = true;
+    try {
+      if ($("caRes").checked) {
+        await reserveReload();
+        const date = $("caDate").value || null, nom = String(c.article).replace(/\s*\(.*?\)\s*/g, " ").trim();
+        const meme = reserve.find(r => String(r.nom).toLowerCase() === nom.toLowerCase() && (r.peremption || null) === date && (r.unite || "") === $("caUnite").value);
+        if (meme) await resStore.save({ ...meme, quantite: Math.round(((+meme.quantite || 0) + qte) * 10) / 10, maj_par: chatMe(), maj_le: new Date().toISOString() });
+        else await resStore.save({ id: uuid(), emoji: { bar: "🥤", sirop: "🍹", buffet: "🍬", autre: "📦" }[$("caCat").value], nom, categorie: $("caCat").value, quantite: qte, unite: $("caUnite").value, peremption: date, note: null, alerte: null, maj_par: chatMe(), maj_le: new Date().toISOString() });
+        await reserveReload();
+      }
+      const n = { ...c, quantite: c.quantite && /\d/.test(c.quantite) ? `${qte} ${$("caUnite").value}` : c.quantite };
+      Object.assign(c, n); fermerAchat(); await crsCocher(c, true);
+      toast($("caRes").checked ? `✨ ${c.article} ajouté à la réserve` : "✅ Coché");
+    } catch (err) { $("caErr").textContent = "Erreur : " + (err.message || err); }
+    finally { $("caOk").disabled = false; }
+  };
+  // 📋 Une liste par événement
+  $("crsListe").addEventListener("change", () => { crsListe = $("crsListe").value; lsS(LS_CRS_LISTE, crsListe); renderCourses(); });
+  $("crsNouv").onclick = async () => {
+    const prochain = events.filter(e => e.type_evenement === "evenement" && e.date >= todayISO() && !/^Ventes hors/i.test(e.titre || "")).sort((a, b) => a.date.localeCompare(b.date))[0];
+    const nom = (prompt("Nom de la nouvelle liste (ex. le nom de l'événement) :", prochain ? `${prochain.titre} ${prochain.date.split("-").reverse().slice(0, 2).join("/")}` : "") || "").trim();
+    if (!nom) return;
+    if (listesDispo().includes(nom)) { crsListe = nom; lsS(LS_CRS_LISTE, nom); renderCourses(); return; }
+    const avant = crsListe, base = courses.filter(c => (c.liste || "Liste de courses") === avant);
+    crsListe = nom; lsS(LS_CRS_LISTE, nom);
+    if (base.length && confirm(`Copier les ${base.length} articles de « ${avant} » dans la nouvelle liste ? (tout sera décoché)`)) {
+      try { for (const [i, c] of base.entries()) { const r = { id: uuid(), liste: nom, magasin: c.magasin, article: c.article, quantite: c.quantite, coche: false, ordre: c.ordre ?? i }; await crsStore.save(r); courses.push(r); } }
+      catch (err) { toast("Erreur : " + (err.message || err)); }
+    }
+    renderCourses(); $("crsAddFold").open = !base.length;
+  };
+  $("crsAdd").onclick = async () => {
+    const art = $("crsArt").value.trim(); if (!art) { $("crsErr").textContent = "Écris l'article."; $("crsArt").focus(); return; }
+    const r = { id: uuid(), liste: crsListe || "Liste de courses", magasin: $("crsMag").value, article: art, quantite: $("crsQte").value.trim() || null, coche: false, ordre: courses.length + 1 };
+    try { await crsStore.save(r); courses.push(r); $("crsArt").value = ""; $("crsQte").value = ""; $("crsErr").textContent = ""; renderCourses(); $("crsArt").focus(); } catch (err) { $("crsErr").textContent = "Erreur : " + (err.message || err); }
+  };
+  $("crsVider").onclick = async () => {
+    const ids = courses.filter(c => c.coche && (c.liste || "Liste de courses") === crsListe).map(c => c.id); if (!ids.length) { toast("Aucun article coché"); return; }
+    if (!confirm(`Retirer les ${ids.length} article(s) déjà achetés de la liste ?`)) return;
+    try { await crsStore.del(ids); courses = courses.filter(c => !ids.includes(c.id)); renderCourses(); toast("🧹 Liste nettoyée"); } catch (err) { toast("Erreur : " + (err.message || err)); }
+  };
+  setTimeout(async () => { if (typeof isGest === "function" && isGest()) { courses = await crsStore.list(); majBadgeCourses(); } }, 3000);
 
   function renderStock() {
     renderMagnets();
