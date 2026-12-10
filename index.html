@@ -2271,7 +2271,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     <input type="hidden" id="type_evenement" />
     <div id="evtTools" class="hidden">
       <div class="evt-tools-t">🎪 Outils de l'événement</div>
-      <div class="evt-tiles"><button type="button" class="evt-tile" id="evtResa"><span>🎟️</span>Réservations & tables</button><button type="button" class="evt-tile" id="evtCaisse"><span>🛒</span>Caisse</button><button type="button" class="evt-tile" id="evtTourn"><span>🔄</span>Tournante</button><button type="button" class="evt-tile" id="evtBilan"><span>📊</span>Bilan</button><button type="button" class="evt-tile" id="evtBorne"><span>📟</span>Borne pointage</button><button type="button" class="evt-tile" id="evtDup"><span>📅</span>Jour suivant</button></div>
+      <div class="evt-tiles"><button type="button" class="evt-tile" id="evtResa"><span>🎟️</span>Réservations & tables</button><button type="button" class="evt-tile" id="evtCaisse"><span>🛒</span>Caisse</button><button type="button" class="evt-tile" id="evtTourn"><span>🔄</span>Tournante</button><button type="button" class="evt-tile" id="evtDer"><span>📜</span>Déroulé</button><button type="button" class="evt-tile" id="evtBilan"><span>📊</span>Bilan</button><button type="button" class="evt-tile" id="evtBorne"><span>📟</span>Borne pointage</button><button type="button" class="evt-tile" id="evtDup"><span>📅</span>Jour suivant</button></div>
     </div>
     <input type="hidden" id="equipe_detail" />
 
@@ -2957,6 +2957,30 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     <div id="caisseBody"></div>
     <input id="caissePhotoFile" type="file" accept="image/*" style="display:none" aria-label="Choisir une photo de produit" />
     <div class="actions"><button type="button" class="btn ghost" id="caisseImp">🖨️ Imprimante</button><button type="button" class="btn primary" id="caisseClose">Fermer</button></div>
+  </div>
+</div>
+<div id="derBg" class="sheet-bg hidden">
+  <div class="sheet">
+    <div class="grab"></div>
+    <h2 id="derTitre">📜 Le déroulé</h2>
+    <p class="hint" style="margin-top:0">Explique aux familles <b>comment se passe l'événement</b>. Le lien part tout seul dans le mail de confirmation et dans le récap du jour J. Tu peux aussi le copier pour WhatsApp.</p>
+    <div class="row" style="align-items:flex-end"><div style="flex:1"><label for="derCopie">📋 Reprendre le déroulé d'un autre événement</label><select id="derCopie"></select></div></div>
+    <h3 style="margin:14px 0 6px">🕒 Le programme</h3>
+    <div id="derEtapes"></div>
+    <button type="button" class="btn ghost" id="derAjout" style="width:100%;margin:4px 0 10px">➕ Ajouter une étape</button>
+    <label for="derCompris">✅ Compris dans la place <small>(une ligne = un point)</small></label>
+    <textarea id="derCompris" rows="4"></textarea>
+    <label for="derPayant">💶 À payer sur place <small>(une ligne = un point)</small></label>
+    <textarea id="derPayant" rows="3"></textarea>
+    <label for="derInfos">ℹ️ Infos pratiques <small>(bébés, parking, tenue…)</small></label>
+    <textarea id="derInfos" rows="4"></textarea>
+    <p class="err" id="derErr"></p>
+    <div class="actions" style="flex-wrap:wrap">
+      <button type="button" class="btn ghost" id="derFermer">Fermer</button>
+      <button type="button" class="btn ghost" id="derVoir">👀 Voir la page</button>
+      <button type="button" class="btn ghost" id="derLien">🔗 Copier le lien</button>
+      <button type="button" class="btn primary" id="derSave">💾 Enregistrer</button>
+    </div>
   </div>
 </div>
 <div id="tournBg" class="sheet-bg hidden"><div class="sheet"><div class="grab"></div><div id="tournBody"></div><div class="actions"><button type="button" class="btn ghost" id="tournReset">Remettre à zéro</button><button type="button" class="btn primary" id="tournClose">Fermer</button></div></div></div>
@@ -5157,6 +5181,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("evtCaisse").classList.toggle("hidden", !(ev && ev.type_evenement === "evenement" && !estNM(ev)));
     $("evtBilan").classList.toggle("hidden", !(ev && ev.type_evenement === "evenement" && !estNM(ev)));
     $("evtTourn").classList.toggle("hidden", !(ev && ev.type_evenement === "evenement" && !estNM(ev)));
+    $("evtDer").classList.toggle("hidden", !(ev && ev.type_evenement === "evenement" && !estNM(ev)));
     if (!resp) $("delBtn").classList.add("hidden");
     if (!gest) { $("delBtn").classList.add("hidden"); $("formTitle").textContent = $("type_evenement").value === "repetition" ? "Détails de la répétition" : $("type_evenement").value === "contrat_pro" ? "Détails du contrat pro" : estEvt() ? "Détails de l'événement" : "Détails de l'animation"; $("cancelBtn").textContent = "Fermer"; }
     else $("cancelBtn").textContent = "Annuler";
@@ -11650,6 +11675,73 @@ ${url}
   $("tournReset").onclick = async () => { const b = $("tournReset"); if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Sûr ? tout recommencer"; setTimeout(() => { b.dataset.sure = ""; b.textContent = "Remettre à zéro"; }, 3000); return; }
     await tSauver(tVide()); b.dataset.sure = ""; b.textContent = "Remettre à zéro"; renderTournante(); };
   $("tournClose").onclick = () => { $("tournBg").classList.add("hidden"); document.body.style.overflow = ""; tEv = null; };
+  // 📜 Déroulé de l'événement (page publique deroule.html?e=…)
+  let derEv = null, derEtapes = [];
+  const derLien = (id) => new URL("deroule.html?e=" + encodeURIComponent(id), location.href).href;
+  function derLire(ev) { let d = ev && ev.deroule; if (typeof d === "string") { try { d = JSON.parse(d); } catch (e) { d = null; } } return d && typeof d === "object" ? d : null; }
+  function derModele(ev) {
+    const h = (x) => String(x || "").slice(0, 5);
+    return { etapes: [{ h: h(ev.heure_debut), t: "Accueil : on vous installe à votre table 🪑" }, { h: "", t: "Photos avec les personnages, table par table 📸" }, { h: "", t: "Ateliers avec les personnages 🎨" }, { h: "", t: "Buffet 🍰" }, { h: h(ev.heure_fin), t: "Fin de la fête ✨" }],
+      compris: "Les animations et les ateliers avec les personnages\nLe buffet", payant: "Le bar (boissons, chocolats chauds…)\nLes photos imprimées avec les personnages",
+      infos: "Les bébés de moins de 3 ans sont gratuits (sans place assise)\nLe reste à payer se règle en liquide à l'accueil" };
+  }
+  function derRemplir(d) {
+    derEtapes = (d.etapes || []).map(x => ({ h: x.h || "", t: x.t || "" }));
+    $("derCompris").value = d.compris || ""; $("derPayant").value = d.payant || ""; $("derInfos").value = d.infos || "";
+    derRenderEtapes();
+  }
+  function derRenderEtapes() {
+    $("derEtapes").innerHTML = derEtapes.map((x, i) => `<div class="row" style="align-items:center;gap:6px;margin-bottom:6px">
+      <input type="time" data-derh="${i}" value="${esc(x.h)}" style="flex:0 0 82px" />
+      <input type="text" data-dert="${i}" value="${esc(x.t)}" placeholder="Ex. Photos avec les personnages" style="flex:1" />
+      ${i ? `<button type="button" class="btn ghost" data-derup="${i}" title="Monter" style="flex:0 0 auto;padding:6px 10px">↑</button>` : ""}<button type="button" class="btn ghost" data-derdel="${i}" title="Retirer" style="flex:0 0 auto;padding:6px 10px">✕</button></div>`).join("") || `<p class="hint">Aucune étape. Ajoute la première 👇</p>`;
+  }
+  function derCollecter() {
+    return { etapes: derEtapes.map(x => ({ h: x.h, t: x.t.trim() })).filter(x => x.t), compris: $("derCompris").value.trim(), payant: $("derPayant").value.trim(), infos: $("derInfos").value.trim(), maj: new Date().toISOString() };
+  }
+  function openDeroule(id) {
+    const ev = events.find(e => String(e.id) === String(id)); if (!ev) return;
+    derEv = ev; $("derTitre").textContent = "📜 Le déroulé · " + (ev.titre || "Événement"); $("derErr").textContent = "";
+    const autres = events.filter(e => e.id !== ev.id && derLire(e)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    $("derCopie").innerHTML = `<option value="">${autres.length ? "— Choisir —" : "Aucun autre déroulé pour l'instant"}</option>` + autres.map(e => `<option value="${esc(e.id)}">${esc(e.titre || "Événement")} · ${esc(String(e.date || "").split("-").reverse().join("/"))}</option>`).join("");
+    derRemplir(derLire(ev) || derModele(ev));
+    $("derBg").classList.remove("hidden"); document.body.style.overflow = "hidden";
+  }
+  const derFermer = () => { $("derBg").classList.add("hidden"); document.body.style.overflow = ""; derEv = null; };
+  $("derFermer").onclick = derFermer;
+  $("derBg").addEventListener("click", (e) => { if (e.target.id === "derBg") derFermer(); });
+  $("derEtapes").addEventListener("input", (e) => {
+    const h = e.target.closest("[data-derh]"), t = e.target.closest("[data-dert]");
+    if (h && derEtapes[+h.dataset.derh]) derEtapes[+h.dataset.derh].h = h.value;
+    if (t && derEtapes[+t.dataset.dert]) derEtapes[+t.dataset.dert].t = t.value;
+  });
+  $("derEtapes").addEventListener("click", (e) => {
+    const u = e.target.closest("[data-derup]"); if (u) { const i = +u.dataset.derup; [derEtapes[i - 1], derEtapes[i]] = [derEtapes[i], derEtapes[i - 1]]; derRenderEtapes(); return; }
+    const b = e.target.closest("[data-derdel]"); if (!b) return; derEtapes.splice(+b.dataset.derdel, 1); derRenderEtapes(); });
+  $("derAjout").onclick = () => { derEtapes.push({ h: "", t: "" }); derRenderEtapes(); const l = $("derEtapes").querySelectorAll("[data-dert]"); if (l.length) l[l.length - 1].focus(); };
+  $("derCopie").addEventListener("change", () => {
+    const src = events.find(e => String(e.id) === $("derCopie").value), d = src && derLire(src); if (!d || !derEv) return;
+    if (!confirm(`Reprendre le déroulé de « ${src.titre} » ? (pense à changer les heures)`)) { $("derCopie").value = ""; return; }
+    const h = (x) => String(x || "").slice(0, 5), et = (d.etapes || []).map(x => ({ ...x }));
+    if (et.length && derEv.heure_debut) et[0].h = h(derEv.heure_debut);
+    derRemplir({ ...d, etapes: et }); $("derCopie").value = "";
+  });
+  $("derSave").onclick = async () => {
+    if (!derEv) return; const d = derCollecter();
+    if (!d.etapes.length) { $("derErr").textContent = "Ajoute au moins une étape au programme."; return; }
+    $("derSave").disabled = true;
+    try { await store.patch(derEv.id, { deroule: d }); derEv.deroule = d; toast("📜 Déroulé enregistré ✨"); $("derErr").textContent = ""; }
+    catch (err) { const m = String(err.message || err); $("derErr").textContent = /deroule|column/i.test(m) ? "Il faut d'abord passer le fichier deroule.sql dans Supabase." : "Erreur : " + m; }
+    finally { $("derSave").disabled = false; }
+  };
+  $("derVoir").onclick = () => { if (!derEv) return; if (!derLire(derEv)) { $("derErr").textContent = "Enregistre d'abord le déroulé 💾"; return; } window.open(derLien(derEv.id), "_blank", "noopener"); };
+  $("derLien").onclick = async () => {
+    if (!derEv) return; if (!derLire(derEv)) { $("derErr").textContent = "Enregistre d'abord le déroulé 💾"; return; }
+    const url = derLien(derEv.id), txt = `✨ ${derEv.titre} : voici comment se passe l'événement 👉 ${url}`;
+    try { if (navigator.share) await navigator.share({ text: txt }); else { await navigator.clipboard.writeText(txt); toast("🔗 Lien copié"); } }
+    catch (e) { try { await navigator.clipboard.writeText(txt); toast("🔗 Lien copié"); } catch (_) { prompt("Copie ce lien :", url); } }
+  };
+  $("evtDer").onclick = () => { if (editingId) { const id = editingId; closeForm(); openDeroule(id); } };
   $("evtTourn").onclick = () => { if (editingId) { const id = editingId; closeForm(); openTournante(id); } };
   document.addEventListener("click", (e) => { const b = e.target.closest("[data-tourn]"); if (b) { e.stopPropagation(); closeJour(); openTournante(b.dataset.tourn); } }, true);
   window.addEventListener("online", async () => { for (const ev of events) { const l = lsJ(LS_TOURN(ev.id), null), c = cfgCaisse(ev)._tournante;

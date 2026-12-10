@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>Comment se passe l'événement · Fantasy Kids Events</title>
+<link rel="icon" href="icon-192.png" />
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Nunito Sans",Arial,sans-serif;color:#251b3e;background:linear-gradient(180deg,#f7f1ff 0%,#fff 40%);min-height:100vh}
+  .band{height:8px;background:linear-gradient(90deg,#00b4ff,#a020ff,#d63fd0,#ff7f7f)}
+  main{max-width:620px;margin:0 auto;padding:22px 18px 40px}
+  .logo{display:block;width:120px;margin:4px auto 10px}
+  h1{font-size:26px;line-height:1.2;margin:6px 0 4px;text-align:center;color:#5b2ba8}
+  .sous{text-align:center;color:#6b6385;margin:0 0 18px;font-size:16px}
+  .infos{display:flex;flex-direction:column;gap:6px;background:#fff;border-radius:16px;padding:14px 16px;box-shadow:0 2px 12px rgba(91,43,168,.10);margin-bottom:18px;font-size:16px}
+  .infos a{color:#7a2fd0;font-weight:700}
+  h2{font-size:19px;margin:22px 0 10px;color:#5b2ba8}
+  .tl{list-style:none;margin:0;padding:0;position:relative}
+  .tl:before{content:"";position:absolute;left:58px;top:8px;bottom:8px;width:3px;border-radius:2px;background:linear-gradient(#a020ff,#d63fd0)}
+  .tl li{display:flex;gap:14px;align-items:flex-start;margin-bottom:12px;position:relative}
+  .tl .h{flex:0 0 48px;text-align:right;font-weight:800;color:#a020ff;padding-top:9px;font-size:15px}
+  .tl .dot{position:absolute;left:53px;top:12px;width:13px;height:13px;border-radius:50%;background:#fff;border:3px solid #a020ff}
+  .tl .t{margin-left:16px;flex:1;background:#fff;border-radius:14px;padding:10px 14px;box-shadow:0 1px 8px rgba(91,43,168,.08);font-size:16px;line-height:1.4}
+  .bloc{background:#fff;border-radius:16px;padding:12px 16px;box-shadow:0 2px 12px rgba(91,43,168,.08);margin-bottom:12px}
+  .bloc ul{margin:6px 0 0;padding-left:20px;line-height:1.6;font-size:16px}
+  .ok{border-left:5px solid #17a35a}.pay{border-left:5px solid #ef902c}.inf{border-left:5px solid #00b4ff}
+  .pied{text-align:center;color:#6b6385;font-size:15px;margin-top:26px;line-height:1.6}
+  .pied a{color:#7a2fd0;font-weight:700}
+  .msg{text-align:center;padding:40px 10px;color:#6b6385;font-size:17px}
+</style>
+</head>
+<body>
+<div class="band"></div>
+<main id="page"><img class="logo" src="logo.png" alt="Fantasy Kids Events" /><p class="msg">✨ Chargement du programme…</p></main>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(async function () {
+  const page = document.getElementById("page");
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const lignes = (t) => String(t || "").split("\n").map((x) => x.trim()).filter(Boolean);
+  const heure = (h) => String(h || "").slice(0, 5).replace(":", "h");
+  const logo = '<img class="logo" src="logo.png" alt="Fantasy Kids Events" />';
+  const erreur = (m) => { page.innerHTML = logo + '<p class="msg">' + m + '</p><p class="pied">Une question ? <a href="mailto:fantasykidsevents@gmail.com">fantasykidsevents@gmail.com</a></p>'; };
+  const id = new URLSearchParams(location.search).get("e") || "";
+  const CFG = window.APP_CONFIG || {};
+  if (!/^[0-9a-f-]{36}$/i.test(id) || !CFG.SUPABASE_URL || !window.supabase) return erreur("Ce lien n'est pas valide. 🙈");
+  try {
+    const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { persistSession: false } });
+    const { data, error } = await sb.rpc("deroule_public", { p_id: id });
+    if (error) throw error;
+    if (!data || !data.deroule) return erreur("Le programme de cet événement n'est pas encore disponible. Revenez bientôt ✨");
+    const ev = data, d = typeof ev.deroule === "string" ? JSON.parse(ev.deroule) : ev.deroule;
+    let quand = "";
+    try { quand = new Date(ev.date + "T12:00:00").toLocaleDateString("fr-BE", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); } catch (_) { quand = ev.date; }
+    const carte = ev.adresse ? "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(ev.adresse) : "";
+    document.title = (ev.titre || "Événement") + " · Comment ça se passe ?";
+    const liste = (titre, cls, t) => lignes(t).length ? `<div class="bloc ${cls}"><b>${titre}</b><ul>${lignes(t).map((x) => "<li>" + esc(x) + "</li>").join("")}</ul></div>` : "";
+    page.innerHTML = logo + `
+      <h1>${esc(ev.titre || "Notre événement")}</h1>
+      <p class="sous">Comment se passe la journée ? On vous explique tout ✨</p>
+      <div class="infos">
+        <div>📅 <b>${esc(quand)}</b>${ev.heure_debut ? " · " + esc(heure(ev.heure_debut)) + (ev.heure_fin ? " – " + esc(heure(ev.heure_fin)) : "") : ""}</div>
+        ${ev.adresse ? `<div>📍 ${esc(ev.adresse)} · <a href="${carte}" target="_blank" rel="noopener">Itinéraire</a></div>` : ""}
+      </div>
+      ${(d.etapes || []).length ? `<h2>🕒 Le programme</h2><ul class="tl">${d.etapes.map((x) => `<li><span class="h">${esc(heure(x.h))}</span><span class="dot"></span><span class="t">${esc(x.t)}</span></li>`).join("")}</ul>` : ""}
+      ${d.compris || d.payant || d.infos ? "<h2>💡 Bon à savoir</h2>" : ""}
+      ${liste("✅ Compris dans la place", "ok", d.compris)}
+      ${liste("💶 À payer sur place", "pay", d.payant)}
+      ${liste("ℹ️ Infos pratiques", "inf", d.infos)}
+      <p class="pied">Une question ? Écrivez-nous : <a href="mailto:fantasykidsevents@gmail.com">fantasykidsevents@gmail.com</a><br>On a hâte de vous accueillir 💜<br><b>L'équipe Fantasy Kids Events</b></p>`;
+  } catch (e) { erreur("Impossible de charger le programme pour le moment. Réessayez dans quelques minutes 🙏"); }
+})();
+</script>
+</body>
+</html>
