@@ -2916,7 +2916,9 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <option value="confirmes">Réservations confirmées</option>
       <option value="presents">Familles présentes · au moins une arrivée</option>
       <option value="acomptes_manquants">Confirmées · acompte de 50 % manquant</option>
+      <option value="jour">📅 Récap du jour J · adresse, personnes, reste à payer en liquide</option>
     </select>
+    <p class="hint" id="resaMailJourInfo" style="margin:4px 0 0">📅 Le récap du jour J part <b>tout seul le jour de l'événement à 10h</b> (une seule fois). Tu peux voir l'aperçu ici, avec le montant de chaque famille.</p>
     <label for="resaMailSujet">Objet du mail</label>
     <input id="resaMailSujet" type="text" maxlength="140" placeholder="Une petite info pour votre événement ✨" />
     <label for="resaMailMessage">Message</label>
@@ -10232,6 +10234,11 @@ ${url}
   $("resaMailClose").onclick = resaMailFermer;
   $("resaMailBg").addEventListener("click", e => { if (e.target.id === "resaMailBg") resaMailFermer(); });
   ["resaMailAudience", "resaMailSujet", "resaMailMessage"].forEach(id => $(id).addEventListener("input", resaMailInvalider));
+  $("resaMailAudience").addEventListener("change", () => {
+    if ($("resaMailAudience").value !== "jour") return;
+    if (!$("resaMailSujet").value.trim()) $("resaMailSujet").value = ("✨ C'est aujourd'hui : " + (resaEv?.titre || "notre événement") + " !").slice(0, 140);
+    if (!$("resaMailMessage").value.trim()) $("resaMailMessage").value = "C'est le grand jour ! Toute l'équipe Fantasy a hâte de vous accueillir ✨ Voici le petit récapitulatif de votre réservation.";
+  });
   $("resaMailPreviewBtn").onclick = async () => {
     if (resaMailEnCours || !resaMailEventId || !isResp()) return;
     const sujet = $("resaMailSujet").value.trim(), message = $("resaMailMessage").value.trim(), filtre = $("resaMailAudience").value;
@@ -10247,7 +10254,7 @@ ${url}
         <b>${+rep.total || 0}</b> adresse(s) distincte(s) · ${+rep.sansEmail || 0} réservation(s) sans e-mail valide
         ${rep.doublons ? ` · ${+rep.doublons} doublon(s) regroupé(s)` : ""}</div>
         <div class="park-row" style="display:block;overflow-wrap:anywhere"><b>Objet :</b> ${esc(sujet)}<br><br>${esc(filtre==="presents"?message.replaceAll("{nom}",()=>rep.destinataires?.[0]?.nom||"Famille"):message).replace(/\n/g, "<br>")}<br><br>${resaRappel?`<small>Chaque mail contiendra le montant personnel, l’IBAN, la communication et une mention en cas de virement déjà effectué.</small><br>`:""}<small>Fantasy Kids Events 💜</small></div>
-        <details style="margin:10px 0"><summary>Voir les destinataires (${+rep.total || 0})</summary><p class="hint" style="white-space:pre-wrap">${(rep.destinataires || []).map(x => esc(`${x.nom} · ${x.email}${resaRappel ? " · "+euro(x.montant) : ""}`)).join("<br>")}</p></details>`;
+        ${filtre === "jour" ? `<div class="hint" style="margin:8px 0">Chaque famille reçoit en plus : 📍 ${esc(rep.adresse || "⚠️ adresse manquante dans l'événement")} · 🕒 ${esc(String(rep.heure || "heure ?").slice(0, 5))} · 👥 son nombre de personnes · 💶 son reste à payer en liquide.</div>` : ""}<details style="margin:10px 0" ${filtre === "jour" ? "open" : ""}><summary>Voir les destinataires (${+rep.total || 0})</summary><p class="hint" style="white-space:pre-wrap">${(rep.destinataires || []).map(x => esc(`${x.nom} · ${x.email}${resaRappel ? " · "+euro(x.montant) : ""}${filtre === "jour" ? ` · ${+x.personnes || 0} pers. · ${+x.reste > 0 ? "reste " + euro(+x.reste) + " en liquide" : "tout réglé ✅"}` : ""}`)).join("<br>")}</p></details>`;
       $("resaMailPreview").classList.remove("hidden");
       if (rep.total) $("resaMailSend").classList.remove("hidden");
       else $("resaMailErr").textContent = "Aucun destinataire pour ce filtre. Rien ne sera envoyé.";
