@@ -2934,7 +2934,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     </div>
     <div id="caisseBody"></div>
     <input id="caissePhotoFile" type="file" accept="image/*" style="display:none" aria-label="Choisir une photo de produit" />
-    <div class="actions"><button type="button" class="btn ghost" id="caisseImp">🖨️ Imprimante</button><button type="button" class="btn primary" id="caisseClose">Fermer</button></div>
+    <button type="button" class="btn ghost" id="fkLandscape">↔ Mode paysage</button><div class="actions"><button type="button" class="btn ghost" id="caisseImp">🖨️ Imprimante</button><button type="button" class="btn primary" id="caisseClose">Fermer</button></div>
   </div>
 </div>
 <div id="tournBg" class="sheet-bg hidden"><div class="sheet"><div class="grab"></div><div id="tournBody"></div><div class="actions"><button type="button" class="btn ghost" id="tournReset">Remettre à zéro</button><button type="button" class="btn primary" id="tournClose">Fermer</button></div></div></div>
@@ -11350,7 +11350,40 @@ ${url}
         const w=window.open("","_blank");if(!w)return toast("Autorisez les fenêtres pour imprimer.");
         const pages=[];
         for(let i=0;i<cartes.length;i+=6)pages.push("<section>"+cartes.slice(i,i+6).map(c=>c.split("<a ")[0]+"</article>").join("")+"</section>");
-        w.document.open();w.document.write(`<!doctype html><html lang="fr"><meta charset="utf-8"><title>Cartes des tables</title><style>@page{size:A4;margin:10mm}*{box-sizing:border-box}body{margin:0;color:#342059;font:11pt Arial;text-align:center}section{display:grid;grid-template-columns:repeat(2,94mm);grid-auto-rows:91mm;break-after:page}section:last-child{break-after:auto}article{padding:4mm;border:1px dashed #b3a5c7;break-inside:avoid}b,small,img{display:block;margin:auto}b{font: bold 22pt Georgia}small{height:6mm;overflow:hidden}img{width:53mm;height:53mm}span{display:block;font-size:10pt}</style><body>${pages.join("")}</body></html>`);w.document.close();
+        w.document.open();w.document.write(`<!doctype html><html lang="fr"><meta charset="utf-8"><title>Cartes des tables</title><style>@page{size:A4;margin:10mm}*{box-sizing:border-box}body{margin:0;color:#342059;font:11pt Arial;text-align:center}section{display:grid;grid-template-columns:repeat(2,94mm);grid-auto-rows:91mm;break-after:page}section:last-child{break-after:auto}article{padding:4mm;border:1px dashed #b3a5c7;break-inside:avoid}b,small,img{display:block;margin:auto}b{font: bold 22pt Georgia}small{height:6mm;overflow:hidden}img{width:53mm;height:53mm}span{display:block;font-size:10pt}</style><body>${pages.join("")}<script>(()=>{
+ const btn=document.getElementById("fkLandscape");
+ const orientation=screen.orientation;
+ let forced=false,full=false;
+ async function auto(){
+   forced=false;
+   btn.textContent="↔ Mode paysage";
+   if(full&&document.fullscreenElement)await document.exitFullscreen().catch(()=>{});
+   full=false;
+   try{orientation.unlock()}catch{}
+   if(matchMedia("(display-mode: standalone)").matches){
+     try{await orientation.lock("any")}catch{}
+   }
+ }
+ btn.onclick=async()=>{
+   if(forced){await auto();return}
+   try{
+     if(!orientation?.lock)throw Error();
+     if(!document.fullscreenElement&&document.documentElement.requestFullscreen){
+       try{await document.documentElement.requestFullscreen();full=true}catch{}
+     }
+     await orientation.lock("landscape");
+     forced=true;
+     btn.textContent="↻ Rotation auto";
+   }catch{
+     await auto();
+     alert("Mode paysage indisponible. Activez la rotation automatique de la tablette et ouvrez Fantasy App dans Chrome.");
+   }
+ };
+ document.addEventListener("fullscreenchange",()=>{if(full&&!document.fullscreenElement){full=false;auto()}});
+ window.addEventListener("pageshow",()=>{if(!forced)auto()});
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!forced)auto()});
+})();</script>
+</body></html>`);w.document.close();
         Promise.all(Array.from(w.document.images,img=>img.decode())).then(()=>w.print()).catch(()=>toast("Attendez le chargement puis imprimez les cartes."));
       };
     }catch{zone.textContent="Cartes indisponibles. Vérifiez la connexion puis refermez et rouvrez ce volet."}
