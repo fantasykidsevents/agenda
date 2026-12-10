@@ -2923,7 +2923,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   <div class="sheet caisse-sheet">
     <div class="grab"></div>
     <h2 id="caisseTitre">🛒 Caisse</h2>
-    <button type="button" class="btn primary" style="display:block;width:100%;margin:8px 0;min-height:46px;background:#6932bc;color:white;font-weight:800" id="fkLandscape">↔ Mode paysage</button>
+
     <div id="caisseHL" class="alert-bar blue hidden"></div>
     <div class="seg" id="caisseTabs" style="margin:6px 0">
       <label><input type="radio" name="caisseTab" value="vente" checked /><span>🛒 Vente</span></label>
@@ -10689,6 +10689,7 @@ ${url}
         <div class="tot"><span>Total</span><span>${euro(totPanier())}</span></div>
         <div class="pay-btns"><button type="button" class="btn primary" id="payCash" ${panier.length ? "" : "disabled"}>💶 Cash</button><button type="button" class="btn primary" id="paySumup" ${panier.length ? "" : "disabled"}>💳 SumUp</button></div>
         ${panier.length ? `<button type="button" class="btn ghost" id="panierVider" style="width:100%;margin-top:6px">Vider le panier</button>` : ""}
+        <button type="button" class="btn primary" style="display:block;width:100%;margin:12px 0;min-height:46px;background:#6932bc;color:white;font-weight:800" id="fkLandscape">${document.documentElement.dataset.fkWide==="1"?"↻ Rotation auto":"↔ Mode paysage"}</button>
         <img class="caisse-logo" src="logo.png" alt="Fantasy Kids Events"></div>`;
   }
   $("caisseBody").addEventListener("click", async (e) => {
@@ -11351,40 +11352,7 @@ ${url}
         const w=window.open("","_blank");if(!w)return toast("Autorisez les fenêtres pour imprimer.");
         const pages=[];
         for(let i=0;i<cartes.length;i+=6)pages.push("<section>"+cartes.slice(i,i+6).map(c=>c.split("<a ")[0]+"</article>").join("")+"</section>");
-        w.document.open();w.document.write(`<!doctype html><html lang="fr"><meta charset="utf-8"><title>Cartes des tables</title><style>@page{size:A4;margin:10mm}*{box-sizing:border-box}body{margin:0;color:#342059;font:11pt Arial;text-align:center}section{display:grid;grid-template-columns:repeat(2,94mm);grid-auto-rows:91mm;break-after:page}section:last-child{break-after:auto}article{padding:4mm;border:1px dashed #b3a5c7;break-inside:avoid}b,small,img{display:block;margin:auto}b{font: bold 22pt Georgia}small{height:6mm;overflow:hidden}img{width:53mm;height:53mm}span{display:block;font-size:10pt}</style><body>${pages.join("")}<script>(()=>{
- const btn=document.getElementById("fkLandscape");
- const orientation=screen.orientation;
- let forced=false,full=false;
- async function auto(){
-   forced=false;
-   btn.textContent="↔ Mode paysage";
-   if(full&&document.fullscreenElement)await document.exitFullscreen().catch(()=>{});
-   full=false;
-   try{orientation.unlock()}catch{}
-   if(matchMedia("(display-mode: standalone)").matches){
-     try{await orientation.lock("any")}catch{}
-   }
- }
- btn.onclick=async()=>{
-   if(forced){await auto();return}
-   try{
-     if(!orientation?.lock)throw Error();
-     if(!document.fullscreenElement&&document.documentElement.requestFullscreen){
-       try{await document.documentElement.requestFullscreen();full=true}catch{}
-     }
-     await orientation.lock("landscape");
-     forced=true;
-     btn.textContent="↻ Rotation auto";
-   }catch{
-     await auto();
-     alert("Mode paysage indisponible. Activez la rotation automatique de la tablette et ouvrez Fantasy App dans Chrome.");
-   }
- };
- document.addEventListener("fullscreenchange",()=>{if(full&&!document.fullscreenElement){full=false;auto()}});
- window.addEventListener("pageshow",()=>{if(!forced)auto()});
- document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!forced)auto()});
-})();</script>
-</body></html>`);w.document.close();
+        w.document.open();w.document.write(`<!doctype html><html lang="fr"><meta charset="utf-8"><title>Cartes des tables</title><style>@page{size:A4;margin:10mm}*{box-sizing:border-box}body{margin:0;color:#342059;font:11pt Arial;text-align:center}section{display:grid;grid-template-columns:repeat(2,94mm);grid-auto-rows:91mm;break-after:page}section:last-child{break-after:auto}article{padding:4mm;border:1px dashed #b3a5c7;break-inside:avoid}b,small,img{display:block;margin:auto}b{font: bold 22pt Georgia}small{height:6mm;overflow:hidden}img{width:53mm;height:53mm}span{display:block;font-size:10pt}</style><body>${pages.join("")}</body></html>`);w.document.close();
         Promise.all(Array.from(w.document.images,img=>img.decode())).then(()=>w.print()).catch(()=>toast("Attendez le chargement puis imprimez les cartes."));
       };
     }catch{zone.textContent="Cartes indisponibles. Vérifiez la connexion puis refermez et rouvrez ce volet."}
@@ -15518,5 +15486,39 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
 </script>
 <script src="gestion-bilans.js?v=1"></script>
 <script src="suivi-fantasy.js?v=1"></script>
+<script>(()=>{
+ function label(wide){document.documentElement.dataset.fkWide=wide?"1":"0";const btn=document.getElementById("fkLandscape");if(btn)btn.textContent=wide?"↻ Rotation auto":"↔ Mode paysage"}
+ const orientation=screen.orientation;
+ let forced=false,full=false;
+ async function auto(){
+   forced=false;
+   label(false);
+   if(full&&document.fullscreenElement)await document.exitFullscreen().catch(()=>{});
+   full=false;
+   try{orientation.unlock()}catch{}
+   if(matchMedia("(display-mode: standalone)").matches){
+     try{await orientation.lock("any")}catch{}
+   }
+ }
+ document.addEventListener("click",async ev=>{
+   if(!ev.target.closest("#fkLandscape"))return;
+   if(forced){await auto();return}
+   try{
+     if(!orientation?.lock)throw Error();
+     if(!document.fullscreenElement&&document.documentElement.requestFullscreen){
+       try{await document.documentElement.requestFullscreen();full=true}catch{}
+     }
+     await orientation.lock("landscape");
+     forced=true;
+     label(true);
+   }catch{
+     await auto();
+     alert("Mode paysage indisponible. Activez la rotation automatique de la tablette et ouvrez Fantasy App dans Chrome.");
+   }
+ });
+ document.addEventListener("fullscreenchange",()=>{if(full&&!document.fullscreenElement){full=false;auto()}});
+ window.addEventListener("pageshow",()=>{if(!forced)auto()});
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!forced)auto()});
+})();</script>
 </body>
 </html>
