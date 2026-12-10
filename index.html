@@ -9868,6 +9868,28 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <tbody>${lignes}</tbody></table><p>— dans Adultes ou Enfants indique une répartition non confirmée.</p></html>`);
     page.document.close();
   }
+  // 👤 Réservations : toujours « NOM Prénom ». Si le prénom a été tapé en premier (ex. « Jessica Dupont »), on le met à la fin.
+  const PRENOMS_FR = new Set(["jessica", "sarah", "laura", "julie", "marie", "sophie", "emilie", "émilie", "camille", "lea", "léa", "manon", "chloe", "chloé", "emma", "ines", "inès", "lucie", "mathilde", "pauline", "charlotte", "justine", "audrey", "melissa", "mélissa", "celine", "céline", "aurelie", "aurélie", "amandine", "elodie", "élodie", "vanessa", "stephanie", "stéphanie", "sandrine", "nathalie", "isabelle", "valerie", "valérie", "caroline", "virginie", "christelle", "laetitia", "laëtitia", "jennifer", "cindy", "marine", "anais", "anaïs", "morgane", "oceane", "océane", "noemie", "noémie", "alice", "clara", "louise", "jade", "zoe", "zoé", "lola", "lina", "nora", "sabrina", "samira", "fatima", "yasmina", "nadia", "karima", "leila", "leïla", "amina", "sara", "anna", "eva", "elise", "élise", "margaux", "margot", "alexandra", "estelle", "delphine", "severine", "séverine", "fanny", "gaelle", "gaëlle", "helene", "hélène", "veronique", "véronique", "sylvie", "martine", "catherine", "patricia", "christine", "nancy", "kelly", "tiffany", "priscilla", "mélanie", "melanie", "coralie", "cynthia", "jordane", "jordana", "kimberley", "kimberly", "shana", "shanice", "deborah", "déborah", "mallorie", "mauraine", "megane", "mégane", "cyrielle", "emeline", "émeline", "laureline", "sabine", "lamia", "aurore", "belle", "ariel", "merida", "mérida", "lisa", "louna", "maeva", "maëva", "ambre", "romane", "juliette", "rose", "lou", "alix", "victoria", "olivia", "mia", "nina", "luna", "jeanne", "agathe", "capucine", "eloise", "éloïse", "heloise", "héloïse", "naomi", "nawal", "khadija", "salma", "rania", "sana", "hind", "imane", "ikram", "meryem", "myriam", "miriam", "rachel", "ruth", "sonia", "sofia", "sophia", "tatiana", "valentina", "wendy", "yasmine", "yasmina", "zineb", "thomas", "nicolas", "julien", "kevin", "kévin", "maxime", "alexandre", "antoine", "guillaume", "romain", "sebastien", "sébastien", "david", "christophe", "jonathan", "anthony", "jérôme", "jerome", "jordan", "loic", "loïc", "mathieu", "matthieu", "benjamin", "florian", "quentin", "adrien", "dylan", "steve", "steven", "michael", "michaël", "mickael", "mickaël", "jean", "pierre", "paul", "jacques", "michel", "philippe", "patrick", "eric", "éric", "olivier", "frederic", "frédéric", "laurent", "pascal", "thierry", "didier", "bruno", "marc", "luc", "yves", "alain", "bernard", "daniel", "francois", "françois", "vincent", "cedric", "cédric", "arnaud", "damien", "gregory", "grégory", "jeremy", "jérémy", "jonas", "lucas", "hugo", "louis", "gabriel", "arthur", "jules", "adam", "noah", "liam", "nathan", "theo", "théo", "tom", "enzo", "leo", "léo", "raphael", "raphaël", "sacha", "ethan", "nolan", "mohamed", "mehdi", "karim", "yassine", "ayoub", "bilal", "hamza", "ibrahim", "ilyes", "youssef", "rayan", "amine", "samir", "rachid", "omar", "ali", "alan", "alexis", "axel", "baptiste", "bastien", "boris", "brandon", "cyril", "dimitri", "dorian", "emmanuel", "fabien", "fabrice", "gael", "gaël", "geoffrey", "gilles", "hervé", "herve", "jason", "joel", "joël", "kenny", "kylian", "ludovic", "marco", "martin", "mathis", "maxence", "morgan", "nathanael", "noel", "noël", "rémi", "remi", "robin", "ruben", "ryan", "simon", "stéphane", "stephane", "sylvain", "tristan", "valentin", "victor", "william", "xavier", "yann", "yannick"].map(x => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "")));
+  const estPrenom = (w) => PRENOMS_FR.has(String(w || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z-]/g, ""));
+  function nomPrenomOrdre(n) {
+    const t = String(n || "").trim().replace(/\s+/g, " "), w = t.split(" ");
+    if (w.length < 2) return t;
+    if (estPrenom(w[0]) && !estPrenom(w[w.length - 1]) && w[0] !== w[0].toUpperCase()) return [...w.slice(1), w[0]].join(" ");
+    return t;
+  }
+  // 🔗 Même famille : même nom complet (dans n'importe quel ordre) ou même téléphone / e-mail → rassemblées (même groupe = même table)
+  const cleNomFam = (r) => normName(nomPrenomOrdre(r.nom || "")).split(/\s+/).filter(Boolean).sort().join(" ");
+  const contactFam = (r) => String(r.email || "").trim().toLowerCase() || (typeof telNorm === "function" ? telNorm(r.telephone) : String(r.telephone || "").replace(/\D/g, ""));
+  function famillesDoublons(liste) {
+    const actifs = liste.filter(r => calcResa(r, resaEv).actives > 0), pere = new Map(actifs.map(r => [r.id, r.id]));
+    const trouve = (x) => { while (pere.get(x) !== x) x = pere.get(x); return x; };
+    const unir = (a, b) => pere.set(trouve(a), trouve(b));
+    const parCle = new Map();
+    for (const r of actifs) for (const k of [cleNomFam(r) && cleNomFam(r).includes(" ") ? "n:" + cleNomFam(r) : null, contactFam(r) ? "c:" + contactFam(r) : null].filter(Boolean)) {
+      if (parCle.has(k)) unir(r.id, parCle.get(k)); else parCle.set(k, r.id); }
+    const g = new Map(); for (const r of actifs) { const k = trouve(r.id); if (!g.has(k)) g.set(k, []); g.get(k).push(r); }
+    return [...g.values()].filter(L => L.length > 1 && !(L[0].groupe && L.every(x => x.groupe === L[0].groupe)));
+  }
   function renderResa() {
     const ev = resaEv; if (!ev) return;
     majBarreResa();
@@ -9933,7 +9955,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if (resaTab === "accueil") return renderResaAccueil(C);
     // 📋 Liste (responsables)
     const q = normName(resaFiltre);
-    const L = C.filter(({r,c}) => !resaVerifier || raisonsResa(r,c,C).length).filter(x => !q || rechercheFamille(x.r,q)).sort((a, b) => (b.c.actives > 0) - (a.c.actives > 0) || String(a.r.nom).localeCompare(String(b.r.nom), "fr"));
+    const L = C.filter(({r,c}) => !resaVerifier || raisonsResa(r,c,C).length).filter(x => !q || rechercheFamille(x.r,q)).sort((a, b) => (b.c.actives > 0) - (a.c.actives > 0) || nomPrenomOrdre(a.r.nom).localeCompare(nomPrenomOrdre(b.r.nom), "fr", { sensitivity: "base" }));
     $("resaBody").innerHTML = `${!prixPlace(ev) ? `<div class="alert-bar gold">💡 Indiquez le prix par place ci-dessous.</div>` : ""}
       <div class="row" style="align-items:end"><div><label for="resaPrix">Prix par place (€)</label><input id="resaPrix" type="text" inputmode="decimal" value="${prixPlace(ev) ? String(prixPlace(ev)).replace(".", ",") : ""}" placeholder="0,00" /></div>
         <div><small class="hint">Acompte 50 % = ${euro(prixPlace(ev) / 2)} / place</small></div></div>
@@ -9943,16 +9965,29 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         <button type="button" class="sig" id="resaExportAccueil">🖨️ Export accueil</button>
         <button type="button" class="sig" id="resaVerifier" aria-pressed="${resaVerifier}">${resaVerifier ? "Toutes les réservations" : "Réservations à vérifier"} (${C.filter(({r,c}) => raisonsResa(r,c,C).length).length})</button>
         <button type="button" class="sig" id="resaBilan">📊 Bilan</button>
+        ${famillesDoublons(resas).length ? `<button type="button" class="sig" id="resaRassembler">🔗 Rassembler ${famillesDoublons(resas).length} famille(s) en double</button>` : ""}
+        ${C.filter(({ r }) => r.nom && nomPrenomOrdre(r.nom) !== String(r.nom).trim().replace(/\s+/g, " ")).length ? `<button type="button" class="sig" id="resaNomsOrdre">🔤 Corriger ${C.filter(({ r }) => r.nom && nomPrenomOrdre(r.nom) !== String(r.nom).trim().replace(/\s+/g, " ")).length} nom(s) → « Nom Prénom »</button>` : ""}
       </div>
       <input id="resaSearch" type="search" placeholder="🔎 ${avecPrenoms(resaEv) ? "Nom, prénom enfant, téléphone…" : "Nom ou téléphone…"}" value="${esc(resaFiltre)}" />
       ${L.map(({ r, c }) => `<div class="resa-row ${c.actives ? "" : "annul"} ${r.arrives != null ? "arrive" : ""}" data-resa-edit="${esc(r.id)}">
-        <div class="tx"><b>${esc(r.nom || "?")}</b>${r.source && r.source !== "manuel" ? `<span class="tag">${esc({ site: "🌐 site", sms: "💬 SMS", facebook: "📘 Facebook" }[r.source] || r.source)}</span>` : ""}${r.code_promo ? `<span class="tag ${r.code_promo_id?"ok":"or"}">🎟️ ${esc(r.code_promo)}${r.code_promo_id?" · −"+euro(c.reduction):" · à vérifier"}</span>`:""}
+        <div class="tx"><b>${esc(nomPrenomOrdre(r.nom) || "?")}</b>${r.groupe && resas.some(x => x.id !== r.id && x.groupe === r.groupe) ? `<span class="tag" title="Réservations rassemblées">🔗 ${resas.filter(x => x.groupe === r.groupe).length} résas</span>` : ""}${r.source && r.source !== "manuel" ? `<span class="tag">${esc({ site: "🌐 site", sms: "💬 SMS", facebook: "📘 Facebook" }[r.source] || r.source)}</span>` : ""}${r.code_promo ? `<span class="tag ${r.code_promo_id?"ok":"or"}">🎟️ ${esc(r.code_promo)}${r.code_promo_id?" · −"+euro(c.reduction):" · à vérifier"}</span>`:""}
           <small>${c.actives} place${c.actives > 1 ? "s" : ""}${+r.bebes ? ` + ${r.bebes} bébé${r.bebes > 1 ? "s" : ""}` : ""}${c.actives !== c.places ? ` (sur ${c.places})` : ""}${(r.placement || []).length ? " · 🪑 " + r.placement.map(p => "T" + (p.t + 1)).join("+") : c.actives ? " · 🪑 pas placé" : ""}${r.groupe ? " · 👨‍👩‍👧‍👦 groupe" : ""}</small>${badgeVisites(r)}${badgeDernierRappel(r, c)}${resaVerifier ? `<small>${raisonsResa(r,c,C).join(" · ")}</small>` : ""}</div>
         <div class="rt">${+r.acompte_recu >= c.places * c.P / 2 - 0.005 && c.places ? `<span class="tag ok">acompte ✓</span>` : +r.acompte_recu ? `<span class="tag or">acompte ${euro(+r.acompte_recu)}</span>` : `<span class="tag ko">pas d'acompte</span>`}<br>
           ${r.arrives != null ? `<span class="tag ok">✅ ${r.arrives} arrivé${r.arrives > 1 ? "s" : ""}</span>` : ""}${c.reste ? ` <b>${euro(c.reste)}</b>` : ` <span class="tag ok">payé</span>`}</div></div>`).join("") || `<p class="hint">Aucune réservation pour l'instant.</p>`}`;
     const inp = $("resaSearch"); inp.oninput = () => { resaFiltre = inp.value; const pos = inp.selectionStart; renderResa(); const n = $("resaSearch"); n.focus(); n.setSelectionRange(pos, pos); };
     $("resaExportAccueil").onclick = () => imprimerAccueil(C, ev);
     $("resaVerifier").onclick = () => { resaVerifier = !resaVerifier; renderResa(); };
+    if ($("resaRassembler")) $("resaRassembler").onclick = async () => {
+      const G = famillesDoublons(resas);
+      if (!confirm(`Rassembler ces réservations (même famille = même table) ?\n\n${G.slice(0, 8).map(L => L.map(r => `${nomPrenomOrdre(r.nom)} (${calcResa(r, resaEv).actives})`).join(" + ")).join("\n")}${G.length > 8 ? "\n…" : ""}`)) return;
+      try { for (const L of G) { const g = L.find(x => x.groupe)?.groupe || "g" + Date.now() + Math.random().toString(36).slice(2, 6); for (const r of L) if (r.groupe !== g) await resaStore.save({ ...r, groupe: g }); }
+        await resaReload(); renderResa(); toast("🔗 Familles rassemblées"); } catch (err) { toast("Erreur : " + (err.message || err)); }
+    };
+    if ($("resaNomsOrdre")) $("resaNomsOrdre").onclick = async () => {
+      const L2 = resas.filter(r => r.nom && nomPrenomOrdre(r.nom) !== String(r.nom).trim().replace(/\s+/g, " "));
+      if (!confirm(`Remettre ${L2.length} nom(s) dans l'ordre « Nom Prénom » ?\n\n${L2.slice(0, 8).map(r => `${r.nom}  →  ${nomPrenomOrdre(r.nom)}`).join("\n")}${L2.length > 8 ? "\n…" : ""}`)) return;
+      try { for (const r of L2) await resaStore.save({ ...r, nom: nomPrenomOrdre(r.nom) }); await resaReload(); renderResa(); toast("🔤 Noms corrigés"); } catch (err) { toast("Erreur : " + (err.message || err)); }
+    };
     $("resaBilan").onclick = () => { closeResa(); openBilan(ev.id); };
     $("resaPrix").onchange = async () => { const v = num($("resaPrix").value); try { await store.patch(ev.id, { resa_prix: v || null }); ev.resa_prix = v || null; renderResa(); toast("💶 Prix enregistré"); } catch (err) { toast(erreurReseau(err) ? "📶 Pas de réseau : changez le prix quand le réseau revient" : "Erreur : " + (err.message || err)); } };
     $("resaNew").onclick = () => openResaForm(null);
@@ -10460,14 +10495,14 @@ ${url}
     const groupes = new Map();
     for (const x of C.filter(x => x.c.actives > 0)) {
       const contact = String(x.r.email || "").trim().toLowerCase() || telNorm(x.r.telephone);
-      const cle = contact ? contact + "|" + normName(x.r.nom || "") : String(x.r.id);
+      const cle = x.r.groupe ? "g:" + x.r.groupe : (contact ? contact : "n:" + (cleNomFam(x.r) || x.r.id));
       if (!groupes.has(cle)) groupes.set(cle, []);
       groupes.get(cle).push(x);
     }
     const L = [...groupes.values()]
       .filter(g => !q || g.some(({r}) => rechercheFamille(r,q)))
       .sort((a,b) => Number(a.every(x => x.r.arrives != null)) - Number(b.every(x => x.r.arrives != null)) ||
-        String(a[0].r.nom).localeCompare(String(b[0].r.nom), "fr"));
+        nomPrenomOrdre(a[0].r.nom).localeCompare(nomPrenomOrdre(b[0].r.nom), "fr", { sensitivity: "base" }));
     $("resaBody").innerHTML = `<input id="resaSearch" type="search" placeholder="🔎 ${avecPrenoms(resaEv) ? "Nom, prénom enfant, téléphone…" : "Nom ou téléphone…"}" value="${esc(resaFiltre)}" style="font-size:18px" />
       ${L.map(g => (g.length > 1 ? `<div class="hint"><b>${g.length} réservations liées · ${euro(g.reduce((total, x) => total + x.c.reste, 0))} restant</b></div>` : "") + g.map(({ r, c }) => `<div class="resa-row ${r.arrives != null ? "arrive" : ""}" data-resa-arr="${esc(r.id)}">
         <div class="tx"><b style="font-size:17px">${r.arrives != null ? "✅ " : ""}${esc(r.nom)}</b><small>${c.actives} place${c.actives > 1 ? "s" : ""}${+r.bebes ? ` + ${r.bebes} bébé${r.bebes > 1 ? "s" : ""}` : ""}${(r.placement || []).length ? " · 🪑 Table " + r.placement.map(p => p.t + 1).join(" + ") : ""}</small>${badgeVisites(r)}</div>
@@ -10599,7 +10634,7 @@ ${url}
     const c = calcResa(r, resaEv), autres = resas.filter(x => x.id !== r.id), avoir = r.id || r.telephone ? avoirDispo(r) : 0;
     $("resaForm").innerHTML = `<h2>${nv ? "➕ Nouvelle réservation" : "✏️ " + esc(r.nom)}</h2>
       ${coller ? `<label for="rfColle">📋 Collez le SMS ou le message Facebook</label><textarea id="rfColle" style="min-height:80px" placeholder="Bonjour, je voudrais réserver 4 places (2 adultes et 2 enfants) + 1 bébé pour le bal…"></textarea><button type="button" class="btn ghost" id="rfLire" style="width:100%;margin:6px 0">✨ Remplir automatiquement</button>` : ""}
-      <div class="row"><div><label for="rfNom">${nv ? "Nom de famille" : "Nom puis prénom"}</label><input id="rfNom" type="text" value="${esc(r.nom || "")}" autocomplete="${nv ? "family-name" : "off"}" />
+      <div class="row"><div><label for="rfNom">${nv ? "Nom de famille" : "Nom puis prénom"}</label><div style="display:flex;gap:6px"><input id="rfNom" type="text" value="${esc(nomPrenomOrdre(r.nom || ""))}" autocomplete="${nv ? "family-name" : "off"}" style="flex:1" />${nv ? "" : '<button type="button" class="btn ghost" id="rfSwap" title="Mettre le premier mot à la fin (nom ↔ prénom)" style="flex:0 0 auto;padding:0 12px">⇄</button>'}</div>
         ${nv ? '<label for="rfPrenom">Prénom</label><input id="rfPrenom" type="text" autocomplete="given-name" />' : ""}</div><div><label for="rfTel">Téléphone</label><input id="rfTel" type="tel" value="${esc(r.telephone || "")}" /></div></div>
       <label for="rfMail">E-mail (pour les mails de confirmation et d'acompte)</label><input id="rfMail" type="email" value="${esc(r.email || "")}" placeholder="client@exemple.be" />
       <div class="row"><div><label for="rfAd">👨 Adultes</label><input id="rfAd" type="number" min="0" inputmode="numeric" value="${r.adultes != null ? +r.adultes : (r.enfants != null ? 0 : +r.places || 1)}" /></div>
@@ -10627,6 +10662,7 @@ ${url}
       <div id="rfErr" class="err"></div>
       <div class="actions">${!nv ? `<button type="button" class="btn danger" id="rfDel">Supprimer</button>` : ""}<button type="button" class="btn ghost" id="rfCancel">Annuler</button><button type="button" class="btn primary" id="rfSave">Enregistrer</button></div>`;
     $("resaFormBg").classList.remove("hidden");
+    if ($("rfSwap")) $("rfSwap").onclick = () => { const w = $("rfNom").value.trim().split(/\s+/); if (w.length > 1) $("rfNom").value = [...w.slice(1), w[0]].join(" "); };
     const lire = () => { const o = { ...r, nom: [$("rfNom").value, $("rfPrenom")?.value || ""].map(x => x.trim()).filter(Boolean).join(" "), telephone: $("rfTel").value.trim() || null, places: Math.max(1, +$("rfPlaces").value || 1), adultes: Math.max(0, +$("rfAd").value || 0), enfants: Math.max(0, +$("rfEnf").value || 0), bebes: Math.max(0, +$("rfBebes").value || 0),
       source: $("rfSource").value, acompte_recu: num($("rfAcompte").value), notes: [$("rfKids")?.value.trim() ? "Prénoms enfants : "+$("rfKids").value.trim() : "",$("rfNotes").value.trim()].filter(Boolean).join("\n") || null,
       email: ($("rfMail").value.trim() || null) };
@@ -10650,7 +10686,10 @@ ${url}
       const ens = o._ens || []; delete o._ens;
       if (!o.nom) { $("rfErr").textContent = "Indiquez le nom."; return false; }
       // groupe « ensemble » : même clé pour toutes les familles cochées
-      const g = ens.length ? (o.groupe || resas.find(x => ens.includes(String(x.id)) && x.groupe)?.groupe || "g" + Date.now()) : null;
+      let g = ens.length ? (o.groupe || resas.find(x => ens.includes(String(x.id)) && x.groupe)?.groupe || "g" + Date.now()) : null;
+      // 🔗 même famille déjà réservée (même nom complet ou même téléphone / e-mail) → automatiquement ensemble
+      if (!g) { const fam = resas.filter(x => x.id !== o.id && calcResa(x, resaEv).actives > 0 && ((cleNomFam(o).includes(" ") && cleNomFam(x) === cleNomFam(o)) || (contactFam(o) && contactFam(x) === contactFam(o))));
+        if (fam.length) { g = o.groupe || fam.find(x => x.groupe)?.groupe || "g" + Date.now(); for (const x of fam) if (!ens.includes(String(x.id))) ens.push(String(x.id)); } }
       o.groupe = g;
       ajusterPlacement(o);
       await resaStore.save(o);
