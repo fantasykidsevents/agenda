@@ -11581,24 +11581,29 @@ ${url}
   function envoyerRawLocal(data){
     return new Promise((resolve,reject)=>{
       const socket=new WebSocket("ws://127.0.0.1:40213/");
+      const idJob=crypto.randomUUID?.()||String(Date.now());
       let fini=false;
       const terminer=err=>{
         if(fini)return;
         fini=true;clearTimeout(timer);
         try{socket.close()}catch{}
-        if(err)reject(new Error("Envoi non confirmé. Vérifiez Server for RawBT et le ticket avant de réimprimer."));else resolve();
+        if(err)reject(new Error(err));else resolve();
       };
-      const timer=setTimeout(()=>terminer(true),6000);
-      socket.onerror=()=>terminer(true);
-      socket.onclose=()=>terminer(true);
+      const timer=setTimeout(()=>terminer("Impression non confirmée après 20 secondes."),20000);
+      socket.onerror=()=>terminer("Serveur RawBT inaccessible. Vérifiez le service WebSocket.");
+      socket.onclose=()=>terminer("Connexion fermée sans confirmation.");
+      socket.onmessage=event=>{
+        let r;try{r=JSON.parse(event.data)}catch{return}
+        if(!r||(r.jobId&&r.jobId!==idJob))return;
+        if(r.responseType==="success")terminer();
+        if(r.responseType==="error"||r.responseType==="canceled")terminer(r.errorMessage||"Impression refusée ou annulée.");
+      };
       socket.onopen=()=>{
         if(fini)return;
         try{
           let str="";for(const octet of data)str+=String.fromCharCode(octet);
-          socket.send("intent:base64,"+btoa(str)+"#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;");
-          const check=()=>{if(!fini){if(socket.bufferedAmount)setTimeout(check,40);else terminer(false)}};
-          check();
-        }catch{terminer(true)}
+          socket.send(JSON.stringify({idJob,printer:"current",copies:1,template:"none",commands:[{command:"sendBytes",base64:btoa(str)}]}));
+        }catch{terminer("Échec de transmission à RawBT.")}
       };
     });
   }
