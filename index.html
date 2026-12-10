@@ -11544,10 +11544,13 @@ ${url}
     L.push({ t: "" }); L.push({ c: true, t: "Merci pour votre achat ✨" }); L.push({ c: true, t: "www.fantasykidsevents.be" });
     return L;
   }
-  function escposTicket(v, ev) {
+  function escposTicket(v, ev, compact=false) {
+    
     const B = [0x1b, 0x40, 0x1b, 0x74, 16];   // init + page de codes WPC1252 (accents, €)
+    if(compact){ B.push(27,97,1,...encTxt("Fantasy Kids Events"),10); } else {
     const [w, h, b64] = LOGO_TICKET.split(","); const bits = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), W = +w, H = +h, xb = W / 8;
     B.push(0x1b, 0x61, 1, 0x1d, 0x76, 0x30, 0, xb & 255, xb >> 8, H & 255, H >> 8, ...bits, 0x0a);   // logo (image raster)
+    }
     lignesTicket(v, ev).forEach(l => {
       B.push(0x1b, 0x61, l.c ? 1 : 0, 0x1b, 0x45, l.b ? 1 : 0, 0x1d, 0x21, l.big ? 0x11 : 0x00);
       B.push(...encTxt(l.t), 0x0a);
@@ -11584,7 +11587,7 @@ ${url}
     $("tkReimp").onclick = () => imprimer(true);
     async function imprimer(copie=!!reimp) {
       if (mode === "aucune") return;
-      const data = escposTicket({...v,duplicata:copie}, ev);
+      const data = escposTicket({...v,duplicata:copie}, ev,mode==="compact");
       try {
         if (mode === "usb") await envoyerUSB(data);
         else { let s = ""; data.forEach(b => s += String.fromCharCode(b)); location.href = "intent:base64," + btoa(s) + "#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;"; }
@@ -11597,6 +11600,7 @@ ${url}
     $("caissePay").innerHTML = `<h2>🖨️ Imprimante à ticket</h2>
       <label class="chk"><input type="radio" name="impM" value="rawbt" ${m === "rawbt" ? "checked" : ""} /> <b>Bluetooth via RawBT</b> (conseillé)</label>
       <p class="hint" style="margin:2px 0 8px 26px">Installez l'appli gratuite « RawBT » (Play Store) sur la tablette, associez la MUNBYN en Bluetooth dans RawBT une seule fois, puis faites un test.</p>
+      <label class="chk"><input type="radio" name="impM" value="compact" ${m==="compact"?"checked":""} /> <b>Bluetooth RawBT sans logo</b> · ticket léger</label>
       <label class="chk"><input type="radio" name="impM" value="usb" ${m === "usb" ? "checked" : ""} /> <b>Câble USB</b> (adaptateur USB-C → USB)</label>
       <p class="hint" style="margin:2px 0 8px 26px">Branchez l'imprimante à la tablette ; au premier ticket, Chrome demande d'autoriser l'imprimante.</p>
       <label class="chk"><input type="radio" name="impM" value="aucune" ${m === "aucune" ? "checked" : ""} /> <b>Pas d'impression</b> (aperçu à l'écran seulement)</label>
