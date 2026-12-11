@@ -11560,22 +11560,66 @@ ${url}
   }
   async function pdfComptage(ligne) {
     const PDF = await chargerPdfCaisse(), pdf = new PDF(), r = ligne.resultat;
-    let y = 22;
-    function lignePdf(texte, taille=11) {
-      pdf.setFontSize(taille);
-      for(const morceau of pdf.splitTextToSize(String(texte),175)) {
-        if(y>278) { pdf.addPage(); y=22; }
-        pdf.text(morceau,17,y); y+=taille*0.52+2;
-      }
+    const encre = "#30243F", violet = "#614080", discret = "#62596B";
+    const montant = n => Number(n).toLocaleString("fr-BE",{minimumFractionDigits:2,maximumFractionDigits:2}).replace(/[\u00a0\u202f]/g," ") + " €";
+    function texte(valeur,x,y,taille=10,couleur=encre,gras=false,align="left") {
+      pdf.setFont("helvetica",gras ? "bold" : "normal"); pdf.setFontSize(taille);
+      pdf.setTextColor(couleur); pdf.text(String(valeur),x,y,{align});
     }
-    const montant = n => Number(n).toFixed(2).replace(".",",") + " EUR";
-    lignePdf("Fantasy Kids Events",14); lignePdf(ligne.nom,18);
-    lignePdf(new Date(ligne.cree_le).toLocaleString("fr-BE")+" - "+ligne.auteur);
-    lignePdf("Fond de caisse : "+montant(r.fond)+" - "+(ligne.origine || "Sans objet"));
-    lignePdf("Total compté : "+montant(r.compte)); lignePdf("Total attendu : "+montant(r.attendu)); lignePdf("Écart : "+montant(r.ecart));
-    lignePdf("Surplus après retrait du fond : "+montant(r.surplus)); lignePdf("Destinataire : "+(ligne.destination || "Sans objet"));
-    lignePdf("Détail des coupures",14);
-    for(const c of COUPURES) if(r.fondDetail?.[c] || r.comptage?.[c]) lignePdf(montant(c)+" : fond "+(r.fondDetail?.[c] || 0)+" / comptage "+(r.comptage?.[c] || 0));
+    function lignes(valeur,largeur,taille,gras=false) {
+      pdf.setFont("helvetica",gras ? "bold" : "normal"); pdf.setFontSize(taille);
+      return pdf.splitTextToSize(String(valeur),largeur);
+    }
+    pdf.setFillColor("#F6F1FB"); pdf.rect(0,0,210,39,"F");
+    pdf.setFillColor(violet); pdf.rect(0,0,3,39,"F");
+    texte("FANTASY KIDS EVENTS",15,15,10,violet,true);
+    texte("Comptage de caisse",15,28,21,encre,true);
+    try {
+      const rep = await fetch("./logo.png");
+      if(rep.ok) {
+        const bytes = new Uint8Array(await rep.arrayBuffer()), img = pdf.getImageProperties(bytes);
+        const ratio = Math.min(42/img.width,27/img.height);
+        pdf.addImage(bytes,"PNG",195-img.width*ratio,(39-img.height*ratio)/2,img.width*ratio,img.height*ratio);
+      }
+    } catch {}
+    let y=51;
+    for(const l of lignes(ligne.nom,180,16,true)) { texte(l,15,y,16,encre,true); y+=7; }
+    texte(new Date(ligne.cree_le).toLocaleString("fr-BE",{dateStyle:"long",timeStyle:"short",timeZone:"Europe/Brussels"})+"  ·  "+ligne.auteur,15,y,10,discret);
+    y+=7;
+    [["Total compté",r.compte,"#F0E8FA"],["Fond à garder",r.fond,"#EDF1F7"],["Surplus à remettre",r.surplus,"#E1F4EB"]].forEach(([titre,n,fond],i)=>{
+      const x=15+i*61; pdf.setFillColor(fond); pdf.roundedRect(x,y,58,22,3,3,"F");
+      texte(titre,x+4,y+7,9,discret); const m=montant(n);
+      texte(m,x+4,y+17,m.length>13?12:16,encre,true);
+    });
+    y+=32;
+    for(const [titre,valeur] of [["Origine du fond",ligne.origine],["Destinataire du surplus",ligne.destination]]) {
+      texte(titre,15,y,10,violet,true);
+      for(const l of lignes(valeur || "Sans objet",125,10)) { texte(l,68,y); y+=5; }
+      y+=3;
+    }
+    texte("Total attendu",15,y,10,discret); texte(montant(r.attendu),92,y,11,encre,true,"right");
+    texte("Écart de caisse",108,y,10,discret); texte(montant(r.ecart),195,y,11,r.ecart<0?"#9B3444":encre,true,"right"); y+=12;
+    function enteteTable() {
+      texte("Détail des billets et pièces",15,y,13,encre,true); y+=4;
+      pdf.setFillColor(violet); pdf.rect(15,y,180,8,"F");
+      texte("Coupure",19,y+5.5,9,"#FFFFFF",true);
+      ["Qté du fond","Qté comptée","Montant compté"].forEach((t,i)=>texte(t,[95,137,191][i],y+5.5,9,"#FFFFFF",true,"right")); y+=8;
+    }
+    enteteTable(); let rang=0;
+    for(const c of COUPURES) {
+      const f=Number(r.fondDetail?.[c] || 0), n=Number(r.comptage?.[c] || 0);
+      if(!f && !n) continue;
+      if(y+7>276) { pdf.addPage(); y=19; enteteTable(); }
+      if(rang++%2===0) { pdf.setFillColor("#F7F5F9"); pdf.rect(15,y,180,7,"F"); }
+      texte(montant(c),19,y+5); texte(f,95,y+5,10,encre,false,"right");
+      texte(n,137,y+5,10,encre,false,"right"); texte(montant(c*n),191,y+5,10,encre,false,"right"); y+=7;
+    }
+    const pages=pdf.getNumberOfPages();
+    for(let page=1;page<=pages;page++) {
+      pdf.setPage(page); pdf.setDrawColor("#DED6E5"); pdf.line(15,283,195,283);
+      texte("Fantasy Kids Events  ·  Caisse hors événement",15,289,8,discret);
+      texte(page+" / "+pages,195,289,8,discret,false,"right");
+    }
     pdf.save((ligne.nom.replace(/[\\/:*?"<>|]/g,"-") || "Comptage")+".pdf");
   }
   async function renderCloture() {
