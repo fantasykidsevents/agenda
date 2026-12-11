@@ -11511,6 +11511,73 @@ ${url}
     try { pointages=await resaStore.list(ev.id); cashAccueil = pointages.filter(r => r.mode_paiement === "cash").reduce((t, r) => t + (+r.paye_jour || 0), 0); } catch (e) {}
     return { pointages, cashVentes: r2(cashVentes), cashTombola: r2(cashTombola), cashAccueil: r2(cashAccueil) };
   }
+  function ficheComptage(ev, resultat) {
+    const dlg = document.createElement("dialog");
+    dlg.style.cssText = "width:min(92vw,480px);max-height:85vh;overflow:auto;border:0;border-radius:16px;padding:20px";
+    document.body.appendChild(dlg);
+    dlg.addEventListener("close", () => dlg.remove(), {once:true});
+    const id = crypto.randomUUID();
+    dlg.innerHTML = '<button type="button" class="btn ghost" data-fermer>Fermer</button><h2></h2><section></section><p role="status"></p>';
+    dlg.querySelector("[data-fermer]").onclick = () => dlg.close();
+    dlg.querySelector("h2").textContent = resultat ? "Terminer le comptage" : "Comptages enregistrés";
+    const zone = dlg.querySelector("section"), statut = dlg.querySelector("[role=status]");
+    dlg.showModal();
+    async function historique() {
+      zone.innerHTML = "";
+      try {
+        const {data,error} = await sb.from("comptages_caisse_archives").select("*").eq("evenement_id",ev.id).order("cree_le",{ascending:false});
+        if(error) throw error;
+        if(!data.length) zone.textContent = "Aucun comptage archivé.";
+        for(const ligne of data) {
+          const article = document.createElement("article");
+          article.className = "panel";
+          const r = ligne.resultat;
+          article.innerHTML = `<b>${esc(ligne.nom)}</b><p>${esc(new Date(ligne.cree_le).toLocaleString("fr-BE"))} · ${esc(ligne.auteur)}</p><p>Compté : ${euro(r.compte)}<br>Fond : ${euro(r.fond)} · ${esc(ligne.origine)}<br>Surplus : ${euro(r.surplus)} · ${esc(ligne.destination)}</p><button class="btn ghost">Télécharger le PDF</button>`;
+          article.querySelector("button").onclick = async () => { try { await pdfComptage(ligne); } catch(err) { statut.textContent = err.message; } };
+          zone.appendChild(article);
+        }
+      } catch(err) { statut.textContent = "Historique indisponible : " + err.message; }
+    }
+    if(!resultat) { historique(); return; }
+    zone.innerHTML = `<p>Compté : <b>${euro(resultat.compte)}</b> · Fond : ${euro(resultat.fond)} · Surplus : ${euro(resultat.surplus)}</p>
+      <form><label>Nom du comptage et du PDF<input name="nom" required maxlength="100"></label>
+      <label>Origine du fond de caisse<input name="origine" maxlength="180" ${resultat.fond ? "required" : ""}></label>
+      <label>À qui revient le surplus ?<input name="destination" maxlength="180" ${resultat.surplus ? "required" : ""}></label>
+      <button class="btn primary" type="submit">Enregistrer le comptage</button></form>`;
+    const form = zone.querySelector("form");
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const valeurs = Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,v.trim()]));
+      if(!valeurs.nom || (resultat.fond && !valeurs.origine) || (resultat.surplus && !valeurs.destination)) { statut.textContent="Complète les champs du comptage."; return; }
+      const bouton = form.querySelector("button"); bouton.disabled=true;
+      try {
+        const {error} = await sb.from("comptages_caisse_archives").insert({id,evenement_id:ev.id,...valeurs,resultat});
+        if(error && error.code!=="23505") throw error;
+        dlg.querySelector("h2").textContent="Comptages enregistrés"; statut.textContent="Comptage enregistré.";
+        await historique();
+      } catch(err) { statut.textContent="Enregistrement impossible. Réessaie avec une connexion. " + err.message; bouton.disabled=false; }
+    };
+  }
+  async function pdfComptage(ligne) {
+    const PDF = await chargerPdfCaisse(), pdf = new PDF(), r = ligne.resultat;
+    let y = 22;
+    function lignePdf(texte, taille=11) {
+      pdf.setFontSize(taille);
+      for(const morceau of pdf.splitTextToSize(String(texte),175)) {
+        if(y>278) { pdf.addPage(); y=22; }
+        pdf.text(morceau,17,y); y+=taille*0.52+2;
+      }
+    }
+    const montant = n => Number(n).toFixed(2).replace(".",",") + " EUR";
+    lignePdf("Fantasy Kids Events",14); lignePdf(ligne.nom,18);
+    lignePdf(new Date(ligne.cree_le).toLocaleString("fr-BE")+" - "+ligne.auteur);
+    lignePdf("Fond de caisse : "+montant(r.fond)+" - "+(ligne.origine || "Sans objet"));
+    lignePdf("Total compté : "+montant(r.compte)); lignePdf("Total attendu : "+montant(r.attendu)); lignePdf("Écart : "+montant(r.ecart));
+    lignePdf("Surplus après retrait du fond : "+montant(r.surplus)); lignePdf("Destinataire : "+(ligne.destination || "Sans objet"));
+    lignePdf("Détail des coupures",14);
+    for(const c of COUPURES) if(r.fondDetail?.[c] || r.comptage?.[c]) lignePdf(montant(c)+" : fond "+(r.fondDetail?.[c] || 0)+" / comptage "+(r.comptage?.[c] || 0));
+    pdf.save((ligne.nom.replace(/[\\/:*?"<>|]/g,"-") || "Comptage")+".pdf");
+  }
   async function renderCloture() {
     const ev = cxEv, clo = clotureDe(ev), type = clotureMode;
     const etat = type === "tombola" ? (clo.tombola || {}) : clo;
@@ -11562,6 +11629,14 @@ ${url}
       ${clo.maj ? `<p class="hint" style="text-align:center">Dernière modification : ${esc(clo.par || "?")} · ${new Date(clo.maj).toLocaleString("fr-BE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</p>` : ""}
     </div>`;
 
+    if(estHors(ev) && type==="vente") {
+      const actions = document.createElement("div");
+      actions.className="actions";
+      actions.innerHTML='<button class="btn primary" data-fin>Terminer le comptage</button><button class="btn ghost" data-archives>Comptages enregistrés</button>';
+      $("caisseBody").appendChild(actions);
+      actions.querySelector("[data-fin]").onclick=()=>ficheComptage(ev,{fond,compte,attendu,ecart,surplus:r2(Math.max(0,compte-fond)),fondDetail,comptage:n});
+      actions.querySelector("[data-archives]").onclick=()=>ficheComptage(ev,null);
+    }
     const majEtat = async (o) => {
       const actuel = clotureDe(ev);
       if (type === "tombola") await sauverCloture({ ...actuel, tombola: { ...(actuel.tombola || {}), ...o } });
