@@ -824,6 +824,39 @@ async function envoyerFicheParent(ev, forcer = false, pvDonne = null) {
 }
 
 // ---------- 🎟️ Mails au client : réservation d'événement (Bal de Noël…) ----------
+async function envoyerAnnulationsEvenement(reservationId?: string) {
+  let requete = sb.from("mails_annulations_reservations").select("id").eq("statut","attente").order("cree_le").limit(30);
+  if (reservationId) requete = requete.eq("reservation_id",reservationId);
+  const {data: lignes,error} = await requete;
+  if(error) throw error;
+  for(const ligne of lignes || []){
+    const table = () => sb.from("mails_annulations_reservations");
+    const {data: demande,error: prise} = await table().update({statut:"envoi"}).eq("id",ligne.id).eq("statut","attente").select("*").maybeSingle();
+    if(prise) throw prise;
+    if(!demande) continue;
+    try{
+      const {data: evenement,error: lecture}=await sb.from("evenements").select("titre,date,resa_prix").eq("id",demande.evenement_id).single();
+      if(lecture) throw lecture;
+      const date=new Date(evenement.date+"T12:00:00").toLocaleDateString("fr-BE",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+      const titre=evenement.titre||"notre événement";
+      const raison=demande.sans_acompte && Number(evenement.resa_prix)>0
+        ? "Malgré nos rappels, nous n’avons pas reçu votre acompte. Nous avons donc annulé votre réservation pour "+titre+" du "+date+"."
+        : "Nous vous confirmons l’annulation de votre réservation pour "+titre+" du "+date+".";
+      const fin=demande.sans_acompte && Number(evenement.resa_prix)>0
+        ? "Vos places ont été libérées. Si vous avez déjà effectué le virement, vous pouvez répondre à ce mail en nous précisant la date du paiement pour que nous puissions le vérifier."
+        : "Vos places ont été libérées. Si vous avez une question, vous pouvez répondre directement à ce mail.";
+      const corps=["Bonjour,",raison,fin,"Bien à vous,","Fantasy Kids Events"];
+      await envoyerEmail(demande.email,"Annulation de votre réservation · "+titre,corps.map(t=>"<p>"+esc(t)+"</p>").join(""),corps.join("\n\n"),[],{canal:"client"});
+    }catch(e){
+      await table().update({statut:"echec",traite_le:new Date().toISOString()}).eq("id",ligne.id);
+      console.error("Échec du mail d’annulation",ligne.id);
+      continue;
+    }
+    const {error: fin}=await table().update({statut:"accepte",traite_le:new Date().toISOString()}).eq("id",ligne.id);
+    if(fin)throw fin;
+  }
+}
+
 async function mailsReservation(type, r, avant) {
   if (!r || !r.email) return "pas d'e-mail";
   const { data: ev } = await sb.from("evenements").select("id,titre,date,heure_debut,adresse,resa_prix").eq("id", r.evenement_id).maybeSingle();
@@ -2302,6 +2335,7 @@ Deno.serve(async (req) => {
       try { liberation = await notifierLiberationAttente(p.type, p.record, p.old_record); }
       catch (e) { console.error("Alerte places libérées", e); }
       try {
+        if(p.type==="UPDATE" && p.record?.id) await envoyerAnnulationsEvenement(p.record.id);
         const resa = p.type === "DELETE" ? "réservation supprimée" : await mailsReservation(p.type, p.record, p.old_record);
         return json({ ok: true, resa, liberation });
       }
