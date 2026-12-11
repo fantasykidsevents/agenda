@@ -10738,13 +10738,21 @@ ${url}
         ${(r.annulations || []).map((a, i) => { const j = Math.round((parseISO(resaEv.date) - parseISO(a.le)) / 864e5);
           return `<div class="park-row">${a.n} place${a.n > 1 ? "s" : ""} le ${parseISO(a.le).toLocaleDateString("fr-BE")} · ${a.excuse ? `<span class="tag ok">excusé → avoir</span>` : j >= 7 ? `<span class="tag or">≥ 7 j : acompte perdu</span>` : `<span class="tag ko">< 7 j : solde dû</span>`}
             <label class="chk" style="display:inline-flex;gap:4px"><input type="checkbox" data-rfexc="${i}" ${a.excuse ? "checked" : ""} /> excusé</label><button type="button" class="x" data-rfann="${i}">✕</button></div>`; }).join("")}
-        <div class="park-row">Annuler <input id="rfAnN" type="number" min="1" max="${c.actives}" value="${c.actives}" style="width:70px" /> place(s) le <input id="rfAnLe" type="date" value="${todayISO()}" /><button type="button" class="btn ghost" id="rfAnOk">❌ Annuler</button></div>
+        <div class="park-row">Annuler <input id="rfAnN" type="number" min="1" max="${c.actives}" value="${c.actives}" style="width:70px" /> place(s) le <input id="rfAnLe" type="date" value="${todayISO()}" /><button type="button" class="btn ghost" id="rfAnOk">❌ Annuler les places</button></div><p class="hint">Annuler toutes les places prévient la famille par e-mail.</p>
         <p class="hint">À payer en tout : ${euro(c.du)} · reçu ${euro((+r.acompte_recu || 0) + (+r.paye_jour || 0))}${+r.avoir_utilise ? ` + avoir ${euro(+r.avoir_utilise)}` : ""} · <b>reste ${euro(c.reste)}</b>${c.avoir ? ` · avoir créé ${euro(c.avoir)}` : ""}</p>` : ""}
       <div id="rfErr" class="err"></div>
       ${!nv && resas.some(x => x.id !== r.id && ((r.groupe && x.groupe === r.groupe) || (cleNomFam(r).includes(" ") && cleNomFam(x) === cleNomFam(r)) || (contactFam(r) && contactFam(x) === contactFam(r))) && (cleNomFam(x) === cleNomFam(r) || (contactFam(r) && contactFam(x) === contactFam(r)))) ? `<button type="button" class="btn ghost" id="rfFusion" style="width:100%;margin:8px 0">🧩 Fusionner avec les autres réservations de cette famille (une seule ligne)</button>` : ""}
       <div class="actions">${!nv ? `<button type="button" class="btn danger" id="rfDel">Supprimer</button>` : ""}<button type="button" class="btn ghost" id="rfCancel">Annuler</button><button type="button" class="btn primary" id="rfSave">Enregistrer</button></div>`;
     $("resaFormBg").classList.remove("hidden");
     if ($("rfSwap")) $("rfSwap").onclick = () => { const w = $("rfNom").value.trim().split(/\s+/); if (w.length > 1) $("rfNom").value = [...w.slice(1), w[0]].join(" "); };
+    if(!nv && c.actives===0 && !DEMO && navigator.onLine){
+      const statutMail=document.createElement("p");statutMail.className="hint";
+      $("rfErr").before(statutMail);
+      sb.from("mails_annulations_reservations").select("statut,cree_le").eq("reservation_id",r.id).order("cree_le",{ascending:false}).limit(1).then(({data})=>{
+        const libelles={attente:"Mail d’annulation en attente",envoi:"Envoi du mail d’annulation en cours",accepte:"Mail d’annulation envoyé",echec:"Échec du mail d’annulation · famille à prévenir"};
+        if(statutMail.isConnected)statutMail.textContent=libelles[data?.[0]?.statut]||"";
+      });
+    }
     const lire = () => { const o = { ...r, nom: [$("rfNom").value, $("rfPrenom")?.value || ""].map(x => x.trim()).filter(Boolean).join(" "), telephone: $("rfTel").value.trim() || null, places: Math.max(1, +$("rfPlaces").value || 1), adultes: Math.max(0, +$("rfAd").value || 0), enfants: Math.max(0, +$("rfEnf").value || 0), bebes: Math.max(0, +$("rfBebes").value || 0),
       source: $("rfSource").value, acompte_recu: num($("rfAcompte").value), notes: [$("rfKids")?.value.trim() ? "Prénoms enfants : "+$("rfKids").value.trim() : "",$("rfNotes").value.trim()].filter(Boolean).join("\n") || null,
       email: ($("rfMail").value.trim() || null) };
@@ -10784,8 +10792,23 @@ ${url}
       if ($("rfConf") && $("rfConf").checked && !prixPlace(resaEv)) { $("rfErr").textContent = "Indique d'abord le prix par place de l'événement (pour calculer l'acompte)."; return; }
       try { if (await sauver(lire())) { $("resaFormBg").classList.add("hidden"); await resaReload(); renderResa(); toast("🎟️ Réservation enregistrée"); } } catch (err) { $("rfErr").textContent = "Erreur : " + (err.message || err); } };
     if (!nv) {
-      $("rfAnOk").onclick = async () => { const n = Math.min(c.actives, Math.max(1, +$("rfAnN").value || 0)); if (!n) return; const o = lire(); o.annulations = [...(o.annulations || []), { n, le: $("rfAnLe").value || todayISO(), excuse: false }];
-        try { await sauver(o); await resaReload(); openResaForm(resas.find(x => x.id === o.id) || o); renderResa(); toast("❌ Annulation enregistrée"); } catch (err) { $("rfErr").textContent = "Erreur : " + (err.message || err); } };
+      const annulerPlaces=$("rfAnOk");
+      annulerPlaces.disabled=c.actives<=0;
+      annulerPlaces.onclick=async()=>{
+        const o=lire(), restantes=calcResa(o,resaEv).actives;
+        const n=Math.min(restantes,Math.max(1,Math.trunc(+$("rfAnN").value||0)));
+        if(!n)return;
+        const totale=n===restantes;
+        if(totale && !confirm("Annuler les "+n+" place(s) de "+o.nom+" ?\n"+(o.email?"Un mail d’annulation sera envoyé à "+o.email+" après synchronisation.":"Aucune adresse e-mail sur la fiche. Il faudra prévenir la famille par un autre moyen.")))return;
+        annulerPlaces.disabled=true;
+        o.annulations=[...(o.annulations||[]),{n,le:$("rfAnLe").value||todayISO(),excuse:false}];
+        try{
+          if(!await sauver(o))return;
+          await resaReload();openResaForm(resas.find(x=>x.id===o.id)||o);renderResa();
+          toast(totale&&o.email?"Réservation annulée · notification prévue après synchronisation":"Annulation enregistrée");
+        }catch(err){$("rfErr").textContent="Erreur : "+(err.message||err)}
+        finally{if(annulerPlaces.isConnected)annulerPlaces.disabled=false}
+      };
       document.querySelectorAll("[data-rfexc]").forEach(cb => cb.onchange = async () => { const o = lire(); o.annulations = o.annulations.map((a, i) => i === +cb.dataset.rfexc ? { ...a, excuse: cb.checked } : a);
         await sauver(o); await resaReload(); openResaForm(resas.find(x => x.id === o.id) || o); renderResa(); });
       document.querySelectorAll("[data-rfann]").forEach(b => b.onclick = async () => { const o = lire(); o.annulations = o.annulations.filter((a, i) => i !== +b.dataset.rfann);
