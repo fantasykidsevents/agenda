@@ -14770,7 +14770,13 @@ ${url}
   setInterval(() => { if (view === "regie" && isResp() && !document.hidden && navigator.onLine) actualiserRegie(); }, 30000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden && view === "regie" && isResp()) actualiserRegie(); });
   // ⏱️ Le pointage ne sert que pour les ÉVÉNEMENTS (pas les animations d'anniversaire)
-  const evDuJourPour = (nom) => events.find(e => e.date === todayISO() && e.statut !== "annule" && e.type_evenement === "evenement" && (!nom || anims(e).some(a => normName(a) === normName(nom))));
+  const estMontage = e => e.type_evenement === "repetition" && /\bmontage\b/i.test(e.titre || "");
+  function evDuJourPour(nom) {
+    const jour = events.filter(e => e.date === todayISO() && e.statut !== "annule");
+    const inscrit = e => !nom || anims(e).some(a => normName(a) === normName(nom));
+    return jour.find(e => e.type_evenement === "evenement" && inscrit(e))
+      || jour.find(e => estMontage(e) && (!anims(e).length || inscrit(e)));
+  }
   function feteMagique(titre, sous) {
     const m = $("ptMagic"); m.innerHTML = `<b>${esc(titre)}</b><small>${esc(sous)}</small>`; m.classList.add("show");
     clearTimeout(feteMagique.t); feteMagique.t = setTimeout(() => m.classList.remove("show"), 2800);
@@ -14854,7 +14860,7 @@ ${url}
   $("pinAnnuler").onclick = () => $("pinBg").classList.add("hidden");
   async function validerBorne(nom, pin) {
     try {
-      const r = await ptStore.borne(nom, pin, borneEv && anims(borneEv).some(a => normName(a) === normName(nom)) ? borneEv.id : null);
+      const r = await ptStore.borne(nom, pin, borneEv && ((estMontage(borneEv) && !anims(borneEv).length) || anims(borneEv).some(a => normName(a) === normName(nom))) ? borneEv.id : null);
       $("pinBg").classList.add("hidden");
       if (r.action === "debut") { son("notif"); feteMagique("Que la magie commence ! ✨", `Bonne journée ${nom} · début à ${hTxt(r.debut)}`); }
       else { son("succes"); const ms = new Date(r.fin) - new Date(r.debut); feteMagique(`Merci ${nom} ! 🌙`, `Fin à ${hTxt(r.fin)} · ${dureeTxt(ms)} de magie · +${pointsDe(r)} ⭐`); }
