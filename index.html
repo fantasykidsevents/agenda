@@ -2116,7 +2116,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <div class="group-title">⏱️ Mon pointage</div>
       <div class="mine-head"><div id="monPt"></div></div>
       <div id="ptRespBox" class="hidden"><div class="group-title">👑 En service maintenant</div><div class="mine-head"><div id="ptEnService"></div>
-        <div class="actions" style="margin-top:10px;justify-content:flex-start"><button type="button" class="btn ghost" id="ptBorneBtn">📟 Ouvrir la borne</button><button type="button" class="btn ghost" id="ptChiffresBtn">📊 Heures & points de tous</button></div></div></div>
+        <div class="actions" style="margin-top:10px;justify-content:flex-start"><button type="button" class="btn ghost" id="ptBorneBtn">📟 Ouvrir la borne</button><button type="button" class="btn ghost" id="ptChiffresBtn" aria-controls="ptChiffres" aria-expanded="false">📊 Heures & points de tous</button></div></div>
+        <div id="ptChiffres" class="hidden"><label>Mois <input type="month" id="ptMois"></label><div id="ptRecap"></div></div></div>
       <div class="group-title">🕘 Mes derniers pointages</div>
       <div class="mine-head"><div id="mesPts"></div></div>
     </section>
@@ -8300,7 +8301,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   $("gStock").onclick = () => openStock();
   $("gEquipe").onclick = () => openTeamSheet("equipe");
   $("gRecap").onclick = () => openRecap(new Date().getMonth() < 2 ? new Date().getFullYear() - 1 : new Date().getFullYear());
-  $("gHeures").onclick = () => document.querySelector('.tab[data-view="pt"]').click();
+  $("gHeures").onclick = () => { document.querySelector('.tab[data-view="pt"]').click(); afficherPtChiffres(true); };
 
   window.addEventListener("fk-maj", async () => { try { await reload(); await chatReload(); await ptReload(); render(); toast("✨ À jour"); } catch (e) { toast("Pas de connexion pour l'instant"); } });
 
@@ -14784,7 +14785,14 @@ ${url}
   }
 
   // --- Onglet ⏱️ Pointage ---
+  function renderPtChiffres() {
+    if (!isResp() || $("ptChiffres").classList.contains("hidden")) return;
+    const mois = $("ptMois").value || todayISO().slice(0, 7);
+    $("ptMois").value = mois;
+    $("ptRecap").innerHTML = panelPointages(mois + "-01", mois + "-31", false);
+  }
   function renderPtVue() {
+    renderPtChiffres();
     renderMonPointage();
     const moi = chatMe(), mes = pointages.filter(p => normName(p.prenom) === normName(moi) && p.fin).slice(0, 15);
     $("mesPts").innerHTML = mes.length ? mes.map(p => { const ev = events.find(e => e.id === p.evenement_id);
@@ -14796,7 +14804,14 @@ ${url}
       $("ptEnService").innerHTML = on.length ? on.map(p => `<div class="pt-etat on" style="margin:0 0 6px">🟢 <b>${esc(p.prenom)}</b> depuis ${hTxt(p.debut)} · ${dureeTxt(msDe(p))}</div>`).join("") : `<p class="hint" style="margin:0">Personne n'est en service.</p>`; }
   }
   $("ptBorneBtn").onclick = () => ouvrirBorne();
-  $("ptChiffresBtn").onclick = () => document.querySelector('.tab[data-view="stats"]').click();
+  $("ptMois").onchange = renderPtChiffres;
+  function afficherPtChiffres(ouvrir) {
+    if (!isResp()) return;
+    $("ptChiffres").classList.toggle("hidden", !ouvrir);
+    $("ptChiffresBtn").setAttribute("aria-expanded", String(ouvrir));
+    if (ouvrir) { renderPtChiffres(); $("ptChiffres").scrollIntoView({block:"start"}); }
+  }
+  $("ptChiffresBtn").onclick = () => afficherPtChiffres($("ptChiffres").classList.contains("hidden"));
 
   // --- Sur son propre téléphone (⏱️ Pointage) ---
   function renderMonPointage() {
@@ -14915,7 +14930,7 @@ ${url}
   $("ptfDel").onclick = async () => { const b = $("ptfDel"); if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Sûr ?"; setTimeout(() => { b.dataset.sure = ""; b.textContent = "Supprimer"; }, 3000); return; }
     try { await ptStore.supprimer($("ptfBg").dataset.id); $("ptfBg").classList.add("hidden"); toast("Pointage supprimé"); ptReload(); } catch (err) { $("ptfErr").textContent = "Erreur : " + (err.message || err); } };
   document.addEventListener("click", async (e) => {
-    if (!e.target.closest("#statsBody")) return;
+    if (!isResp() || !e.target.closest("#statsBody, #ptRecap")) return;
     if (e.target.closest("[data-pt-borne]")) return ouvrirBorne(null);
     if (e.target.closest("[data-pt-add]")) return formPointage(null);
     const ed = e.target.closest("[data-pt-ed]"); if (ed) return formPointage(pointages.find(p => String(p.id) === ed.dataset.ptEd));
