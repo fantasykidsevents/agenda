@@ -9639,6 +9639,44 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       if (op.op === "del") a = a.filter(x => x.id !== op.id); });
     return a;
   }
+  // Une seule synchronisation par file sur cet appareil. Ne retirer que la version confirmée.
+  const fkEnCours=new Map(), fkRefus=new Set();
+  function fkConfirmer(cle,op){
+    const liste=lsJ(cle,[]), empreinte=JSON.stringify(op);
+    const i=liste.findIndex(x=>JSON.stringify(x)===empreinte);
+    if(i<0)return;
+    liste.splice(i,1);
+    localStorage.setItem(cle,JSON.stringify(liste));
+  }
+  async function fkAvantEcriture(cle,id){
+    const attente=fkEnCours.get(cle);
+    if(attente&&lsJ(cle,[]).some(x=>(x.v?.id??x.r?.id??x.id)===id))await attente;
+    return lsJ(cle,[]).filter(x=>(x.v?.id??x.r?.id??x.id)===id);
+  }
+  async function fkEnvoyer(cle,envoyer,rafraichir){
+    if(DEMO||!navigator.onLine)return 0;
+    if(fkEnCours.has(cle)){await fkEnCours.get(cle);return 0}
+    const travail=Promise.resolve().then(async()=>{
+      let n=0;
+      const bloques=new Set();
+      for(const op of lsJ(cle,[])){
+        const id=op.v?.id??op.r?.id??op.id;
+        if(bloques.has(id)||!lsJ(cle,[]).some(x=>JSON.stringify(x)===JSON.stringify(op)))continue;
+        try{
+          const {error}=await envoyer(op);
+          if(error)throw error;
+          fkConfirmer(cle,op);n++;
+        }catch(e){
+          if(erreurReseau(e))break;
+          bloques.add(id);fkRefus.add(cle);
+        }
+      }
+      if(!lsJ(cle,[]).length)fkRefus.delete(cle);
+      rafraichir();return n;
+    });
+    fkEnCours.set(cle,travail);
+    try{return await travail}finally{fkEnCours.delete(cle)}
+  }
   const resaStore = {
     _all() { try { return JSON.parse(localStorage.getItem(LS_RESA) || "[]"); } catch (e) { return []; } },
     _set(a) { try { localStorage.setItem(LS_RESA, JSON.stringify(a)); } catch (e) {} },
@@ -9672,30 +9710,23 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       if (DEMO) { const a = this._all(); const i = a.findIndex(x => x.id === r.id); if (i >= 0) a[i] = r; else a.push({ ...r, id: r.id || "r" + Date.now() + Math.random().toString(36).slice(2, 5), created_at: new Date().toISOString() }); this._set(a); return; }
       if (!r.id) r.id = uuid();
       const { created_at, ...o } = r;
-      try { if (!navigator.onLine) throw new Error("network"); const { error } = await sb.from("reservations").upsert(o); if (error) throw error; this._local(r); }
+      try { if (!navigator.onLine) throw new Error("network"); const precedents=await fkAvantEcriture(RESA_FILE,r.id); const { error } = await sb.from("reservations").upsert(o); if (error) throw error; if(precedents.length){precedents.forEach(op=>fkConfirmer(RESA_FILE,op));majBarreResa();} this._local(r); }
       catch (e) { if (!erreurReseau(e)) throw e; lsS(RESA_FILE, [...resaFile().filter(x => !(x.op === "save" && x.r.id === r.id)), { op: "save", r: o }]); this._local(r); majBarreResa(); }
     },
     async remove(id) {
       if (DEMO) return this._set(this._all().filter(r => r.id !== id));
-      try { if (!navigator.onLine) throw new Error("network"); const { error } = await sb.from("reservations").delete().eq("id", id); if (error) throw error; }
+      try { if (!navigator.onLine) throw new Error("network"); const precedents=await fkAvantEcriture(RESA_FILE,id); const { error } = await sb.from("reservations").delete().eq("id", id); if (error) throw error; if(precedents.length){precedents.forEach(op=>fkConfirmer(RESA_FILE,op));majBarreResa();} }
       catch (e) { if (!erreurReseau(e)) throw e; lsS(RESA_FILE, [...resaFile().filter(x => !(x.op === "save" && x.r.id === id)), { op: "del", id }]); majBarreResa(); }
     },
-    async envoyer() {   // vide la file d'attente, dans l'ordre
-      if (DEMO || !navigator.onLine) return 0;
-      let f = resaFile(), n = 0;
-      while (f.length) {
-        const op = f[0];
-        try { const { error } = op.op === "del" ? await sb.from("reservations").delete().eq("id", op.id) : await sb.from("reservations").upsert(op.r); if (error) throw error; n++; }
-        catch (e) { if (erreurReseau(e)) break; console.error("résa non envoyée", e, op); }
-        f = f.slice(1); lsS(RESA_FILE, f);
-      }
-      majBarreResa(); return n;
+    async envoyer() {
+      return fkEnvoyer(RESA_FILE,op=>op.op==="del"?sb.from("reservations").delete().eq("id",op.id):sb.from("reservations").upsert(op.r),majBarreResa);
     },
   };
   function majBarreResa() {
     const b = $("resaHL"); if (!b) return; const n = resaFile().length;
     b.innerHTML = !navigator.onLine ? `📶 Hors ligne : tout continue de fonctionner sur cet appareil.${n ? ` ${n} changement${n > 1 ? "s" : ""} en attente, envoyé${n > 1 ? "s" : ""} dès le retour du réseau.` : ""}`
       : n ? `⏳ ${n} changement${n > 1 ? "s" : ""} en attente d'envoi…` : "";
+    if(n&&navigator.onLine&&fkRefus.has(RESA_FILE))b.textContent="⚠️ Envoi non confirmé ("+n+"). Données conservées ici. Rouvrez cet écran pour réessayer.";
     b.classList.toggle("hidden", !b.innerHTML);
   }
   window.addEventListener("online", async () => { const n = await resaStore.envoyer(); if (n) toast(`🎟️ ${n} changement${n > 1 ? "s" : ""} de réservations envoyé${n > 1 ? "s" : ""} ✓`); if (resaEv) { await resaReload(); renderResa(); } });
@@ -10835,7 +10866,7 @@ ${url}
     async saveVente(v) {
       if (DEMO) { const a = lsJ(LS_VD, []); const i = a.findIndex(x => x.id === v.id); if (i >= 0) a[i] = v; else a.push(v); lsS(LS_VD, a); return; }
       const c = lsJ(VCACHE(v.evenement_id), []); const i = c.findIndex(x => x.id === v.id); if (i >= 0) c[i] = v; else c.push(v); lsS(VCACHE(v.evenement_id), c);
-      try { if (!navigator.onLine) throw new Error("network"); const { error } = await sb.from("ventes").upsert(v); if (error) throw error; }
+      try { if (!navigator.onLine) throw new Error("network"); const precedents=await fkAvantEcriture(VFILE,v.id); const { error } = await sb.from("ventes").upsert(v); if (error) throw error; if(precedents.length){precedents.forEach(op=>fkConfirmer(VFILE,op));majBarreCaisse();} }
       catch (e) { if (!erreurReseau(e)) throw e; lsS(VFILE, [...lsJ(VFILE, []).filter(x => x.v.id !== v.id), { v }]); majBarreCaisse(); }
     },
     async supprimerVentes(ids, evId) {   // 🗑️ suppression définitive (ventes annulées / tests)
@@ -10846,14 +10877,13 @@ ${url}
       lsS(VCACHE(evId), garde(lsJ(VCACHE(evId), [])));
     },
     async envoyer() {
-      if (DEMO || !navigator.onLine) return 0; let f = lsJ(VFILE, []), n = 0;
-      while (f.length) { try { const { error } = await sb.from("ventes").upsert(f[0].v); if (error) throw error; n++; } catch (e) { if (erreurReseau(e)) break; console.error("vente non envoyée", e); } f = f.slice(1); lsS(VFILE, f); }
-      majBarreCaisse(); return n;
+      return fkEnvoyer(VFILE,op=>sb.from("ventes").upsert(op.v),majBarreCaisse);
     },
   };
   function majBarreCaisse() {
     const b = $("caisseHL"); if (!b) return; const n = lsJ(VFILE, []).length;
     b.innerHTML = !navigator.onLine ? `📶 Hors ligne : la caisse continue de fonctionner.${n ? ` ${n} vente${n > 1 ? "s" : ""} en attente d'envoi.` : ""}` : n ? `⏳ ${n} vente${n > 1 ? "s" : ""} en attente d'envoi…` : "";
+    if(n&&navigator.onLine&&fkRefus.has(VFILE))b.textContent="⚠️ Envoi non confirmé ("+n+"). Données conservées ici. Rouvrez cet écran pour réessayer.";
     b.classList.toggle("hidden", !b.innerHTML);
   }
   window.addEventListener("online", async () => { const n = await caisseStore.envoyer(); if (n) toast(`🛒 ${n} vente${n > 1 ? "s" : ""} envoyée${n > 1 ? "s" : ""} ✓`); });
