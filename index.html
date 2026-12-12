@@ -15135,7 +15135,9 @@ ${url}
   function panelPointages(debut, fin, an) {
     ptListe = pointages.filter(p => p.debut.slice(0, 10) >= debut && p.debut.slice(0, 10) <= fin);
     const v = valeurPoint(), par = {};
-    ptListe.forEach(p => { const k = p.prenom; (par[k] ||= { ms: 0, pts: 0, nonPayes: 0, ids: [], n: 0 });
+    ptListe.forEach(p => { const k = p.prenom; (par[k] ||= { ms: 0, pts: 0, enService: false, pointsPayes: 0, nonPayes: 0, ids: [], n: 0 });
+      if (!p.fin) par[k].enService = true;
+      if (p.fin && p.paye_le) par[k].pointsPayes += pointsDe(p);
       par[k].ms += msDe(p); par[k].pts += pointsDe(p); par[k].n++; if (p.fin && !p.paye_le) { par[k].nonPayes += pointsDe(p); par[k].ids.push(p.id); } });
     const noms = Object.keys(par).sort((a, b) => par[b].pts - par[a].pts);
     const totNP = noms.reduce((t, n) => t + par[n].nonPayes, 0);
@@ -15145,8 +15147,8 @@ ${url}
       ${noms.length ? noms.map(n => `<div class="pt-pers"><div><b style="border-left:5px solid ${couleurDe(n)};padding-left:8px">${esc(n)}</b>
           <small>${dureeTxt(par[n].ms)} · ${par[n].n} pointage${par[n].n > 1 ? "s" : ""}</small></div>
           <div class="pt-r"><b>${par[n].pts} ⭐${v ? ` · ${euro(par[n].pts * v)}` : ""}</b>
-          ${ptListe.some(p => normName(p.prenom) === normName(n) && !p.fin) ? `<small style="color:#17714f;display:block">🟢 en service</small>` : ""}
-          ${par[n].nonPayes ? `<button type="button" class="pay-b" data-pt-payer="${esc(n)}">Payer ${par[n].nonPayes} ⭐${v ? ` (${euro(par[n].nonPayes * v)})` : ""}</button>` : par[n].pts ? `<small style="color:#17714f">✅ tout payé</small>` : ""}</div></div>`).join("")
+          ${par[n].enService ? `<small style="color:#17714f;display:block">🟢 en service</small>` : ""}
+          ${par[n].nonPayes ? `<button type="button" class="pay-b" data-pt-payer="${esc(n)}">Payer ${par[n].nonPayes} ⭐${v ? ` (${euro(par[n].nonPayes * v)})` : ""}</button>` : !par[n].enService && par[n].pointsPayes > 0 ? `<small style="color:#17714f">✅ tout payé</small>` : ""}</div></div>`).join("")
         : `<p class="hint">Aucun pointage sur cette période.</p>`}
       ${ptListe.length ? `<details class="pt-det"><summary>Détail des pointages (${ptListe.length})</summary>${ptListe.map(p => {
         const ev = p.evenement_id ? events.find(x => String(x.id) === String(p.evenement_id)) : null;
