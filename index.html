@@ -9940,12 +9940,12 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const lignes = C.filter(x => x.c.actives).sort((a, b) => String(a.r.nom || "").localeCompare(String(b.r.nom || ""), "fr-BE"))
       .map(({ r, c }) => `<tr><td>${esc(r.nom || "")}</td><td>${esc((r.placement || []).map(p => "T" + (p.t + 1)).join(", ") || "—")}</td>
         <td>${r.adultes == null || c.actives !== c.places ? "—" : +r.adultes || 0}</td><td>${r.enfants == null || c.actives !== c.places ? "—" : +r.enfants || 0}</td>
-        <td>${+r.bebes || 0}</td><td>${c.actives}</td><td>${esc(euro(c.reste))}</td><td>□</td></tr>`).join("");
+        <td>${+r.bebes || 0}</td><td>${c.actives}</td><td>${esc(euro(c.reste))}</td><td class="arr">_____ / ${c.actives}</td><td class="recu"></td><td>□</td><td>□</td><td>□</td></tr>`).join("");
     page.document.write(`<!doctype html><html lang="fr"><meta charset="utf-8"><title>Liste d’accueil</title>
-      <style>body{font:14px system-ui;margin:20px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #aaa;padding:5px}td:not(:first-child){text-align:center}tr{break-inside:avoid}@media print{button{display:none}}</style>
-      <h1>${esc(ev.titre || "Événement")}</h1><p>${esc(ev.date)} · Liste d’accueil</p>
+      <style>body{font:14px system-ui;margin:20px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #aaa;padding:5px}td:not(:first-child){text-align:center}.arr{white-space:nowrap}.recu{min-width:16mm}tbody td{height:8mm}thead{display:table-header-group}tr{break-inside:avoid}@page{size:A4 landscape;margin:10mm}@media print{button{display:none}}</style>
+      <h1>${esc(ev.titre || "Événement")}</h1><p>${esc(ev.date)} · Liste d’accueil</p><p>À l’accueil, notez les arrivées et le montant reçu, puis cochez Cash ou SumUp. Cochez « Encodé » après le report dans l’application.</p>
       <button type="button" onclick="window.print()">Imprimer / enregistrer en PDF</button>
-      <table><thead><tr><th>Nom Prénom</th><th>Table</th><th>Adultes</th><th>Enfants</th><th>Bébés</th><th>Places</th><th>Solde</th><th>Arrivé</th></tr></thead>
+      <table><thead><tr><th>Nom Prénom</th><th>Table</th><th>Adultes</th><th>Enfants</th><th>Bébés</th><th>Places</th><th>Solde</th><th>Arrivés</th><th>Reçu (€)</th><th>Cash</th><th>SumUp</th><th>Encodé</th></tr></thead>
       <tbody>${lignes}</tbody></table><p>— dans Adultes ou Enfants indique une répartition non confirmée.</p></html>`);
     page.document.close();
   }
