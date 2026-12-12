@@ -11100,6 +11100,14 @@ ${url}
       if (manuel) toast("Impossible d'actualiser : " + (err.message || err));
     } finally { caisseSuiviChargement = false; }
   }
+  function recettesEntrees(reservations) {
+    const totaux = {cash:0,bancontact:0,virement:0,autre:0};
+    for (const r of reservations) {
+      const mode = ["cash","bancontact","virement"].includes(r.mode_paiement) ? r.mode_paiement : "autre";
+      totaux[mode] += Number(r.paye_jour) || 0;
+    }
+    return totaux;
+  }
   function renderSuiviCaisse() {
     const D = bilanDonneesCaisse(), max = Math.max(1, ...D.parCategorie.map(c => c.montant));
     const libelle = cat => libellesCaisse[cat] || "📦 " + cat;
@@ -11108,7 +11116,7 @@ ${url}
       <h3>📊 Tableau de bord · ${esc(cxEv.titre)}</h3>
       <p class="hint" style="margin:3px 0 12px">Actualisation automatique toutes les 15 secondes pendant que cet écran est ouvert. Dernière lecture : ${maj}${navigator.onLine ? "" : " · 📶 hors ligne (données en cache)"}.</p>
       <div class="pt-pts" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px">
-        <div><b>${euro(D.total)}</b><small>💰 Total encaissé</small></div>
+        <div><b>${euro(D.total)}</b><small>💰 Ventes et tombola</small></div>
         <div><b>${euro(D.cash)}</b><small>💶 Espèces</small></div>
         <div><b>${euro(D.sumup)}</b><small>💳 SumUp</small></div>
         <div><b>${D.ventes}</b><small>🧾 Transactions</small></div>
@@ -11125,6 +11133,7 @@ ${url}
         return `<div class="gains-l"><span><b>${nom}</b><small>${v.n} transactions · espèces ${euro(r2(v.cash))} · SumUp ${euro(r2(v.sumup))}</small></span><b>${euro(r2(v.total))}</b></div>`;
       }).join("")}
     </div>
+    ${!estHors(cxEv) ? '<div class="panel"><h3>Entrées encaissées à l’accueil</h3><div id="suiviEntrees">Chargement…</div></div>' : ""}
     <div class="panel" style="margin:0 0 10px"><h3>📈 Recettes par catégorie</h3>
       ${D.parCategorie.length ? D.parCategorie.map(c => `<div style="margin:10px 0">
         <div class="gains-l" style="border:0;padding:4px 0"><span>${esc(libelle(c.cat))} · ${c.qte} article${c.qte > 1 ? "s" : ""}</span><b>${euro(r2(c.montant))}</b></div>
@@ -11135,6 +11144,11 @@ ${url}
       ${D.parProduit.length ? D.parCategorie.map(c => `<h4 style="margin:14px 0 6px;color:var(--ink)">${esc(libelle(c.cat))}</h4>
         ${D.parProduit.filter(p => p.cat === c.cat).map(p => `<div class="gains-l"><span><b>${p.qte} × ${esc(p.nom)}</b></span><b>${euro(r2(p.montant))}</b></div>`).join("")}`).join("") : '<p class="hint">Les quantités apparaîtront après les premières ventes.</p>'}
     </div>`;
+    const accueil = $("suiviEntrees");
+    if (accueil) resaStore.list(cxEv.id).then(rows=>{
+      const t=recettesEntrees(rows);
+      accueil.textContent="Espèces "+euro(t.cash)+" · Bancontact "+euro(t.bancontact)+" · Virement "+euro(t.virement)+(t.autre?" · Autre / non précisé "+euro(t.autre):"");
+    }).catch(()=>{accueil.textContent="Données de l’accueil indisponibles.";});
   }
   let chargementPdfCaisse = null;
   async function chargerPdfCaisse() {
@@ -11243,6 +11257,9 @@ ${url}
       montant(D.articles + " articles vendus", D.total, true);
 
       const clo = clotureDe(ev), A = await attenduCash(ev);
+      section("ENTREES ENCAISSEES A L'ACCUEIL");
+      if(A.pointages) { const t=recettesEntrees(A.pointages); montant("Especes des entrees",t.cash); montant("Bancontact",t.bancontact); montant("Virement",t.virement); if(t.autre) montant("Autre / non precise",t.autre); }
+      else ligneSimple("Donnees de l'accueil indisponibles.");
       section("CLOTURES DE CAISSE");
       for (const [type, titre] of [["vente", "Caisse ventes"], ["tombola", "Caisse tombola"]]) {
         const etat = type === "tombola" ? (clo.tombola || {}) : clo;
@@ -11253,7 +11270,8 @@ ${url}
         const encaisses = type === "tombola" ? A.cashTombola : A.cashVentes;
         const accueil = type === "vente" && etat.accueil !== false ? A.cashAccueil : 0;
         if (hasFond) montant("Fond de caisse", fond);
-        montant("Especes encaissees" + (accueil ? " (+ accueil)" : ""), encaisses + accueil);
+        montant("Especes "+(type==="tombola"?"tombola":"des ventes"), encaisses);
+        if(type==="vente" && etat.accueil!==false && A.pointages) montant("Especes des entrees incluses", accueil);
         if(A.mouvements.lignes.length) montant("Transferts nets",netTransferts(A.mouvements.lignes,type));
         if(!A.mouvements.verifie) ligneSimple("Transferts non synchronises.");
         if (hasCompte) {
@@ -11544,6 +11562,22 @@ ${url}
       ligne("Enveloppe : "+argent(r.surplus),13,true); ligne("À remettre à : "+(a.destination || "Sans objet")); y+=5;
     });
     ligne("Total des enveloppes : "+argent(r2(archives.reduce((n,a)=>n+a.resultat.surplus,0))),15,true);
+    const [tickets,reservations]=await Promise.all([caisseStore.ventes(ev.id),resaStore.list(ev.id)]);
+    const D=bilanDonneesCaisse(tickets), entrees=recettesEntrees(reservations);
+    pdf.addPage(); y=20;
+    ligne("Recettes de l’événement",18,true); ligne(ev.titre || "Événement",14);
+    ligne("Situation au "+new Date().toLocaleString("fr-BE")); y+=4;
+    ligne("Entrées encaissées à l’accueil",14,true);
+    ligne("Espèces : "+argent(entrees.cash)+"    |    Bancontact : "+argent(entrees.bancontact));
+    ligne("Virement : "+argent(entrees.virement)); if(entrees.autre) ligne("Autre / non précisé : "+argent(entrees.autre));
+    for(const [type,nom] of [["vente","Ventes hors tombola"],["tombola","Tombola"]]) {
+      const t=D.totaux[type]; y+=3; ligne(nom,14,true);
+      ligne("Espèces : "+argent(t.cash)+"    |    SumUp : "+argent(t.sumup));
+    }
+    y+=5; ligne("Total espèces : "+argent(entrees.cash+D.cash),13,true); ligne("Total SumUp des caisses : "+argent(D.sumup),13,true);
+    y+=5; ligne("Articles vendus",14,true);
+    for(const p of D.parProduit) ligne(p.qte+" × "+p.nom+"   ·   "+argent(p.montant));
+    if(!D.parProduit.length) ligne("Aucun article vendu.");
     pdf.save("Clôture - "+(ev.titre || "Événement").replace(/[\\/:*?"<>|]/g,"-")+".pdf");
   }
   async function attenduCash(ev) {
