@@ -11511,7 +11511,9 @@ ${url}
     try { pointages=await resaStore.list(ev.id); cashAccueil = pointages.filter(r => r.mode_paiement === "cash").reduce((t, r) => t + (+r.paye_jour || 0), 0); } catch (e) {}
     return { pointages, cashVentes: r2(cashVentes), cashTombola: r2(cashTombola), cashAccueil: r2(cashAccueil) };
   }
-  function ficheComptage(ev, resultat) {
+  function ficheComptage(ev, type, resultat) {
+    const caisse = type === "tombola" ? "Caisse tombola" : "Caisse ventes";
+    const contexte = estHors(ev) ? "Hors événement" : (ev.titre || "Événement");
     const dlg = document.createElement("dialog");
     dlg.style.cssText = "width:min(92vw,480px);max-height:85vh;overflow:auto;border:0;border-radius:16px;padding:20px";
     document.body.appendChild(dlg);
@@ -11519,13 +11521,17 @@ ${url}
     const id = crypto.randomUUID();
     dlg.innerHTML = '<button type="button" class="btn ghost" data-fermer>Fermer</button><h2></h2><section></section><p role="status"></p>';
     dlg.querySelector("[data-fermer]").onclick = () => dlg.close();
-    dlg.querySelector("h2").textContent = resultat ? "Terminer le comptage" : "Comptages enregistrés";
+    dlg.querySelector("h2").textContent = (resultat ? "Terminer le comptage" : "Comptages enregistrés") + " · " + caisse;
+    const titre = document.createElement("p"); titre.textContent = contexte; dlg.querySelector("h2").after(titre);
     const zone = dlg.querySelector("section"), statut = dlg.querySelector("[role=status]");
     dlg.showModal();
     async function historique() {
       zone.innerHTML = "";
       try {
-        const {data,error} = await sb.from("comptages_caisse_archives").select("*").eq("evenement_id",ev.id).order("cree_le",{ascending:false});
+        const requete = sb.from("comptages_caisse_archives").select("*").eq("evenement_id",ev.id);
+        const filtre = type === "tombola" ? requete.eq("resultat->>typeCaisse","tombola")
+          : requete.or("resultat->>typeCaisse.is.null,resultat->>typeCaisse.eq.vente");
+        const {data,error} = await filtre.order("cree_le",{ascending:false});
         if(error) throw error;
         if(!data.length) zone.textContent = "Aucun comptage archivé.";
         for(const ligne of data) {
@@ -11553,7 +11559,7 @@ ${url}
       try {
         const {error} = await sb.from("comptages_caisse_archives").insert({id,evenement_id:ev.id,...valeurs,resultat});
         if(error && error.code!=="23505") throw error;
-        dlg.querySelector("h2").textContent="Comptages enregistrés"; statut.textContent="Comptage enregistré.";
+        dlg.querySelector("h2").textContent="Comptages enregistrés · "+caisse; statut.textContent="Comptage enregistré.";
         await historique();
       } catch(err) { statut.textContent="Enregistrement impossible. Réessaie avec une connexion. " + err.message; bouton.disabled=false; }
     };
@@ -11582,7 +11588,11 @@ ${url}
         pdf.addImage(bytes,"PNG",195-img.width*ratio,(39-img.height*ratio)/2,img.width*ratio,img.height*ratio);
       }
     } catch {}
+    const caisse = r.typeCaisse === "tombola" ? "Caisse tombola" : "Caisse ventes";
     let y=51;
+    if(r.evenement || r.typeCaisse === "tombola") {
+      for(const l of lignes((r.evenement || "Hors événement")+" · "+caisse,180,11,true)) { texte(l,15,y,11,violet,true); y+=6; }
+    }
     for(const l of lignes(ligne.nom,180,16,true)) { texte(l,15,y,16,encre,true); y+=7; }
     texte(new Date(ligne.cree_le).toLocaleString("fr-BE",{dateStyle:"long",timeStyle:"short",timeZone:"Europe/Brussels"})+"  ·  "+ligne.auteur,15,y,10,discret);
     y+=7;
@@ -11617,7 +11627,7 @@ ${url}
     const pages=pdf.getNumberOfPages();
     for(let page=1;page<=pages;page++) {
       pdf.setPage(page); pdf.setDrawColor("#DED6E5"); pdf.line(15,283,195,283);
-      texte("Fantasy Kids Events  ·  Caisse hors événement",15,289,8,discret);
+      texte("Fantasy Kids Events  ·  "+(r.evenement ? caisse : "Caisse hors événement"),15,289,8,discret);
       texte(page+" / "+pages,195,289,8,discret,false,"right");
     }
     pdf.save((ligne.nom.replace(/[\\/:*?"<>|]/g,"-") || "Comptage")+".pdf");
@@ -11673,13 +11683,13 @@ ${url}
       ${clo.maj ? `<p class="hint" style="text-align:center">Dernière modification : ${esc(clo.par || "?")} · ${new Date(clo.maj).toLocaleString("fr-BE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</p>` : ""}
     </div>`;
 
-    if(estHors(ev) && type==="vente") {
+    {
       const actions = document.createElement("div");
       actions.className="actions";
       actions.innerHTML='<button class="btn primary" data-fin>Terminer le comptage</button><button class="btn ghost" data-archives>Comptages enregistrés</button>';
       $("caisseBody").appendChild(actions);
-      actions.querySelector("[data-fin]").onclick=()=>ficheComptage(ev,{fond,compte,attendu,ecart,surplus:r2(Math.max(0,compte-fond)),fondDetail,comptage:n});
-      actions.querySelector("[data-archives]").onclick=()=>ficheComptage(ev,null);
+      actions.querySelector("[data-fin]").onclick=()=>ficheComptage(ev,type,{typeCaisse:type,evenement:estHors(ev) ? "" : (ev.titre || "Événement"),fond,compte,attendu,ecart,surplus:r2(Math.max(0,compte-fond)),fondDetail,comptage:n});
+      actions.querySelector("[data-archives]").onclick=()=>ficheComptage(ev,type,null);
     }
     const majEtat = async (o) => {
       const actuel = clotureDe(ev);
