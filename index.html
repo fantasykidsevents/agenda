@@ -11254,9 +11254,11 @@ ${url}
         const accueil = type === "vente" && etat.accueil !== false ? A.cashAccueil : 0;
         if (hasFond) montant("Fond de caisse", fond);
         montant("Especes encaissees" + (accueil ? " (+ accueil)" : ""), encaisses + accueil);
+        if(A.mouvements.lignes.length) montant("Transferts nets",netTransferts(A.mouvements.lignes,type));
+        if(!A.mouvements.verifie) ligneSimple("Transferts non synchronises.");
         if (hasCompte) {
           montant("Comptage final", compte);
-          montant("Ecart de caisse", compte - fond - encaisses - accueil, true);
+          montant("Ecart de caisse", compte - fond - encaisses - accueil - netTransferts(A.mouvements.lignes,type), true);
         } else ligneSimple("Comptage final non renseigne.", { gris: true });
       }
       const pages = pdf.internal.getNumberOfPages();
@@ -11503,13 +11505,54 @@ ${url}
   });
   const sommeCoupures = (detail) => r2(COUPURES.reduce((t, c) => t + c * Math.max(0, +((detail || {})[c]) || 0), 0));
   const fondCaisseDe = (etat) => etat.fondDetail != null ? sommeCoupures(etat.fondDetail) : r2(+etat.fond || 0);
+  async function mouvementsCaisses(ev) {
+    if(estHors(ev) || DEMO) return {lignes:[],verifie:true};
+    const cle="fk_transferts_"+ev.id;
+    try {
+      const {data,error}=await sb.from("transferts_caisses").select("*").eq("evenement_id",ev.id).order("cree_le");
+      if(error) throw error;
+      lsS(cle,data); return {lignes:data,verifie:true};
+    } catch { return {lignes:lsJ(cle,[]),verifie:false}; }
+  }
+  function netTransferts(lignes,type) {
+    return lignes.reduce((total,m)=>total+(m.source===type ? -m.centimes : m.centimes),0)/100;
+  }
+  async function recapDeuxCaisses(ev) {
+    const archives=await Promise.all(["vente","tombola"].map(async type=>{
+      const requete=sb.from("comptages_caisse_archives").select("*").eq("evenement_id",ev.id);
+      const filtre=type==="tombola" ? requete.eq("resultat->>typeCaisse","tombola") : requete.or("resultat->>typeCaisse.is.null,resultat->>typeCaisse.eq.vente");
+      const {data,error}=await filtre.order("cree_le",{ascending:false}).limit(1).maybeSingle();
+      if(error) throw error;
+      if(!data) throw new Error("Enregistre d’abord la clôture "+(type==="vente"?"ventes":"tombola")+".");
+      return data;
+    }));
+    const PDF=await chargerPdfCaisse(), pdf=new PDF();
+    const argent=n=>euro(n).replace(/[\u202f\u00a0]/g," ");
+    let y=20;
+    function ligne(t,taille=11,gras=false) {
+      pdf.setFont("helvetica",gras?"bold":"normal"); pdf.setFontSize(taille);
+      for(const morceau of pdf.splitTextToSize(String(t),174)) { if(y>278) {pdf.addPage(); y=20;} pdf.text(morceau,18,y); y+=taille*0.42+1.5; }
+    }
+    pdf.setTextColor("#503268"); ligne("Fantasy Kids Events",12,true); ligne("Clôture des deux caisses",20,true);
+    ligne(ev.titre || "Événement",15); ligne(fmtLong(ev.date)); y+=4;
+    archives.forEach((a,i)=>{
+      const r=a.resultat;
+      pdf.setTextColor("#503268"); ligne(i?"Caisse tombola":"Caisse ventes",15,true);
+      pdf.setTextColor("#312A34"); ligne(a.nom+" · "+new Date(a.cree_le).toLocaleString("fr-BE"));
+      ligne("Espèces comptées : "+argent(r.compte)+"    |    Fond à garder : "+argent(r.fond));
+      ligne("Transferts nets : "+argent(r.transfert || 0)+"    |    Écart : "+argent(r.ecart));
+      ligne("Enveloppe : "+argent(r.surplus),13,true); ligne("À remettre à : "+(a.destination || "Sans objet")); y+=5;
+    });
+    ligne("Total des enveloppes : "+argent(r2(archives.reduce((n,a)=>n+a.resultat.surplus,0))),15,true);
+    pdf.save("Clôture - "+(ev.titre || "Événement").replace(/[\\/:*?"<>|]/g,"-")+".pdf");
+  }
   async function attenduCash(ev) {
     const cash = ventes.filter(v => !v.annulee && v.mode === "cash");
     const cashVentes = cash.filter(v => !estVenteTombola(v)).reduce((t, v) => t + +v.total, 0);
     const cashTombola = cash.filter(estVenteTombola).reduce((t, v) => t + +v.total, 0);
     let cashAccueil = 0, pointages=null;
     try { pointages=await resaStore.list(ev.id); cashAccueil = pointages.filter(r => r.mode_paiement === "cash").reduce((t, r) => t + (+r.paye_jour || 0), 0); } catch (e) {}
-    return { pointages, cashVentes: r2(cashVentes), cashTombola: r2(cashTombola), cashAccueil: r2(cashAccueil) };
+    return { mouvements:await mouvementsCaisses(ev), pointages, cashVentes: r2(cashVentes), cashTombola: r2(cashTombola), cashAccueil: r2(cashAccueil) };
   }
   function ficheComptage(ev, type, resultat) {
     const caisse = type === "tombola" ? "Caisse tombola" : "Caisse ventes";
@@ -11548,7 +11591,7 @@ ${url}
     zone.innerHTML = `<p>Compté : <b>${euro(resultat.compte)}</b> · Fond : ${euro(resultat.fond)} · Surplus : ${euro(resultat.surplus)}</p>
       <form><label>Nom du comptage et du PDF<input name="nom" required maxlength="100"></label>
       <label>Origine du fond de caisse<input name="origine" maxlength="180" ${resultat.fond ? "required" : ""}></label>
-      <label>À qui revient le surplus ?<input name="destination" maxlength="180" ${resultat.surplus ? "required" : ""}></label>
+      <label>À qui ou à quel endroit remettre l’enveloppe ?<input name="destination" maxlength="180" ${resultat.surplus ? "required" : ""}></label>
       <button class="btn primary" type="submit">Enregistrer le comptage</button></form>`;
     const form = zone.querySelector("form");
     form.onsubmit = async e => {
@@ -11640,7 +11683,8 @@ ${url}
     const inclAcc = type === "vente" && etat.accueil !== false;
     const fond = fondCaisseDe(etat), compte = sommeCoupures(n);
     const recettes = type === "tombola" ? A.cashTombola : A.cashVentes;
-    const attendu = r2(fond + recettes + (inclAcc ? A.cashAccueil : 0)), ecart = r2(compte - attendu);
+    const transfert=netTransferts(A.mouvements.lignes,type);
+    const attendu = r2(fond + transfert + recettes + (inclAcc ? A.cashAccueil : 0)), ecart = r2(compte - attendu);
     const ligne = (c, champ) => {
       const debut = champ === "fond", data = debut ? "f" : "c", valeurs = debut ? fondDetail : n;
       return `<div class="stk-row" style="padding:6px 8px;margin:4px 0;display:flex;align-items:center;gap:7px;flex-wrap:wrap">
@@ -11677,6 +11721,7 @@ ${url}
       <div class="gains-l"><span>Fond de caisse</span><b>${euro(fond)}</b></div>
       <div class="gains-l"><span>Ventes en cash ${type === "tombola" ? "(tombola)" : "(hors tombola)"}</span><b>${euro(recettes)}</b></div>
       ${type === "vente" && A.cashAccueil ? `<div class="gains-l"><span><label class="chk" style="display:inline-flex;gap:6px"><input type="checkbox" id="cloAcc" ${inclAcc ? "checked" : ""} /> Soldes payés en cash à l'accueil</label></span><b>${euro(A.cashAccueil)}</b></div>` : ""}
+      ${!estHors(ev) ? `<div class="gains-l"><span>Transferts nets entre caisses</span><b>${euro(transfert)}</b></div>${A.mouvements.verifie ? "" : "<p>Transferts hors ligne : dernier état disponible.</p>"}` : ""}
       <div class="gains-l"><span><b>Il devrait y avoir</b></span><b>${euro(attendu)}</b></div>
       <div class="rendu" style="color:${Math.abs(ecart) < 0.005 ? "#17714f" : ecart > 0 ? "#9a5b00" : "#b4123c"}">${Math.abs(ecart) < 0.005 ? "✅ La caisse est juste !" : ecart > 0 ? `➕ ${euro(ecart)} en trop` : `➖ il manque ${euro(-ecart)}`}</div>
       ${compte ? `<p class="hint" style="text-align:center;margin:0">À garder comme fond : ${euro(fond)} · à déposer : <b>${euro(r2(Math.max(0, compte - fond)))}</b></p>` : ""}
@@ -11688,7 +11733,35 @@ ${url}
       actions.className="actions";
       actions.innerHTML='<button class="btn primary" data-fin>Terminer le comptage</button><button class="btn ghost" data-archives>Comptages enregistrés</button>';
       $("caisseBody").appendChild(actions);
-      actions.querySelector("[data-fin]").onclick=()=>ficheComptage(ev,type,{typeCaisse:type,evenement:estHors(ev) ? "" : (ev.titre || "Événement"),fond,compte,attendu,ecart,surplus:r2(Math.max(0,compte-fond)),fondDetail,comptage:n});
+      actions.querySelector("[data-fin]").onclick=()=>ficheComptage(ev,type,{typeCaisse:type,evenement:estHors(ev) ? "" : (ev.titre || "Événement"),fond,compte,attendu,ecart,transfert,surplus:r2(Math.max(0,compte-fond)),fondDetail,comptage:n});
+      if(!estHors(ev)) {
+        const fin=actions.querySelector("[data-fin]");
+        fin.disabled=!A.mouvements.verifie;
+        const outils=document.createElement("div");
+        outils.innerHTML=`<details class="panel"><summary>Transfert de monnaie</summary>
+          <form><label>Sens du transfert<select name="source"><option value="vente">Ventes vers tombola</option><option value="tombola">Tombola vers ventes</option></select></label>
+          <label>Montant en euros<input name="montant" type="number" step="0.01" min="0.01" max="21474836.47" required></label>
+          <button class="btn primary">Enregistrer le transfert</button></form>
+          ${A.mouvements.lignes.map(m=>`<p>${esc(new Date(m.cree_le).toLocaleTimeString("fr-BE",{hour:"2-digit",minute:"2-digit"}))} · ${m.source==="vente"?"Ventes vers tombola":"Tombola vers ventes"} · ${euro(m.centimes/100)}</p>`).join("")}</details>
+          <button type="button" class="btn ghost" data-recap>PDF des deux caisses</button>`;
+        actions.after(outils);
+        const form=outils.querySelector("form");
+        form.elements.source.value=type;
+        let id=crypto.randomUUID();
+        form.oninput=()=>{id=crypto.randomUUID();};
+        form.onsubmit=async e=>{
+          e.preventDefault(); const bouton=form.querySelector("button");
+          if(bouton.disabled) return;
+          const source=form.elements.source.value, centimes=Math.round(form.elements.montant.valueAsNumber*100);
+          bouton.disabled=true;
+          try {
+            const {error}=await sb.from("transferts_caisses").insert({id,evenement_id:ev.id,source,centimes});
+            if(error && error.code!=="23505") throw error;
+            toast("Transfert enregistré"); if(cxEv===ev && caisseTab==="cloture") await renderCloture();
+          } catch(err) {toast("Transfert non confirmé. Réessaie avec une connexion."); bouton.disabled=false;}
+        };
+        outils.querySelector("[data-recap]").onclick=()=>recapDeuxCaisses(ev).catch(err=>toast(err.message));
+      }
       actions.querySelector("[data-archives]").onclick=()=>ficheComptage(ev,type,null);
     }
     const majEtat = async (o) => {
