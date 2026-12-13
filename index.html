@@ -5,7 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <title>Fantasy Kids Events · Agenda</title>
 <meta name="theme-color" content="#ffffff" />
-<link rel="manifest" href="manifest.json" />
+<script>
+  if (new URLSearchParams(location.search).get("poste") === "caisse") document.documentElement.classList.add("poste-caisse");
+  const manifesteFantasy = document.createElement("link");
+  manifesteFantasy.rel = "manifest";
+  manifesteFantasy.href = document.documentElement.classList.contains("poste-caisse") ? "manifest-caisse.json" : "manifest.json";
+  document.head.appendChild(manifesteFantasy);
+</script>
+<style>
+#posteCaisseAccueil{display:none}
+.poste-caisse #app,.poste-caisse #caisseClose,.poste-caisse .rideau{display:none!important}
+.poste-caisse body:has(#app:not(.hidden)) #posteCaisseAccueil{display:block;padding:24px}
+</style>
 <link rel="icon" href="icon-192.png" />
 <link rel="apple-touch-icon" href="apple-touch-icon.png" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -1960,6 +1971,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   </div>
 </div>
 
+<section id="posteCaisseAccueil"><h1>Fantasy Caisse</h1><p id="posteCaisseEtat">Ouverture de la caisse…</p><div id="posteCaisseChoix"></div></section>
 <!-- ============ APP ============ -->
 <div id="app" class="hidden">
   <header>
@@ -8416,6 +8428,26 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   function openFromLink() {
     if (linkHandled) return;
     const qs = new URLSearchParams(location.search);
+    if (qs.get("poste")==="caisse") {
+      const etat=$("posteCaisseEtat"), choix=$("posteCaisseChoix");
+      if(!isResp()) { etat.textContent="Le compte connecté doit avoir accès à la caisse."; return; }
+      const disponibles=events.filter(e=>e.type_evenement==="evenement" && e.statut!=="annule" && !estHors(e));
+      const aujourdHui=disponibles.filter(e=>e.date===todayISO());
+      const ouvrir=async ev=>{
+        linkHandled=true;
+        try { await openCaisse(ev.id); localStorage.setItem("fk_poste_caisse_ev",String(ev.id)); }
+        catch(err) { etat.textContent="Ouverture impossible. Touche l’événement pour réessayer."; }
+      };
+      choix.replaceChildren();
+      const dernier=localStorage.getItem("fk_poste_caisse_ev");
+      const selection=disponibles.find(e=>String(e.id)===qs.get("evenement")) ||
+        aujourdHui.find(e=>String(e.id)===dernier) || (aujourdHui.length===1 ? aujourdHui[0] : null);
+      const liste=selection ? [selection] : (aujourdHui.length ? aujourdHui : disponibles.filter(e=>e.date>=todayISO()));
+      etat.textContent=liste.length?"Choisis l’événement pour ouvrir sa caisse.":"Aucun événement disponible.";
+      for(const ev of liste) { const b=document.createElement("button"); b.className="btn primary"; b.textContent=ev.titre+" · "+ev.date; b.onclick=()=>ouvrir(ev); choix.appendChild(b); }
+      if(selection) ouvrir(selection);
+      return;
+    }
     if (qs.get("vue") === "reserve") { linkHandled = true; history.replaceState(null, "", location.pathname); setTimeout(() => openReserve(), 400); return; }
     if (qs.get("vue")) { const tb = document.querySelector(`.tab[data-view="${qs.get("vue")}"]`); linkHandled = true; history.replaceState(null, "", location.pathname); if (tb) setTimeout(() => tb.click(), 50); return; }
     if (qs.get("checklist")) { linkHandled = true; history.replaceState(null, "", location.pathname); setTimeout(openCK, 50); return; }
@@ -10930,7 +10962,7 @@ ${url}
     produits = await caisseStore.produits(); ventes = await caisseStore.ventes(ev.id);
     renderCaisse(); $("caisseBg").classList.remove("hidden"); document.body.style.overflow = "hidden";
   }
-  const closeCaisse = async () => { arreterSuiviCaisse(); viderPhotoBrouillonCaisse(); $("caisseBg").classList.add("hidden"); document.body.style.overflow = ""; cxEv = null; try { ventesTout = await caisseStore.tout(); } catch (e) {} render(); };
+  const closeCaisse = async () => { if(document.documentElement.classList.contains("poste-caisse")) return; arreterSuiviCaisse(); viderPhotoBrouillonCaisse(); $("caisseBg").classList.add("hidden"); document.body.style.overflow = ""; cxEv = null; try { ventesTout = await caisseStore.tout(); } catch (e) {} render(); };
   $("caisseClose").onclick = closeCaisse;
   $("evtCaisse").onclick = () => { if (editingId) { const id = editingId; closeForm(); openCaisse(id); } };
   document.addEventListener("click", (e) => { const b = e.target.closest("[data-caisse]"); if (b && !b.closest("#caisseBg")) { e.stopPropagation(); closeJour(); openCaisse(b.dataset.caisse); } }, true);
