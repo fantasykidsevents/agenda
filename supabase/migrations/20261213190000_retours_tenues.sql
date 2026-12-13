@@ -1,0 +1,10 @@
+create table public.retours_tenues (evenement_id uuid not null references public.evenements(id) on delete cascade, membre text not null default public.mon_prenom(), costume text not null check(costume in ('pret','laver','reparer','laver_reparer','aucun')), perruque text not null check(perruque in ('prete','laver','coiffer','reparer','autre','aucune')), note text not null default '' check(length(note)<=1000), primary key(evenement_id,membre));
+alter table public.retours_tenues enable row level security;
+revoke all on public.retours_tenues from public,anon,authenticated;
+grant select,insert,update on public.retours_tenues to authenticated;
+create policy lecture on public.retours_tenues for select to authenticated using(public.is_responsable() or membre=public.mon_prenom());
+create function public.peut_rendre_tenue(ev_id uuid, nom text) returns boolean language sql stable security invoker set search_path='' as $$
+select nom=public.mon_prenom() and exists(select 1 from public.evenements e where e.id=ev_id and e.type_evenement='evenement' and e.statut in ('confirme','termine') and (e.statut='termine' or now() >= ((e.date + coalesce(e.heure_fin,e.heure_debut,time '00:00') + case when e.heure_fin is null and e.heure_debut is null then interval '1 day' when e.heure_fin is null then interval '90 minutes' when e.heure_fin<e.heure_debut then interval '1 day' else interval '0' end) at time zone 'Europe/Brussels')) and exists(select 1 from unnest(string_to_array(e.animateurs,',')) m where lower(trim(split_part(m,'(',1)))=lower(trim(nom)))) $$;
+create policy ajout on public.retours_tenues for insert to authenticated with check(public.peut_rendre_tenue(evenement_id,membre));
+create policy correction on public.retours_tenues for update to authenticated using(membre=public.mon_prenom()) with check(public.peut_rendre_tenue(evenement_id,membre));
+notify pgrst,'reload schema';
