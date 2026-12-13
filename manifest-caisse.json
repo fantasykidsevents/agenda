@@ -1,0 +1,33 @@
+{
+  "name": "Fantasy Kids Events · Caisse",
+  "short_name": "Fantasy Caisse",
+  "description": "Caisse des événements Fantasy Kids Events",
+  "start_url": "./index.html?poste=caisse",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#ffffff",
+  "theme_color": "#8a3cf7",
+  "lang": "fr",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "id": "./index.html?poste=caisse"
+}
