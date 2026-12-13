@@ -4595,6 +4595,52 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       </div>
     </div>`;
   }
+  function retourTenueOuvert(ev) {
+    return ev.type_evenement === "evenement" && (ev.statut === "termine" || (ev.statut === "confirme" && animationTerminee(ev)));
+  }
+  async function ouvrirRetourTenue(ev) {
+    const dlg=document.createElement("dialog");
+    dlg.style.cssText="width:min(92vw,520px);max-height:85vh;overflow:auto;border:0;border-radius:16px;padding:20px";
+    dlg.innerHTML=`<button class="btn ghost" type="button">Fermer</button><h2>Retour des tenues</h2><p>${esc(ev.titre)} · ${esc(fmtLong(ev.date))}</p><section></section><p role="status">Chargement…</p>`;
+    document.body.appendChild(dlg); dlg.querySelector("button").onclick=()=>dlg.close();
+    dlg.addEventListener("close",()=>dlg.remove(),{once:true}); dlg.showModal();
+    const zone=dlg.querySelector("section"), msg=dlg.querySelector("[role=status]");
+    const costumesEtat={pret:"Prêt à ranger",laver:"À laver",reparer:"À réparer",laver_reparer:"À laver et à réparer",aucun:"Aucun costume porté"};
+    const perruquesEtat={prete:"Prête à ranger",laver:"À laver",coiffer:"À recoiffer",reparer:"À réparer",autre:"Autre entretien",aucune:"Aucune perruque portée"};
+    const options=obj=>'<option value="">Choisir…</option>'+Object.entries(obj).map(([v,t])=>`<option value="${v}">${t}</option>`).join("");
+    async function charger() {
+      const {data,error}=await sb.from("retours_tenues").select("*").eq("evenement_id",ev.id).order("membre");
+      if(error) throw error;
+      const moi=chatMe(), equipe=parseTeam(ev.animateurs), mesRoles=equipe.filter(p=>normName(p.nom)===normName(moi));
+      const mien=data.find(r=>normName(r.membre)===normName(moi));
+      zone.innerHTML=""; msg.textContent="";
+      if(mesRoles.length) {
+        const form=document.createElement("form");
+        form.innerHTML=`<b>${esc(moi)} · ${esc(mesRoles.map(p=>p.role).filter(Boolean).join(", "))}</b><label>État du costume<select required name="costume">${options(costumesEtat)}</select></label><label>État de la perruque<select required name="perruque">${options(perruquesEtat)}</select></label><label>Précisions (pièce, tache, réparation…)<textarea name="note" maxlength="1000"></textarea></label><button class="btn primary">${mien?"Modifier mon retour":"Enregistrer mon retour"}</button>`;
+        if(mien) for(const k of ["costume","perruque","note"]) form.elements[k].value=mien[k];
+        zone.appendChild(form);
+        form.onsubmit=async e=>{
+          e.preventDefault(); const b=form.querySelector("button"); b.disabled=true;
+          try {
+            const {error}=await sb.from("retours_tenues").upsert({evenement_id:ev.id,membre:moi,...Object.fromEntries(new FormData(form))},{onConflict:"evenement_id,membre"});
+            if(error) throw error;
+            await charger(); msg.textContent="Ton retour est enregistré.";
+          } catch(err) {msg.textContent="Erreur : "+err.message;b.disabled=false;}
+        };
+      }
+      if(isResp()) {
+        const recap=document.createElement("section");
+        recap.innerHTML="<h3>Retours de l’équipe</h3>"+(data.map(r=>`<p><b>${esc(r.membre)}</b> · ${esc(equipe.filter(p=>normName(p.nom)===normName(r.membre)).map(p=>p.role).join(", "))}<br>Costume : ${esc(costumesEtat[r.costume])}<br>Perruque : ${esc(perruquesEtat[r.perruque])}${r.note?"<br>"+esc(r.note):""}</p>`).join("") || "<p>Aucun retour pour le moment.</p>");
+        zone.appendChild(recap);
+      }
+    }
+    try {await charger();} catch(err){msg.textContent="Retour indisponible : "+err.message;}
+  }
+  document.addEventListener("click",e=>{
+    const b=e.target.closest("[data-retour-tenue]"); if(!b) return;
+    const ev=events.find(x=>String(x.id)===b.dataset.retourTenue);
+    if(ev && retourTenueOuvert(ev)) ouvrirRetourTenue(ev);
+  });
   function renderMemberTenues(prenom, prochaines) {
     const box = $("memberTenues");
     const lignes = prochaines.filter(e => !animationTerminee(e) && e.type_evenement !== "repetition")
@@ -4677,6 +4723,12 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     renderMemberOverview(prenom, futures, affectationsProvisoires.length);
     renderMemberTodo([...recent,...aCloturer],futures);
     renderMemberTenues(prenom, futures);
+    const retours=events.filter(e=>retourTenueOuvert(e) && anims(e).some(n=>normName(n)===normName(prenom))).sort((a,b)=>b.date.localeCompare(a.date));
+    const boutonRetour=e=>`<button type="button" class="btn ghost" data-retour-tenue="${esc(e.id)}">👗 Retour de tenue · ${esc(e.titre)} · ${esc(fmtLong(e.date))}</button>`;
+    if(retours.length && !apercuMembre) {
+      $("memberTenues").insertAdjacentHTML("afterbegin",retours.map(boutonRetour).join(""));
+      if(retours[0].date>=since) $("memberOverview").insertAdjacentHTML("afterbegin",boutonRetour(retours[0]));
+    }
     $("mineList").innerHTML = (futures.length ? futures.map(e => memberCard(e, prenom)).join("") :
       (affectationsProvisoires.length ? "" : '<div class="empty">Aucune prestation confirmée à venir pour le moment.</div>'))
       + (affectationsProvisoires.length ? '<div class="group-title">⏳ Animations attribuées · en attente de confirmation (' + affectationsProvisoires.length + ')</div>'
@@ -9562,10 +9614,12 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   function openCostAssign(ev) {
     if (ev.type_evenement === "repetition") { toast("🎭 Répétition : aucune tenue à attribuer."); return; }
     if (!isResp() && !parseTeam(ev.animateurs).some(p => estRoleCostume(p) && normName(p.nom) === normName(chatMe()))) { toast("Vous n'êtes pas affecté à cette prestation."); return; }
+    $("voirRetoursJour")?.remove();
     costAssignEv = ev;
     $("costAssignErr").textContent = "";
     $("costPhotoViewer").classList.add("hidden"); $("costPhotoViewer").innerHTML = "";
     renderCostAssign();
+    if(isResp() && retourTenueOuvert(ev)) $("costAssignTitle").insertAdjacentHTML("afterend", `<button type="button" class="btn ghost" id="voirRetoursJour" data-retour-tenue="${esc(ev.id)}">👗 Retours de l’équipe</button>`);
     $("costAssignBg").classList.remove("hidden"); document.body.style.overflow = "hidden";
   }
   function closeCostAssign() { costAssignEv = null; $("costAssignBg").classList.add("hidden"); document.body.style.overflow = ""; render(); }
