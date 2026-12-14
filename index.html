@@ -10281,11 +10281,33 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     return `<div style="text-align:left"><b>⭐ ${avis.length} avis · 🟠 ${avis.filter(avisFaible).length} à examiner</b>${moyennes}
       <p>${retours.length?Math.round(100*oui/retours.length)+" % souhaitent revenir ("+oui+"/"+retours.length+" réponses)":"Aucune réponse sur le retour"}</p></div>`;
   }
-  function emailAvis(signature) {
-    if (!signature?.trim()) return "";
-    const familles = resas.filter(r => normName(r.nom || "") === normName(signature));
-    return familles.length === 1 ? (familles[0].email || "").trim() : "";
+  function choixReservationAvis(m) {
+    const correspondances = resas.filter(r => normName(r.nom) === normName(m.signature));
+    const suggestion = correspondances.length === 1 ? correspondances[0].id : "";
+    const options = resas.map(r => {
+      const libelle = [r.nom, r.email || r.telephone, r.places + " place(s)"].filter(Boolean).join(" · ");
+      return `<option value="${esc(r.id)}" ${r.id === (m.reservation_id || suggestion) ? "selected" : ""}>${esc(libelle)}</option>`;
+    }).join("");
+    const famille = resas.find(r => r.id === m.reservation_id);
+    return `<details><summary>${famille ? "Réservation · " + esc(famille.nom) : "Rattacher à une réservation"}</summary>
+      <form data-lier-avis="${esc(m.id)}"><label>Famille de cet événement<select><option value="">Aucune réservation liée</option>${options}</select></label>
+      <button type="submit" class="btn ghost">Enregistrer le lien</button></form></details>`;
   }
+  document.addEventListener("submit", async e => {
+    const form = e.target.closest("#livreZone form[data-lier-avis]");
+    if (!form) return;
+    e.preventDefault();
+    const ev = resaEv, bouton = form.querySelector("button");
+    if (!ev || !isResp() || bouton.disabled) return;
+    bouton.disabled = true;
+    try {
+      const {error} = await sb.from("mots_fantasy").update({reservation_id: form.querySelector("select").value || null})
+        .eq("evenement_id",ev.id).eq("id",form.dataset.lierAvis).select("id").single();
+      if (error) throw error;
+      if (resaEv === ev && form.isConnected) await panneauLivre(ev);
+    } catch { toast("Lien non enregistré. Réessayez."); }
+    finally { bouton.disabled = false; }
+  });
   document.addEventListener("submit", e => {
     const form = e.target.closest("#livreZone form[data-reponse-avis]");
     if (!form) return;
@@ -10302,9 +10324,10 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <div>${notes.join(" · ")}</div>${m.retour?"Retour envisagé · "+esc(m.retour):""}
       ${m.precision_avis?`<div style="border-left:4px solid #ef902c;padding-left:9px;white-space:pre-wrap"><b>${esc(m.raisons?.join(", ")||"À améliorer")}</b><br>${esc(m.precision_avis)}</div>`:""}
       <div style="white-space:pre-wrap">${esc(m.mot)}</div>
+      ${choixReservationAvis(m)}
       <details><summary>✉️ Répondre par mail</summary>
         <form data-reponse-avis><label>Adresse de la personne ayant signé l’avis
-          <input type="email" required autocomplete="off" value="${esc(emailAvis(m.signature))}" placeholder="Adresse e-mail"></label>
+          <input type="email" required autocomplete="off" value="${esc(resas.find(r => r.id === m.reservation_id)?.email || "")}" placeholder="Adresse e-mail"></label>
           <p class="hint">Vérifiez le destinataire avant de rédiger votre réponse.</p>
           <button class="btn ghost" type="submit">Ouvrir le brouillon</button>
         </form></details></article>`;
@@ -10328,7 +10351,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         zone.querySelector("button").onclick=()=>panneauLivre(ev,"creer");return;
       }
       const url=lien(livre.jeton);
-      const {data:mots,error:err}=await sb.from("mots_fantasy").select("signature,mot,cree,note,animations,accueil,retour,raisons,precision_avis").eq("evenement_id",ev.id).order("cree",{ascending:false});
+      const {data:mots,error:err}=await sb.from("mots_fantasy").select("id,reservation_id,signature,mot,cree,note,animations,accueil,retour,raisons,precision_avis").eq("evenement_id",ev.id).order("cree",{ascending:false});
       if(err)throw err;
       if(!zone.isConnected||ev!==resaEv)return;
       zone.innerHTML=`<div style="text-align:center"><h3>${livre.ouvert?"Livre ouvert":"Livre fermé"} · ${mots.length} contribution(s)</h3>${statsAvis(mots)}
