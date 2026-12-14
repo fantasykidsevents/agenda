@@ -10281,13 +10281,33 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     return `<div style="text-align:left"><b>⭐ ${avis.length} avis · 🟠 ${avis.filter(avisFaible).length} à examiner</b>${moyennes}
       <p>${retours.length?Math.round(100*oui/retours.length)+" % souhaitent revenir ("+oui+"/"+retours.length+" réponses)":"Aucune réponse sur le retour"}</p></div>`;
   }
+  function emailAvis(signature) {
+    if (!signature?.trim()) return "";
+    const familles = resas.filter(r => normName(r.nom || "") === normName(signature));
+    return familles.length === 1 ? (familles[0].email || "").trim() : "";
+  }
+  document.addEventListener("submit", e => {
+    const form = e.target.closest("#livreZone form[data-reponse-avis]");
+    if (!form) return;
+    e.preventDefault();
+    if (!isResp() || !resaEv || !form.reportValidity()) return;
+    const adresse = form.querySelector("input").value.trim();
+    const sujet = "Votre avis sur " + (resaEv.titre || "notre événement");
+    location.href = "mailto:" + encodeURIComponent(adresse).replace("%40", "@") + "?subject=" + encodeURIComponent(sujet);
+  });
   function ligneAvis(m){
     const notes=rubriquesAvis.filter(([k])=>m[k]!=null).map(([k,t])=>t+" "+Number(m[k])+"/5");
     return `<article style="border-top:1px solid #aa99bc;margin-top:12px;padding:12px 0;overflow-wrap:anywhere">
       ${avisFaible(m)?'<b class="tag or">🟠 À examiner</b> ':""}<b>${esc(m.signature||"Anonyme")}</b> · <small>${new Date(m.cree).toLocaleString("fr-BE")}</small>
       <div>${notes.join(" · ")}</div>${m.retour?"Retour envisagé · "+esc(m.retour):""}
       ${m.precision_avis?`<div style="border-left:4px solid #ef902c;padding-left:9px;white-space:pre-wrap"><b>${esc(m.raisons?.join(", ")||"À améliorer")}</b><br>${esc(m.precision_avis)}</div>`:""}
-      <div style="white-space:pre-wrap">${esc(m.mot)}</div></article>`;
+      <div style="white-space:pre-wrap">${esc(m.mot)}</div>
+      <details><summary>✉️ Répondre par mail</summary>
+        <form data-reponse-avis><label>Adresse de la personne ayant signé l’avis
+          <input type="email" required autocomplete="off" value="${esc(emailAvis(m.signature))}" placeholder="Adresse e-mail"></label>
+          <p class="hint">Vérifiez le destinataire avant de rédiger votre réponse.</p>
+          <button class="btn ghost" type="submit">Ouvrir le brouillon</button>
+        </form></details></article>`;
   }
   async function panneauLivre(ev,action="lire"){
     const zone=$("livreZone");
