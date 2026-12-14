@@ -28,8 +28,34 @@ self.addEventListener("activate", (e) => {
   self.clients.claim();
 });
 
+// Les images d'identité doivent avoir une signature PNG ou WebP valide.
+async function imageIdentiteValide(rep, png) {
+  if (!rep || !rep.ok) return false;
+  const octets = new Uint8Array(await rep.clone().arrayBuffer());
+  const signature = (debut, taille) => String.fromCharCode(...octets.slice(debut, debut + taille));
+  return png ? signature(0, 8) === "\x89PNG\r\n\x1a\n" : signature(0, 4) === "RIFF" && signature(8, 4) === "WEBP";
+}
+async function chargerImageIdentite(req, chemin) {
+  const png = chemin === "logo.png";
+  let rep = await fetch(req, {cache:"no-store"}).catch(() => null);
+  if (!await imageIdentiteValide(rep, png)) {
+    const copie = await caches.match(req);
+    if (await imageIdentiteValide(copie, png)) return copie;
+    rep = await fetch("https://raw.githubusercontent.com/fantasykidsevents/agenda/main/" + chemin, {credentials:"omit", referrerPolicy:"no-referrer"});
+    if (!await imageIdentiteValide(rep, png)) return Response.error();
+    rep = new Response(await rep.arrayBuffer(), {headers:{"Content-Type": png ? "image/png" : "image/webp"}});
+  }
+  await caches.open(CACHE).then(c => c.put(req, rep.clone())).catch(() => {});
+  return rep;
+}
+
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
+  const image = /^\/agenda\/(logo\.png|persos\/[\w-]+\.webp)$/.exec(url.pathname);
+  if (e.request.method === "GET" && url.origin === self.location.origin && image) {
+    e.respondWith(chargerImageIdentite(e.request, image[1]));
+    return;
+  }
   // fichiers de l'app + bibliothèques/polices externes : copie gardée pour le hors-ligne
   const externe = /(^|\.)(cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)$/.test(url.hostname);
   // Photos de produits : les garder hors ligne après un premier affichage.
