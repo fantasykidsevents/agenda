@@ -2494,7 +2494,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
 <!-- ============ 🎪 ÉVÉNEMENTS (accès rapide aux outils) ============ -->
 <div id="clocheBg" class="sheet-bg hidden"><div class="sheet"><div class="grab"></div><h2>🔔 Mes notifications</h2><div id="clocheBody"></div>
   <div class="actions"><button type="button" class="btn primary" id="clocheClose">Fermer</button></div></div></div>
-<div id="evtsBg" class="sheet-bg hidden"><div class="sheet"><div class="grab"></div><h2>🎪 Événements</h2><div id="evtsBody"></div>
+<div id="evtsBg" class="sheet-bg hidden"><div class="sheet"><div class="grab"></div><h2>🎪 Événements</h2><div id="evtsOnglets" class="fk-evts-tabs" role="group" aria-label="Période des événements"><button type="button" data-evts-periode="avenir" aria-pressed="true">À venir</button><button type="button" data-evts-periode="passes" aria-pressed="false">Événements passés</button></div><div id="evtsBody"></div>
   <div class="actions"><button type="button" class="btn primary" id="evtsClose">Fermer</button></div></div></div>
 <!-- ============ 📣 INFORMATIONS IMPORTANTES DE L'ÉQUIPE ============ -->
 <div id="infosBg" class="sheet-bg hidden">
@@ -8478,26 +8478,34 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   // 🎪 Accès rapide aux outils des événements + 🛒 caisse hors événement
   const HORS = "Ventes hors événement";
   const estHors = (e) => e && e.titre === HORS && e.date === "2000-01-01";
-  function openEvts() {
-    const t = iso(new Date(Date.now() - 2 * 864e5));
-    const l = events.filter(e => e.type_evenement === "evenement" && e.statut !== "annule" && !estHors(e) && !estNM(e) && e.date >= t).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 30);
+  let evtsPeriode="avenir";
+  function afficherEvts() {
+    const t=todayISO();
+    const tous=events.filter(e=>e.type_evenement==="evenement"&&e.statut!=="annule"&&!estHors(e)&&!estNM(e));
+    const passes=tous.filter(e=>e.statut==="termine"||e.date<t).sort((a,b)=>b.date.localeCompare(a.date));
+    const avenir=tous.filter(e=>e.statut!=="termine"&&e.date>=t).sort((a,b)=>a.date.localeCompare(b.date));
+    const l=evtsPeriode==="passes"?passes:avenir;
+    for(const b of $("evtsOnglets").querySelectorAll("[data-evts-periode]")){const p=b.dataset.evtsPeriode;b.setAttribute("aria-pressed",String(p===evtsPeriode));b.textContent=p==="passes"?`Événements passés (${passes.length})`:`À venir (${avenir.length})`;}
     const outils = {"resa":["🎟️","Réservations"],"caisse":["🛒","Caisse"],"tourn":["🔄","Tournante"],"der":["📜","Déroulé"],"livre":["📖","Livre d’or"],"bilan":["📊","Bilan"],"borne":["📟","Borne"],"fiche":["📝","Fiche"]};
     const grille = (ev, noms) => '<div class="evt-tiles" style="margin-top:8px">' + noms.map(n => {
       const [icone, titre] = outils[n];
       return `<button type="button" class="evt-tile" data-qt="${n}" data-id="${esc(ev.id)}"><span>${icone}</span>${titre}</button>`;
     }).join("") + '</div>';
-    const afficher = () => { $("evtsBody").innerHTML = l.length ? l.map(e => {
+    $("evtsBody").innerHTML = l.length ? l.map(e => {
       const fini = e.statut === "termine" || e.date < todayISO();
-      return `<div class="mine-head" style="margin-bottom:10px"><b>${esc(e.titre || "Événement")}</b><br><small style="text-transform:capitalize">${esc(fmtLong(e.date))}${e.heure_debut ? " · " + hhmm(e.heure_debut) : ""}</small><br>${placesResume(e)}
+      return `<div class="mine-head" style="margin-bottom:10px"><b>${esc(e.titre || "Événement")}</b><br><small style="text-transform:capitalize">${esc(fmtLong(e.date))}${e.heure_debut ? " · " + hhmm(e.heure_debut) : ""}</small><br>${fini ? (()=>{const p=placesDispo(e);return p?`<span class="evt-places">🎟️ ${p.reservees}/${p.capacite} places réservées</span>`:`<span class="hint">🎟️ Réservations : actualisation…</span>`;})() : placesResume(e)}
       ${fini ? grille(e, ["resa","livre","caisse","bilan"]) + '<details><summary>Autres outils</summary>' + grille(e, ["tourn","der","borne","fiche"]) + '</details>' : grille(e, Object.keys(outils))}</div>`;
     }).join("")
-      : `<p class="hint">Aucun événement à venir dans l'agenda.</p>`; };
-    afficher();
+      : `<p class="hint">${evtsPeriode==="passes"?"Aucun événement passé dans l’agenda.":"Aucun événement à venir dans l’agenda."}</p>`;
+  }
+  $("evtsOnglets").addEventListener("click",e=>{const b=e.target.closest("[data-evts-periode]");if(!b)return;evtsPeriode=b.dataset.evtsPeriode;afficherEvts();});
+  function openEvts() {
+    evtsPeriode="avenir";afficherEvts();
     $("evtsBg").classList.remove("hidden"); document.body.style.overflow = "hidden";
     // Une ouverture de ce panneau vérifie à nouveau les réservations Wix et
     // manuelles, même si l'agenda était déjà affiché depuis longtemps.
     chargerPlacesDispo().then(() => {
-      if (!$("evtsBg").classList.contains("hidden")) { afficher(); if (view === "cal") renderCal(); else if (view === "list") renderList(); }
+      if (!$("evtsBg").classList.contains("hidden")) { afficherEvts(); if (view === "cal") renderCal(); else if (view === "list") renderList(); }
     }).catch(err => console.warn("Actualisation des places",err));
   }
   const closeEvts = () => { $("evtsBg").classList.add("hidden"); document.body.style.overflow = ""; };
@@ -16942,6 +16950,9 @@ html.fkFlip .sheet-bg{top:var(--fkTop,0px)!important;bottom:auto!important;heigh
 </style>
 <style>
 #caisseRechercheZone{margin:4px 0 8px}#caisseRecherche{width:100%;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--txt)}#caisseBody [data-fk-produit-masque]{display:none!important}
+</style>
+<style>
+.fk-evts-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0 14px;padding:4px;background:var(--bg);border:1px solid var(--line);border-radius:14px;position:sticky;top:0;z-index:5}.fk-evts-tabs button{border:0;background:transparent;color:var(--txt);padding:11px 6px;border-radius:10px;font-weight:700;font-size:13px}.fk-evts-tabs button[aria-pressed="true"]{background:var(--violet-d);color:white}
 </style>
 </body>
 </html>
