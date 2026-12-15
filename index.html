@@ -11129,7 +11129,7 @@ ${url}
       <label for="rfNotes">Notes</label><input id="rfNotes" type="text" value="${esc(avecPrenoms(resaEv)?notesResa(r):r.notes || "")}" />
       ${!nv ? `<div class="sec">❌ Annulations</div>
         ${(r.annulations || []).map((a, i) => { return `<div class="park-row">${a.n} place${a.n > 1 ? "s" : ""} le ${parseISO(a.le).toLocaleDateString("fr-BE")} · ${a.excuse ? `<span class="tag ok">excusé → avoir</span>` : `<span class="tag or">acompte conservé · aucun solde dû</span>`}
-            <label class="chk" style="display:inline-flex;gap:4px"><input type="checkbox" data-rfexc="${i}" ${a.excuse ? "checked" : ""} /> excusé</label><button type="button" class="x" data-rfann="${i}">✕</button></div>`; }).join("")}
+            <label class="chk" style="display:inline-flex;gap:4px"><input type="checkbox" data-rfexc="${i}" ${a.excuse ? "checked" : ""} /> excusé</label><button type="button" class="sig" data-rfann="${i}">↩ Restaurer</button></div>`; }).join("")}
         <div class="park-row">Annuler <input id="rfAnN" type="number" min="1" max="${c.actives}" value="${c.actives}" style="width:70px" /> place(s) le <input id="rfAnLe" type="date" value="${todayISO()}" /><button type="button" class="btn ghost" id="rfAnOk">❌ Annuler les places</button></div><p class="hint">Les places annulées ne génèrent plus de solde à réclamer. Annuler toutes les places prévient la famille par e-mail.</p>
         <p class="hint">À payer en tout : ${euro(c.du)} · reçu ${euro((+r.acompte_recu || 0) + (+r.paye_jour || 0))}${+r.avoir_utilise ? ` + avoir ${euro(+r.avoir_utilise)}` : ""} · <b>reste ${euro(c.reste)}</b>${c.avoir ? ` · avoir créé ${euro(c.avoir)}` : ""}</p>` : ""}
       <div id="rfErr" class="err"></div>
@@ -11207,8 +11207,8 @@ ${url}
       };
       document.querySelectorAll("[data-rfexc]").forEach(cb => cb.onchange = async () => { const o = lire(); o.annulations = o.annulations.map((a, i) => i === +cb.dataset.rfexc ? { ...a, excuse: cb.checked } : a);
         await sauver(o); await resaReload(); openResaForm(resas.find(x => x.id === o.id) || o); renderResa(); });
-      document.querySelectorAll("[data-rfann]").forEach(b => b.onclick = async () => { const o = lire(); o.annulations = o.annulations.filter((a, i) => i !== +b.dataset.rfann);
-        await sauver(o); await resaReload(); openResaForm(resas.find(x => x.id === o.id) || o); renderResa(); });
+      document.querySelectorAll("[data-rfann]").forEach(b => b.onclick = async () => { const o = lire(),a=o.annulations[+b.dataset.rfann];if(!a)return;if(!confirm("Restaurer "+a.n+" place(s) ? Vérifie la capacité et réattribue les tables si nécessaire. Aucun paiement ne sera ajouté."))return;o.annulations=o.annulations.filter((a,i)=>i!==+b.dataset.rfann);
+        try{if(!await sauver(o))return;await resaReload();openResaForm(resas.find(x=>x.id===o.id)||o);renderResa();toast("Places restaurées");}catch(err){$("rfErr").textContent=err.message||String(err);} });
       if ($("rfFusion")) $("rfFusion").onclick = async () => {
         const fam = resas.filter(x => x.id === r.id || ((cleNomFam(x) === cleNomFam(r) && cleNomFam(r).includes(" ")) || (contactFam(r) && contactFam(x) === contactFam(r))));
         if (fam.length < 2) return;
@@ -12449,6 +12449,36 @@ ${url}
 
   // ---------- 📊 Bilan de l'événement (montage compris) ----------
   const baseTitre = (t) => String(t || "").split(/\s[–-]\s/)[0].trim();
+  function groupeBilan(ev){const base=normName(baseTitre(ev.titre)),date=parseISO(ev.date);return events.filter(e=>e.type_evenement==="evenement"&&normName(baseTitre(e.titre))===base&&Math.abs(parseISO(e.date)-date)<=15*864e5);}
+  async function chiffresComparaisonBilan(g){
+    let R=[],V=[];for(const e of g){R=R.concat(await resaStore.list(e.id));V=V.concat(await caisseStore.ventes(e.id));}
+    const ids=g.map(x=>String(x.id)), C=R.map(r=>calcResa(r,g.find(e=>String(e.id)===String(r.evenement_id))));
+    let dep=depenses.filter(d=>ids.includes(String(d.evenement_id))),notes=null;
+    if(!DEMO){
+      const [d,m]=await Promise.all([sb.from("depenses").select("montant").in("evenement_id",ids).limit(1000),sb.from("mots_fantasy").select("note").in("evenement_id",ids).not("note","is",null).limit(1000)]);
+      if(d.error||d.data?.length>=1000)throw Error("Dépenses indisponibles ou liste trop longue.");
+      dep=d.data||[];if(!m.error&&m.data?.length<1000)notes=(m.data||[]).map(x=>Number(x.note)).filter(x=>Number.isFinite(x)&&x>=1&&x<=5);
+    }
+    const enc=R.reduce((a,r)=>a+(+r.acompte_recu||0)+(+r.paye_jour||0),0),caisse=V.filter(v=>!v.annulee).reduce((a,v)=>a+(+v.total||0),0),sorties=dep.reduce((a,d)=>a+(+d.montant||0),0)+g.flatMap(e=>e.paies||[]).reduce((a,p)=>a+(+p.prestation||0)+(+p.deplacement||0),0);
+    return {places:C.reduce((a,c)=>a+c.actives,0),offertes:C.reduce((a,c,i)=>a+(R[i].invitation===true?c.actives:0),0),present:R.reduce((a,r)=>a+(+r.arrives||0),0),enc,caisse,sorties,res:enc+caisse-sorties,note:notes?.length?((notes.reduce((a,n)=>a+n,0)/notes.length).toLocaleString("fr-BE",{maximumFractionDigits:2})+" / 5 ("+notes.length+")"):"—"};
+  }
+  function ajouterComparaisonBilan(ev,groupe){
+    const ids=new Set(groupe.map(e=>String(e.id))),L=events.filter(e=>e.type_evenement==="evenement"&&!estHors(e)&&!estNM(e)&&e.statut!=="annule"&&e.date<todayISO()&&!ids.has(String(e.id))&&!/montage|r[ée]p[ée]tition|g[ée]n[ée]rale/i.test(e.titre||"")).sort((a,b)=>b.date.localeCompare(a.date));
+    if(!L.length||estNM(ev))return;
+    const zone=document.createElement("details");zone.className="panel";
+    zone.innerHTML='<summary style="font-weight:750;cursor:pointer">📊 Comparer avec un autre événement</summary><p class="hint">Compare les encaissements et frais enregistrés, ainsi que les notes générales du livre d’or.</p><select aria-label="Événement à comparer"><option value="">Choisir un événement passé</option>'+L.map(e=>'<option value="'+esc(e.id)+'">'+esc(e.titre||"Événement")+' · '+esc(fmtLong(e.date))+'</option>').join("")+'</select><div class="fk-comparaison-resultat"></div>';
+    $("bilanBody").append(zone);
+    const select=zone.querySelector("select"),out=zone.querySelector(".fk-comparaison-resultat");let version=0;
+    select.onchange=async()=>{
+      const v=++version,autre=L.find(e=>String(e.id)===select.value);if(!autre){out.textContent="";return;}
+      if(!isResp())return;
+      out.textContent="Comparaison en cours…";
+      try{const [a,b]=await Promise.all([chiffresComparaisonBilan(groupe),chiffresComparaisonBilan(groupeBilan(autre))]);if(v!==version||!zone.isConnected||!isResp())return;
+      const rows=[["Places réservées",a.places,b.places],["Dont offertes",a.offertes,b.offertes],["Arrivées enregistrées",a.present,b.present],["Réservations encaissées",euro(a.enc),euro(b.enc)],["Ventes en caisse",euro(a.caisse),euro(b.caisse)],["Frais + équipe",euro(a.sorties),euro(b.sorties)],["Résultat enregistré",euro(a.res),euro(b.res)],["Note générale (nombre d’avis)",a.note,b.note]];
+      out.innerHTML='<div style="overflow:auto;margin-top:12px"><table class="fk-compare-table"><thead><tr><th></th><th>'+esc(ev.titre||"Événement")+'</th><th>'+esc(autre.titre||"Événement")+'</th></tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+esc(x)+'</td>').join("")+'</tr>').join("")+'</tbody></table></div><p class="hint">Totaux selon les données disponibles ; les frais non encodés ne sont pas inclus.</p>';
+      }catch(err){if(v===version&&zone.isConnected)out.textContent="Comparaison indisponible : "+(err.message||err);}
+    };
+  }
   async function openBilan(evId) {
     const ev0 = events.find(e => String(e.id) === String(evId)); if (!ev0 || !isResp()) return;
     const base = normName(baseTitre(ev0.titre)), d0 = parseISO(ev0.date);
@@ -12497,6 +12527,7 @@ ${url}
       <div class="panel"><h3>🧾 Dépenses liées</h3>${dep.length ? dep.map(d => ligne(`${esc(d.description || CATS[d.categorie]?.[1] || "Achat")} <small>${esc(CATS[d.categorie]?.[1] || "")}</small>`, euro(+d.montant))).join("") : `<p class="hint">Aucun achat lié à cet événement (liez un ticket à l'événement dans 🧾 Achats).</p>`}${dep.length ? ligne("<b>Total</b>", euro(depTot)) : ""}</div>
       <div class="panel"><h3>👛 Équipe</h3>${ligne("Prestations", euro(prest))}${ligne("Déplacements (km, parking, billets)", euro(depl))}</div>
       <p class="hint">Chaque partie reste séparée dans la compta (réservations, caisse, dépenses) ; ce bilan est juste une vue d'ensemble.</p>`;
+    if(!lectureIncomplete)ajouterComparaisonBilan(main,groupe);
   }
   $("bilanClose").onclick = () => { $("bilanBg").classList.add("hidden"); document.body.style.overflow = ""; };
   $("evtBilan").onclick = () => { if (editingId) { const id = editingId; closeForm(); openBilan(id); } };
@@ -17098,5 +17129,6 @@ html.fkFlip .sheet-bg{top:var(--fkTop,0px)!important;bottom:auto!important;heigh
 @media(max-width:420px){.fk-home-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <style>.fk-prep-row{display:flex;align-items:center;gap:12px;padding:12px 8px;border-bottom:1px solid var(--line);font-size:15px}.fk-prep-row input{width:20px;height:20px;flex:none}</style>
+<style>.fk-compare-table{width:100%;border-collapse:collapse;font-size:12px;min-width:290px}.fk-compare-table th,.fk-compare-table td{border-bottom:1px solid var(--line);padding:8px 5px;text-align:right}.fk-compare-table th:first-child,.fk-compare-table td:first-child{text-align:left}.fk-compare-table th{max-width:130px;overflow-wrap:anywhere}</style>
 </body>
 </html>
