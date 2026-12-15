@@ -11476,7 +11476,7 @@ ${url}
     if(["cafe","pailles",""].includes(cle))return null;
     const lignes=reserve.filter(r=>r.categorie==="bar"&&cleBoissonReserve(r.nom)===cle);
     if(!lignes.length||lignes.some(r=>+r.quantite>0&&portionsParUniteReserve(r,cle)==null))return null;
-    return {cle,stock:Math.floor(lignes.filter(r=>!r.peremption||r.peremption>=ev.date).reduce((n,r)=>n+Math.max(0,+r.quantite||0)*(portionsParUniteReserve(r,cle)||0),0)+1e-7)};
+    return {cle,stock:Math.floor(lignes.filter(r=>!r.peremption||r.peremption>=ev.date).reduce((n,r)=>n+Math.max(0,+r.quantite||0)*(portionsParUniteReserve(r,cle)||0),0)+1e-5)};
   }
   function calculProduitCaisse(p,ev) {
     const o=cfgCaisse(ev)[p.id]||{},a=stockReserveCaisse(p,ev);
@@ -11513,7 +11513,7 @@ ${url}
     arreterSuiviCaisse(); cxEv = ev; caisseTab = onglet; $("caisseRecherche").value=""; panier = []; panierMode = "vente"; clotureMode = "vente"; caisseSuiviMaj = null;
     document.querySelectorAll('input[name="caisseTab"]').forEach(x => x.checked = x.value === onglet);
     produits = await caisseStore.produits(); ventes = await caisseStore.ventes(ev.id); await reserveReload(); if(cxEv!==ev)return;
-    renderCaisse(); $("caisseBg").classList.remove("hidden"); document.body.style.overflow = "hidden";
+    renderCaisse(); $("caisseBg").classList.remove("hidden"); document.body.style.overflow = "hidden"; lancerSuiviCaisse();
   }
   const closeCaisse = async () => { if(document.documentElement.classList.contains("poste-caisse")) return; arreterSuiviCaisse(); viderPhotoBrouillonCaisse(); $("caisseBg").classList.add("hidden"); document.body.style.overflow = ""; cxEv = null; try { ventesTout = await caisseStore.tout(); } catch (e) {} render(); };
   $("caisseClose").onclick = closeCaisse;
@@ -13804,8 +13804,8 @@ ${url}
     $("resList").innerHTML = !L.length ? `<p class="hint">Rien pour l'instant. Ajoute ton premier produit en bas 👇</p>` : Object.keys(RES_CATS).filter(c => L.some(r => r.categorie === c)).map(c => `<div class="res-cat">${RES_CATS[c]}</div>` + L.filter(r => r.categorie === c).sort(tri).map(r => {
       const et = resEtat(r), j = joursAvant(r.peremption);
       return `<div class="res-row ${et} ${+r.quantite > 0 ? "" : "vide"}"><span class="em">${esc(r.emoji || "📦")}</span><div class="tx"><b>${esc(r.nom)}</b>
-        <small>${+r.quantite || 0} ${esc(r.unite || "")} · ${r.peremption ? `<span class="res-date ${et}">${et === "perime" ? "⚠️ périmé depuis le " : "📅 jusqu’au "}${dfr(r.peremption)}${et === "bientot" ? ` (${j === 0 ? "aujourd'hui" : "dans " + j + " j"})` : ""}</span>` : "pas de date"}${r.note ? " · " + esc(r.note) : ""}</small></div>
-        <div class="qt">${peut ? `<button type="button" data-rq="${esc(r.id)}" data-d="-1">−</button>` : ""}<b>${+r.quantite || 0}</b>${peut ? `<button type="button" data-rq="${esc(r.id)}" data-d="1">+</button>` : ""}</div>
+        <small>${+(+r.quantite||0).toFixed(3)} ${esc(r.unite || "")} · ${r.peremption ? `<span class="res-date ${et}">${et === "perime" ? "⚠️ périmé depuis le " : "📅 jusqu’au "}${dfr(r.peremption)}${et === "bientot" ? ` (${j === 0 ? "aujourd'hui" : "dans " + j + " j"})` : ""}</span>` : "pas de date"}${r.note ? " · " + esc(r.note) : ""}</small></div>
+        <div class="qt">${peut ? `<button type="button" data-rq="${esc(r.id)}" data-d="-1">−</button>` : ""}<b>${+(+r.quantite||0).toFixed(3)}</b>${peut ? `<button type="button" data-rq="${esc(r.id)}" data-d="1">+</button>` : ""}</div>
         ${peut ? `<button type="button" class="tag" data-redit="${esc(r.id)}" style="border:0;cursor:pointer">✏️</button>` : ""}</div>`; }).join("")).join("");
     $("resAddFold").classList.toggle("hidden", !peut);
   }
@@ -13866,7 +13866,7 @@ ${url}
       $("resMajVentes").innerHTML='<details open style="margin:8px 0"><summary><b>Ventes enregistrées (portions)</b></summary>'+([...totals].map(([nom,n])=>'<div class="gains-l"><span>'+esc(nom)+'</span><b>'+n+'</b></div>').join("")||'<p class="hint">Aucune vente de bar ou buffet enregistrée.</p>')+'<p class="hint">Les volumes connus sont proposés automatiquement sur la base de 25 cl par verre. Vérifie les quantités, les recettes et les produits gratuits avant validation. Les corrections partielles déjà enregistrées ne sont pas proposées une deuxième fois.</p></details>';
       const suggestions=suggestionsReserve(ev,ventesEvt); const partiel=cfgCaisse(ev)._reservePartiel||[]; if(partiel.length)$("resMajVentes").insertAdjacentHTML("beforeend",'<div class="alert-bar gold">Déjà déduit : '+partiel.map(x=>esc(x.nom)+" × "+x.utilise).join(", ")+". Ne pas déduire une seconde fois.</div>");
       const L=reserve.filter(r=>+r.quantite>0).sort((a,b)=>(a.peremption||"9999").localeCompare(b.peremption||"9999")||String(a.nom).localeCompare(String(b.nom)));
-      $("resMajList").innerHTML=Object.keys(RES_CATS).filter(k=>L.some(r=>r.categorie===k)).map(k=>'<div class="res-cat">'+RES_CATS[k]+'</div>'+L.filter(r=>r.categorie===k).map(r=>'<div class="res-row"><span class="em">'+esc(r.emoji||"📦")+'</span><div class="tx"><b>'+esc(r.nom)+'</b><small>'+r.quantite+' '+esc(r.unite||"")+' en réserve'+(r.peremption?' · '+esc(r.peremption):'')+'</small></div><div class="qt"><input type="number" min="0" max="'+r.quantite+'" step="any" inputmode="decimal" data-ru="'+esc(r.id)+'" value="'+(suggestions.get(String(r.id))||"")+'" placeholder="0" aria-label="Quantité utilisée : '+esc(r.nom)+'" style="width:75px;text-align:center"></div></div>').join("")).join("")||'<p class="hint">Réserve vide.</p>';
+      $("resMajList").innerHTML=Object.keys(RES_CATS).filter(k=>L.some(r=>r.categorie===k)).map(k=>'<div class="res-cat">'+RES_CATS[k]+'</div>'+L.filter(r=>r.categorie===k).map(r=>'<div class="res-row"><span class="em">'+esc(r.emoji||"📦")+'</span><div class="tx"><b>'+esc(r.nom)+'</b><small>'+(+(+r.quantite||0).toFixed(3))+' '+esc(r.unite||"")+' en réserve'+(r.peremption?' · '+esc(r.peremption):'')+'</small></div><div class="qt"><input type="number" min="0" max="'+r.quantite+'" step="any" inputmode="decimal" data-ru="'+esc(r.id)+'" value="'+(suggestions.get(String(r.id))||"")+'" placeholder="0" aria-label="Quantité utilisée : '+esc(r.nom)+'" style="width:75px;text-align:center"></div></div>').join("")).join("")||'<p class="hint">Réserve vide.</p>';
       $("resMajErr").textContent="";$("resMajOk").textContent="✅ Valider la réserve";
       if(depuisReserve)$("reserveBg").classList.add("hidden");
       $("resMajBg").classList.remove("hidden");document.body.style.overflow="hidden";
