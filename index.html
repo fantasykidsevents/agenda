@@ -4579,7 +4579,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   }
   function renderMemberOverview(prenom, prochaines, nbEnAttente = 0) {
     const box = $("memberOverview");
-    const enCours=prochaines.find(e=>e.date===todayISO()&&fkRetourEligible(e)&&!animationTerminee(e));
+    const enCours=missionsConfirmees(prenom).find(e=>e.date===todayISO()&&fkRetourEligible(e));
     const prochain = enCours||prochaines.find(e => !animationTerminee(e));
     const nb = prochaines.filter(e => !animationTerminee(e)).length;
 
@@ -5087,7 +5087,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   // Montage partagé : une ligne par tâche, validation atomique et signature côté serveur.
   let fkMontageEv=null,fkMontageVersion=0,fkMontageTimer=null,fkMontageBusy=false,fkMontageRows=[];
   const fkMontageCols="id,evenement_id,libelle,cree_le,fait,fait_par,fait_le";
-  const fkMontageEligible=e=>!!e&&["evenement","montage"].includes(e.type_evenement)&&e.statut!=="annule";
+  const fkMontageEligible=e=>!!e&&e.statut!=="annule"&&(["evenement","montage"].includes(e.type_evenement)||(e.type_evenement==="repetition"&&/montage|rangement|démontage/i.test(e.titre||"")&&ptCycleEv(ptCleEv(e)).some(g=>g.type_evenement==="evenement")));
   function fkMontageCible(ev){
     if(!fkMontageEligible(ev))return null;
     // Rassembler les dates d'un même événement (même titre exact à quelques jours d'écart).
@@ -5095,7 +5095,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const nettoyage=t=>normName(String(t||"").replace(/^montage\s*[:–—-]\s*/i,"").replace(/\s*[–—-]\s*montage(?:\s+(?:vendredi|samedi|dimanche))?$/i,"").trim());
     const titre=nettoyage(ev.titre);
     const proches=events.filter(e=>fkMontageEligible(e)&&e.type_evenement==="evenement"&&titre&&nettoyage(e.titre)===titre&&Math.abs(parseISO(e.date)-parseISO(ev.date))<=3*864e5&&!/^montage\b|[–—-]\s*montage\b/i.test(e.titre||"")).sort((a,b)=>a.date.localeCompare(b.date)||String(a.id).localeCompare(String(b.id)));
-    return proches[0]||ev;
+    return proches[0]||ptCycleEv(ptCleEv(ev)).filter(g=>g.type_evenement==="evenement").sort((a,b)=>a.date.localeCompare(b.date))[0]||ev;
   }
   function fermerFkMontage(){
     ++fkMontageVersion;fkMontageEv=null;fkMontageBusy=false;fkMontageRows=[];
@@ -5184,7 +5184,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if(apercuMembre||!myMember()&&!DEMO)return;
     const ev=events.find(e=>String(e.id)===String(id));if(!fkRetourEligible(ev))return;
     fermerFkRetour();fkRetourEv=ev;$("fkRetoursEvtTitre").textContent=(ev.titre||"Événement")+" · "+fmtLong(ev.date);
-    $("fkRetoursEvtForm").reset();$("fkRetourType").value=type==="bilan"?"bilan":"materiel";$("fkRetourMsg").textContent="";$("fkRetourListe").innerHTML='<p class="hint">Chargement…</p>';
+    $("fkRetoursEvtForm").reset();$("fkRetoursEvtForm").querySelector("button").disabled=false;$("fkRetourType").value=type==="bilan"?"bilan":"materiel";$("fkRetourMsg").textContent="";$("fkRetourListe").innerHTML='<p class="hint">Chargement…</p>';
     $("fkRetoursEvtBg").classList.remove("hidden");document.body.style.overflow="hidden";chargerFkRetour();
   }
   $("fkRetourClose").onclick=fermerFkRetour;
@@ -15812,7 +15812,7 @@ ${url}
   function panelPointages(debut, fin, an) {
     const groupes=ptGroupes(debut,fin),periode=debut+"|"+fin;let cle=ptChoixCycles.get(periode);if(!groupes.some(g=>g[0]===cle))cle=groupes[0]?.[0]||"";ptChoixCycles.set(periode,cle);
     ptListe=cle?pointages.filter(p=>ptCle(p)===cle):[];
-    const v = valeurPoint(), par = {};
+    const par = {};
     ptListe.forEach(p => { const k = p.prenom; (par[k] ||= { ms: 0, pts: 0, enService: false, pointsPayes: 0, nonPayes: 0, ids: [], n: 0 });
       if (!p.fin) par[k].enService = true;
       if (p.fin && p.paye_le) par[k].pointsPayes += pointsDe(p);
@@ -15821,12 +15821,12 @@ ${url}
     const totNP = noms.reduce((t, n) => t + par[n].nonPayes, 0),ferme=ptCycleFerme(cle),evs=ptCycleEv(cle);
     return `<div class="panel" data-pt-panel data-pt-cycle="${esc(cle)}" data-pt-periode="${esc(periode)}" data-pt-an="${an?"1":"0"}"><h3>⏱️ Pointages par événement</h3><label>Événement<select data-pt-choix>${groupes.map(([k,d])=>`<option value="${esc(k)}" ${k===cle?"selected":""}>${esc(ptNomCycle(k))} · ${esc(fmtLong(d))}</option>`).join("")||'<option value="">Aucun événement avec pointage</option>'}</select></label>
       <div class="actions" style="margin:0 0 10px;justify-content:flex-start"><button type="button" class="btn ghost" data-pt-borne>📟 Ouvrir la borne</button>${!ferme?'<button type="button" class="btn ghost" data-pt-add>➕ Ajouter</button>':""}<button type="button" class="btn ghost" data-pt-csv>⬇️ Export</button>${cle&&evs.length&&!ferme?'<button type="button" class="btn primary" data-pt-cloturer>🔒 Clôturer les pointages</button>':""}</div>${ferme?'<div class="alert-bar">🔒 Pointages clôturés · heures et points figés</div>':""}${ptCalculPanel(cle,ptListe)}
-      ${totNP && !v ? `<div class="alert-bar gold" style="margin:0 0 8px">⭐ ${totNP} points à payer</div>` : totNP ? `<div class="alert-bar gold" style="margin:0 0 8px">⭐ ${totNP} points à payer = <b>${euro(totNP * v)}</b></div>` : ""}
+      ${totNP?`<div class="alert-bar gold" style="margin:0 0 8px">⭐ ${totNP} points non marqués payés</div>`:""}
       ${noms.length ? noms.map(n => `<div class="pt-pers"><div><b style="border-left:5px solid ${couleurDe(n)};padding-left:8px">${esc(n)}</b>
           <small>${dureeTxt(par[n].ms)} · ${par[n].n} pointage${par[n].n > 1 ? "s" : ""}</small></div>
-          <div class="pt-r"><b>${par[n].pts} ⭐${v ? ` · ${euro(par[n].pts * v)}` : ""}</b>
+          <div class="pt-r"><b>${par[n].pts} ⭐</b>
           ${par[n].enService ? `<small style="color:#17714f;display:block">🟢 en service</small>` : ""}
-          ${par[n].nonPayes ? `<button type="button" class="pay-b" data-pt-payer="${esc(n)}">Payer ${par[n].nonPayes} ⭐${v ? ` (${euro(par[n].nonPayes * v)})` : ""}</button>` : !par[n].enService && par[n].pointsPayes > 0 ? `<small style="color:#17714f">✅ tout payé</small>` : ""}</div></div>`).join("")
+          ${par[n].nonPayes ? `<button type="button" class="pay-b" data-pt-payer="${esc(n)}">Marquer ${par[n].nonPayes} ⭐ payés</button>` : !par[n].enService && par[n].pointsPayes > 0 ? `<small style="color:#17714f">✅ tout payé</small>` : ""}</div></div>`).join("")
         : `<p class="hint">Aucun pointage sur cette période.</p>`}
       ${ptListe.length ? `<details class="pt-det"><summary>Détail des pointages (${ptListe.length})</summary>${ptListe.map(p => {
         const ev = p.evenement_id ? events.find(x => String(x.id) === String(p.evenement_id)) : null;
@@ -15875,9 +15875,9 @@ ${url}
       try { await ptStore.payer(ids); son("succes"); toast(`✅ Points de ${py.dataset.ptPayer} marqués payés`); ptReload(); } catch (err) { toast("Erreur : " + (err.message || err)); } return; }
     if (e.target.closest("[data-pt-csv]")) {
       const q = (x) => `"${String(x ?? "").replace(/"/g, '""')}"`, n2 = (x) => String(x).replace(".", ",");
-      const L = [["Prénom", "Date", "Début", "Fin", "Durée (h)", "Points", "Valeur (€)", "Payé le"].map(q).join(";")];
+      const L = [["Prénom", "Date", "Début", "Fin", "Durée (h)", "Points", "Payé le"].map(q).join(";")];
       [...liste].reverse().forEach(p => L.push([q(p.prenom), q(new Date(p.debut).toLocaleDateString("fr-BE")), q(hTxt(p.debut)), q(p.fin ? hTxt(p.fin) : "en cours"),
-        n2((msDe(p) / 3600e3).toFixed(2)), pointsDe(p), n2((pointsDe(p) * valeurPoint()).toFixed(2)), q(p.paye_le || "")].join(";")));
+        n2((msDe(p) / 3600e3).toFixed(2)), pointsDe(p), q(p.paye_le || "")].join(";")));
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + L.join("\r\n")], { type: "text/csv;charset=utf-8" }));
       a.download = `pointages-${ptNomCycle(cle).replace(/[^a-zA-Z0-9À-ÿ_-]/g,"-")}-${todayISO()}.csv`; document.body.appendChild(a); a.click(); a.remove();
     }
