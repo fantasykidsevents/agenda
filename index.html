@@ -2027,6 +2027,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     <section id="viewCal">
       <div id="themePreviewSample" class="nuit-ban hidden"></div>
       <div id="magicAdminWelcome" class="magic-admin-welcome hidden" aria-label="Accueil Fantasy"></div>
+      <div id="fkAccueilPerso" class="hidden"></div>
       <div id="modeAccueil" class="mode-accueil hidden" aria-label="Mes prestations du jour"></div>
       <div id="centreControle" class="centre-controle hidden" aria-label="Mon centre de contrôle"></div>
       <div class="seg vue-seg"><label><input type="radio" name="vueAg" value="cal"><span>📅 Calendrier</span></label><label><input type="radio" name="vueAg" value="list"><span>📋 Liste</span></label></div>
@@ -4987,7 +4988,41 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       }
     }catch(e){box.textContent="Impossible de charger la corbeille. Réessayez.";}
   };
-  function render() { $("fkTrash").classList.toggle("hidden",DEMO||!isResp()); if(!isResp())$("fkTrashDialog").close(); appliquerSaisonFantasy(); majWho(); majCloche(); modeNuit(); renderThemePreviewUI(); renderBirthdaySurprise(); renderNext(); renderMagicAdminWelcome(); renderModeAccueil(); renderCentreControle(); renderAnticipationsPanel(); view === "cal" ? renderCal() : view === "list" ? renderList() : view === "stats" ? renderStats() : view === "chat" ? renderChatList() : view === "pt" ? renderPtVue() : view === "regie" ? renderRegie() : renderMine(); if (chatLoaded) chatBadges(); }
+  function render() { $("fkTrash").classList.toggle("hidden",DEMO||!isResp()); if(!isResp())$("fkTrashDialog").close(); appliquerSaisonFantasy(); majWho(); majCloche(); modeNuit(); renderThemePreviewUI(); renderBirthdaySurprise(); renderNext(); renderMagicAdminWelcome(); renderAccueilPerso(); renderModeAccueil(); renderCentreControle(); renderAnticipationsPanel(); view === "cal" ? renderCal() : view === "list" ? renderList() : view === "stats" ? renderStats() : view === "chat" ? renderChatList() : view === "pt" ? renderPtVue() : view === "regie" ? renderRegie() : renderMine(); if (chatLoaded) chatBadges(); }
+  const raccourcisFantasy=[["gDevis","📜","Devis"],["gEvts","🎪","Événements"],["gFin","💶","Compta"],["pt","⏱️","Pointage"],["gPaies","👛","Paies"],["gClients","👤","Clients"],["gStock","📦","Stock"],["gEquipe","👥","Équipe"],["gBilans","📊","Bilans"],["gGardien","🛡️","Contrôles"]];
+  const cleAccueilFantasy=()=> "fk_accueil_perso:"+String(currentUser?.email||myMember()?.email||(DEMO?chatMe():"")).toLowerCase();
+  function prefsAccueilFantasy(){try{return JSON.parse(localStorage.getItem(cleAccueilFantasy())||"{}")||{};}catch(_){return {};}}
+  function sauverPrefsAccueilFantasy(p){try{localStorage.setItem(cleAccueilFantasy(),JSON.stringify(p));return true;}catch(_){toast("Préférences non enregistrées sur cet appareil.");return false;}}
+  function prochainsEventsFantasy(){return events.filter(e=>e.type_evenement==="evenement"&&!estHors(e)&&!estNM(e)&&!["annule","termine"].includes(e.statut)&&e.date>=todayISO()).sort((a,b)=>(a.date+(a.heure_debut||"")).localeCompare(b.date+(b.heure_debut||"")));}
+  function renderAccueilPerso(){
+    const zone=$("fkAccueilPerso");if(!isResp()||view!=="cal"){zone.classList.add("hidden");zone.textContent="";return;}
+    const ancien=zone.querySelector("details")?.open;
+    const p=prefsAccueilFantasy(), L=prochainsEventsFantasy(), ev=L.find(x=>String(x.id)===String(p.event))||L[0];
+    const selection=Array.isArray(p.outils)?p.outils:["gDevis","gEvts","gFin","pt"];
+    zone.classList.remove("hidden");
+    zone.innerHTML=`<div class="fk-home-card">
+      ${ev?`<div class="fk-home-next"><small>${String(p.event)===String(ev.id)?"⭐ Événement épinglé":"🎪 Prochain événement"}</small><b>${esc(ev.titre||"Événement")}</b><span>${esc(fmtLong(ev.date))}</span><div class="fk-home-buttons">${[["resa","🎟️ Réservations"],["fiche","👥 Équipe"],["regie","🎛️ Régie"],["bilan","📊 Bilan"]].map(([k,t])=>`<button type="button" data-home-event="${k}" data-id="${esc(ev.id)}">${t}</button>`).join("")}</div></div>`:""}
+      <div class="fk-home-shortcuts">${selection.map(k=>raccourcisFantasy.find(x=>x[0]===k)).filter(Boolean).map(([k,i,t])=>`<button type="button" data-home-tool="${k}"><span>${i}</span>${t}</button>`).join("")}</div>
+      <details ${ancien?"open":""}><summary>⚙️ Personnaliser mes raccourcis</summary>
+      <p class="hint">Préférences propres à ton compte sur cet appareil.</p>
+      ${L.length?`<label for="fkAccueilEvent">Événement épinglé</label><select id="fkAccueilEvent"><option value="">Automatique : le prochain</option>${L.map(x=>`<option value="${esc(x.id)}" ${String(x.id)===String(p.event)?"selected":""}>${esc(x.titre||"Événement")} · ${esc(fmtLong(x.date))}</option>`).join("")}</select>`:""}
+      <div class="fk-home-options">${raccourcisFantasy.map(([k,i,t])=>`<label><input type="checkbox" data-home-pref="${k}" ${selection.includes(k)?"checked":""}> ${i} ${t}</label>`).join("")}</div></details></div>`;
+  }
+  $("fkAccueilPerso").addEventListener("change",e=>{
+    if(!isResp())return;const p=prefsAccueilFantasy();
+    if(e.target.id==="fkAccueilEvent")p.event=e.target.value;
+    else if(e.target.matches("[data-home-pref]")){p.outils=[...$("fkAccueilPerso").querySelectorAll("[data-home-pref]:checked")].map(x=>x.dataset.homePref);if(p.outils.length>6){e.target.checked=false;toast("Six raccourcis maximum pour garder un accueil simple.");return;}}
+    else return;
+    if(sauverPrefsAccueilFantasy(p))renderAccueilPerso();
+  });
+  $("fkAccueilPerso").addEventListener("click",e=>{
+    if(!isResp())return;
+    const tool=e.target.closest("[data-home-tool]");
+    if(tool){const k=tool.dataset.homeTool;if(!raccourcisFantasy.some(x=>x[0]===k))return;if(k==="pt")document.querySelector('.tab[data-view="pt"]')?.click();else{document.querySelector('.tab[data-view="stats"]')?.click();$(k)?.click();}return;}
+    const b=e.target.closest("[data-home-event]");if(!b)return;
+    const ev=prochainsEventsFantasy().find(x=>String(x.id)===b.dataset.id);if(!ev)return;
+    switch(b.dataset.homeEvent){case "resa":openResa(ev.id);break;case "fiche":openForm(ev);setTimeout(()=>window.FantasyFicheTabs?.select("animation","addAnim"),100);break;case "bilan":openBilan(ev.id);break;case "regie":regieId=String(ev.id);regieData=null;document.querySelector('.tab[data-view="regie"]')?.click();break;}
+  });
   function renderMagicAdminWelcome() {
     const box = $("magicAdminWelcome"); if (!box) return;
     if (!isResp() || view !== "cal") { box.classList.add("hidden"); return; }
@@ -10147,7 +10182,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   $("livreBg").addEventListener("click",e=>{if(e.target.id==="livreBg")fermerLivre();});
   async function openResa(evId, onglet) {
     const ev = events.find(e => String(e.id) === String(evId)); if (!ev || !isResp()) return;   // tablette d'accueil : responsables uniquement
-    resaEv = ev; resaTab = onglet || (isResp() ? "liste" : "accueil"); resaSel = null; resaFiltre = ""; resaVerifier = false;
+    resaEv = ev; resaTab = onglet || (isResp() ? "liste" : "accueil"); resaSel = null; resaFiltre = ""; resaVerifier = false; resaFiltreType="tout";
     listeAttenteResa = []; erreurAttenteResa = "";
     document.querySelectorAll('input[name="resaTab"]').forEach(x => { x.checked = x.value === resaTab; x.parentElement.classList.toggle("hidden", !isResp() && x.value !== "accueil" && x.value !== "tables"); });
     await Promise.all([resaReload(), chargerListeAttenteResa()]); renderResa();
@@ -10160,7 +10195,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   document.addEventListener("click", (e) => { const b = e.target.closest("[data-resa-accueil]"); if (b) { e.stopPropagation(); const id = b.dataset.resaAccueil; if (typeof closeJour === "function") closeJour(); openResa(id, "accueil"); } }, true);
   $("resaTabs").addEventListener("change", (e) => { resaTab = e.target.value; resaSel = null; renderResa(); });
 
-  let resaVerifier = false;
+  let resaVerifier = false, resaFiltreType="tout";
+  $("resaStats").addEventListener("click",e=>{const b=e.target.closest("[data-resa-filtre]");if(!b||!isResp()||!resaEv)return;resaTab="liste";resaFiltre="";resaVerifier=false;resaFiltreType=b.dataset.resaFiltre;document.querySelectorAll('input[name="resaTab"]').forEach(x=>x.checked=x.value==="liste");renderResa();$("resaSearch")?.scrollIntoView({block:"start"});});
   function raisonsResa(r, c, C) {
     if (!c.actives) return [];
     const tables = new Set((r.placement || []).map(p => p.t));
@@ -10238,12 +10274,12 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("resaStats").innerHTML = resaTab === "accueil"
       ? `<div class="resa-summary resa-summary-accueil">
           <span><b>${arrives}</b> Arrivés</span>
-          <span>${resteLabel} Reste à réclamer</span>
+          <button type="button" class="fk-resa-link" data-resa-filtre="impayes">${resteLabel} Reste à réclamer ›</button>
         </div>`
       : `<div class="resa-summary">
           <div class="resa-summary-row">
             <span><b>${actives}/${capTot}</b> places réservées</span>
-            ${offertes?`<span><b>${offertes}</b> offertes · ${actives-offertes} payantes</span>`:""}
+            ${offertes?`<button type="button" class="fk-resa-link" data-resa-filtre="invitations"><b>${offertes}</b> offertes · ${actives-offertes} payantes ›</button>`:""}
             <span><b>${depassement || disponibles}</b> ${depassement ? "en trop" : "disponibles"}</span>
             ${aPlacer ? `<span><b>${aPlacer}</b> à placer</span>` : ""}
           </div>
@@ -10255,7 +10291,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
           </div>
           ${isResp() ? `<div class="resa-summary-row">
             <span><b>${euro(enc)}</b> encaissés</span>
-            <span>${resteLabel} à réclamer</span>
+            <button type="button" class="fk-resa-link" data-resa-filtre="impayes">${resteLabel} à réclamer ›</button>
           </div>` : ""}
         </div>`;
     if (resaTab === "tables") {
@@ -10275,7 +10311,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if (resaTab === "accueil") return renderResaAccueil(C);
     // 📋 Liste (responsables)
     const q = normName(resaFiltre);
-    const L = C.filter(({r,c}) => !resaVerifier || raisonsResa(r,c,C).length).filter(x => !q || rechercheFamille(x.r,q)).sort((a, b) => (b.c.actives > 0) - (a.c.actives > 0) || nomPrenomOrdre(a.r.nom).localeCompare(nomPrenomOrdre(b.r.nom), "fr", { sensitivity: "base" }));
+    const L = C.filter(({r,c}) => !resaVerifier || raisonsResa(r,c,C).length).filter(({r,c})=>resaFiltreType==="tout"||resaFiltreType==="impayes"&&c.reste>0||resaFiltreType==="invitations"&&r.invitation===true||resaFiltreType==="annulees"&&!c.actives).filter(x => !q || rechercheFamille(x.r,q)).sort((a, b) => (b.c.actives > 0) - (a.c.actives > 0) || nomPrenomOrdre(a.r.nom).localeCompare(nomPrenomOrdre(b.r.nom), "fr", { sensitivity: "base" }));
     $("resaBody").innerHTML = `${!prixPlace(ev) ? `<div class="alert-bar gold">💡 Indiquez le prix par place ci-dessous.</div>` : ""}
       <div class="row" style="align-items:end"><div><label for="resaPrix">Prix par place (€)</label><input id="resaPrix" type="text" inputmode="decimal" value="${prixPlace(ev) ? String(prixPlace(ev)).replace(".", ",") : ""}" placeholder="0,00" /></div>
         <div><small class="hint">Acompte 50 % = ${euro(prixPlace(ev) / 2)} / place</small></div></div>
@@ -10287,6 +10323,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         ${famillesDoublons(resas).length ? `<button type="button" class="sig" id="resaRassembler">🔗 Rassembler ${famillesDoublons(resas).length} famille(s) en double</button>` : ""}
         ${C.filter(({ r }) => r.nom && nomPrenomOrdre(r.nom) !== String(r.nom).trim().replace(/\s+/g, " ")).length ? `<button type="button" class="sig" id="resaNomsOrdre">🔤 Corriger ${C.filter(({ r }) => r.nom && nomPrenomOrdre(r.nom) !== String(r.nom).trim().replace(/\s+/g, " ")).length} nom(s) → « Nom Prénom »</button>` : ""}
       </div>
+      <div class="fk-resa-filters"><label for="resaFiltreType">Afficher</label><select id="resaFiltreType">${[["tout","Toutes"],["impayes","À réclamer ("+C.filter(x=>x.c.reste>0).length+")"],["invitations","Invitations ("+C.filter(x=>x.r.invitation===true).length+")"],["annulees","Annulées ("+C.filter(x=>!x.c.actives).length+")"]].map(([k,t])=>`<option value="${k}" ${resaFiltreType===k?"selected":""}>${t}</option>`).join("")}</select></div>
       <input id="resaSearch" type="search" placeholder="🔎 ${avecPrenoms(resaEv) ? "Nom, prénom enfant, téléphone…" : "Nom ou téléphone…"}" value="${esc(resaFiltre)}" />
       ${L.map(({ r, c }) => `<div class="resa-row ${c.actives ? "" : "annul"} ${r.arrives != null ? "arrive" : ""}" data-resa-edit="${esc(r.id)}">
         <div class="tx"><b>${esc(nomPrenomOrdre(r.nom) || "?")}</b>${r.groupe && resas.some(x => x.id !== r.id && x.groupe === r.groupe) ? `<span class="tag" title="Réservations rassemblées">🔗 ${resas.filter(x => x.groupe === r.groupe).length} résas</span>` : ""}${r.source && r.source !== "manuel" ? `<span class="tag">${esc({ site: "🌐 site", sms: "💬 SMS", facebook: "📘 Facebook" }[r.source] || r.source)}</span>` : ""}${r.code_promo ? `<span class="tag ${r.code_promo_id?"ok":"or"}">🎟️ ${esc(r.code_promo)}${r.code_promo_id?" · −"+euro(c.reduction):" · à vérifier"}</span>`:""}
@@ -10294,6 +10331,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         <div class="rt">${r.invitation===true?`<span class="tag ok">🎁 ${c.actives} offerte${c.actives>1?"s":""}</span>`:+r.acompte_recu >= c.places * c.P / 2 - 0.005 && c.places ? `<span class="tag ok">acompte ✓</span>` : +r.acompte_recu ? `<span class="tag or">acompte ${euro(+r.acompte_recu)}</span>` : `<span class="tag ko">pas d'acompte</span>`}<br>
           ${r.arrives != null ? `<span class="tag ok">✅ ${r.arrives} arrivé${r.arrives > 1 ? "s" : ""}</span>` : ""}${r.invitation===true?` <span class="tag ok">Aucun paiement</span>`:!c.actives?` <span class="tag">Annulé</span>`:c.reste ? ` <b>${euro(c.reste)}</b>` : ` <span class="tag ok">payé</span>`}</div></div>`).join("") || `<p class="hint">Aucune réservation pour l'instant.</p>`}`;
     const inp = $("resaSearch"); inp.oninput = () => { resaFiltre = inp.value; const pos = inp.selectionStart; renderResa(); const n = $("resaSearch"); n.focus(); n.setSelectionRange(pos, pos); };
+    $("resaFiltreType").onchange=e=>{resaFiltreType=e.target.value;resaVerifier=false;renderResa();};
     $("resaExportAccueil").onclick = () => imprimerAccueil(C, ev);
     $("resaVerifier").onclick = () => { resaVerifier = !resaVerifier; renderResa(); };
     if ($("resaRassembler")) $("resaRassembler").onclick = async () => {
@@ -16982,6 +17020,10 @@ html.fkFlip .sheet-bg{top:var(--fkTop,0px)!important;bottom:auto!important;heigh
 </style>
 <style>
 .fk-evts-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0 14px;padding:4px;background:var(--bg);border:1px solid var(--line);border-radius:14px;position:sticky;top:0;z-index:5}.fk-evts-tabs button{border:0;background:transparent;color:var(--txt);padding:11px 6px;border-radius:10px;font-weight:700;font-size:13px}.fk-evts-tabs button[aria-pressed="true"]{background:var(--violet-d);color:white}
+</style>
+<style>
+.fk-home-card{border:1px solid var(--line);border-radius:16px;background:var(--card);padding:10px 12px;margin:9px 0}.fk-home-next{display:grid;gap:4px}.fk-home-next>b{font-size:18px}.fk-home-next>small,.fk-home-next>span{font-size:12px;color:var(--muted)}.fk-home-buttons,.fk-home-shortcuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:7px 0}.fk-home-buttons button,.fk-home-shortcuts button{min-width:0;background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:8px 3px;font-size:12px;font-weight:650;overflow-wrap:anywhere}.fk-home-shortcuts button span{display:block;font-size:19px;margin-bottom:3px}.fk-home-options{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}.fk-home-options label{display:flex;align-items:center;gap:5px;margin:0;font-size:13px}.fk-home-options input{width:auto}.fk-home-card details>summary{font-size:12px;color:var(--muted);cursor:pointer}.fk-resa-link{border:0;background:none;color:inherit;font:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:3px;padding:2px}.fk-resa-filters{display:flex;align-items:center;gap:8px;margin:8px 0}.fk-resa-filters label{margin:0}.fk-resa-filters select{flex:1;min-width:0}
+@media(max-width:420px){.fk-home-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </body>
 </html>
