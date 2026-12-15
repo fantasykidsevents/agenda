@@ -3158,7 +3158,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
 <div id="resMajBg" class="sheet-bg hidden">
   <div class="sheet">
     <div class="grab"></div>
-    <h2>📦 Mettre à jour la réserve</h2>
+    <h2>📦 Mettre à jour la réserve</h2><p id="resMajTitre" class="hint"></p><div id="resMajVentes"></div>
     <p class="hint" style="margin-top:0">Indique ce qui a été <b>utilisé</b> pendant cet événement (bouteilles ouvertes, paquets vides…). On le retire de la réserve. Ce qui revient non ouvert ne compte pas.</p>
     <div id="resMajList"></div>
     <p class="err" id="resMajErr"></p>
@@ -3169,8 +3169,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   <div class="sheet">
     <div class="grab"></div>
     <h2>🍫 Réserve bar &amp; buffet</h2>
-    <p class="hint" style="margin-top:0">Tout ce qui est rangé en réserve : boissons, sirops (gratuits pour les enfants), chips, gâteaux, bonbons… avec la <b>date de péremption</b>. L'app te prévient <b>7 jours avant</b>. (À part de la caisse.)</p>
-    <div id="resAlertes"></div>
+    <p class="hint" style="margin-top:0">Tout ce qui est rangé en réserve : boissons, sirops (gratuits pour les enfants), chips, gâteaux, bonbons… avec la <b>date de péremption</b>. L'app te prévient <b>7 jours avant</b>. La réserve se met à jour après vérification des quantités réellement utilisées.</p>
+    <div id="resPending"></div><div id="resAlertes"></div>
     <div class="seg" id="resFiltre" style="margin:8px 0"></div>
     <div id="resList"></div>
     <details class="fold" id="resAddFold" style="margin-top:12px"><summary id="resAddTitre">➕ Ajouter un produit</summary>
@@ -11852,7 +11852,7 @@ ${url}
     const bilan = (type) => { const list = ok.filter(v => estVenteTombola(v) === (type === "tombola")); return { total: r2(list.reduce((a, v) => a + +v.total, 0)), cash: r2(list.filter(v => v.mode === "cash").reduce((a, v) => a + +v.total, 0)) }; };
     const bar = bilan("vente"), tombola = bilan("tombola");
     const avecStock = produitsEv(cxEv).filter(p => p.stock != null);
-    const resBtn = isGest() ? `<button type="button" class="btn ghost" id="resMajBtn" style="width:100%;margin:0 0 8px">📦 Mettre à jour la réserve (ce qui a été utilisé)${(cfgCaisse(cxEv)._reserveMaj) ? " · ✅ déjà fait" : ""}</button>` : "";
+    const resBtn = isGest() ? `<button type="button" class="btn ghost" id="resMajBtn" ${cfgCaisse(cxEv)._reserveMaj?"disabled":""} style="width:100%;margin:0 0 8px">📦 Mettre à jour la réserve (ce qui a été utilisé)${(cfgCaisse(cxEv)._reserveMaj) ? " · ✅ déjà fait" : ""}</button>` : "";
     const stockHtml = resBtn + (avecStock.length ? `<div class="panel" style="margin:0 0 8px"><h3>🍾 Stock du bar</h3>${avecStock.map(p => { const v = vendusDe(p.id), r = p.stock - v;
       return `<div class="gains-l"><span>${esc(p.nom)}<small>emporté ${p.stock} · vendu ${v}</small></span><b style="color:${r <= 0 ? "#b4123c" : r <= seuilBas(p) ? "#9a5b00" : "#17714f"}">${r <= 0 ? "épuisé" : "reste " + r}</b></div>`; }).join("")}
       <p class="hint" style="margin:6px 0 0">🛒 Pour le prochain événement : prévoir au moins ${avecStock.map(p => `${Math.ceil(vendusDe(p.id) * 1.1)} ${esc(p.nom)}`).join(", ")} (ventes + 10 %).</p></div>` : "");
@@ -13743,6 +13743,8 @@ ${url}
   async function reserveReload() { reserve = await resStore.list(); majBadgeReserve(); }
   function majBadgeReserve() { const n = reserve.filter(r => resEtat(r)).length; const b = $("gReserveN"); if (b) b.textContent = n ? String(n) : ""; }
   function renderReserve() {
+    const candidats=events.filter(e=>e.type_evenement==="evenement"&&e.statut!=="annule"&&e.date<=todayISO()&&!estNM(e)&&!estHors(e)&&!cfgCaisse(e)._reserveMaj).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,20);
+    $("resPending").innerHTML=isGest()&&candidats.length?'<div class="alert-bar gold"><b>📦 Réserve à vérifier après événement</b><label>Événement<select id="resPendingEv">'+candidats.map(e=>'<option value="'+esc(e.id)+'">'+esc(e.titre||"Événement")+' · '+esc(fmtLong(e.date))+'</option>').join("")+'</select></label><button type="button" class="btn primary" id="resPendingBtn" style="width:100%;margin-top:6px">Vérifier les quantités utilisées</button></div>':"";
     const tri = (a, b) => (a.peremption || "9999").localeCompare(b.peremption || "9999") || String(a.nom).localeCompare(String(b.nom));
     const per = reserve.filter(r => resEtat(r) === "perime").sort(tri), bt = reserve.filter(r => resEtat(r) === "bientot").sort(tri);
     const dfr = (d) => new Date(d + "T12:00:00").toLocaleDateString("fr-BE", { day: "numeric", month: "short", year: "numeric" });
@@ -13773,6 +13775,7 @@ ${url}
   $("resFiltre").addEventListener("change", (e) => { if (e.target.name === "resF") { resFiltre = e.target.value; renderReserve(); } });
   $("reserveBg").addEventListener("click", async (e) => {
     if (e.target.id === "reserveBg") return closeReserve();
+    if(e.target.closest("#resPendingBtn")){const ev=events.find(x=>String(x.id)===$("resPendingEv").value);if(ev)openResMaj(ev,true);return;}
     const q = e.target.closest("[data-rq]");
     if (q) { const r = reserve.find(x => String(x.id) === q.dataset.rq); if (!r) return;
       const n = Math.max(0, Math.round(((+r.quantite || 0) + +q.dataset.d) * 10) / 10);
@@ -13797,37 +13800,52 @@ ${url}
   };
   setTimeout(() => { if (typeof isGest === "function" && isGest()) reserveReload(); }, 2500);
 
-  // 📦 Fin d'événement : retirer de la réserve ce qui a été utilisé (proposé à partir des ventes de la caisse)
-  const motCle = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(w => w.length > 2 && !/^(les|des|aux|pack|litre|litres|bouteille|bouteilles|cl|ml)$/.test(w));
-  async function openResMaj() {
-    await reserveReload();
-    const L = reserve.filter(r => +r.quantite > 0).sort((a, b) => (a.categorie || "").localeCompare(b.categorie || "") || String(a.nom).localeCompare(String(b.nom)));
-    const prods = produitsEv(cxEv).map(p => ({ p, n: vendusDe(p.id), mots: motCle(p.nom) })).filter(x => x.n > 0);
-    $("resMajList").innerHTML = !L.length ? `<p class="hint">La réserve est vide. Ajoute d'abord tes produits dans Gestion → 🍫 Réserve bar &amp; buffet.</p>`
-      : Object.keys(RES_CATS).filter(c => L.some(r => r.categorie === c)).map(c => `<div class="res-cat">${RES_CATS[c]}</div>` + L.filter(r => r.categorie === c).map(r => {
-        const mr = motCle(r.nom), lie = prods.filter(x => x.mots.some(w => mr.includes(w)));
-        return `<div class="res-row"><span class="em">${esc(r.emoji || "📦")}</span><div class="tx"><b>${esc(r.nom)}</b><small>en réserve : ${+r.quantite} ${esc(r.unite || "")}${lie.length ? ` · 🛒 vendu : ${lie.map(x => `${x.n} ${esc(x.p.nom)}`).join(", ")}` : ""}</small></div>
-          <div class="qt"><button type="button" data-rm="${esc(r.id)}" data-d="-1">−</button><input type="number" min="0" step="0.5" inputmode="decimal" data-ru="${esc(r.id)}" value="0" style="width:56px;text-align:center" /><button type="button" data-rm="${esc(r.id)}" data-d="1">+</button></div></div>`; }).join("")).join("");
-    $("resMajErr").textContent = ""; $("resMajBg").classList.remove("hidden");
+  // 📦 Réconciliation unique par événement, sans assimiler un verre à une bouteille.
+  let resMajEv=null,resMajDepuisReserve=false,resMajOccupe=false;
+  async function openResMaj(ev=cxEv,depuisReserve=false) {
+    if(!ev||!isGest()||resMajOccupe)return;
+    if(cfgCaisse(ev)._reserveMaj){toast("✅ Réserve déjà vérifiée pour cet événement.");return;}
+    resMajOccupe=true;
+    try{
+      if(!DEMO&&!navigator.onLine)throw Error("Connexion nécessaire pour vérifier la réserve.");
+      await reserveReload();
+      const ventesEvt=await caisseStore.ventes(ev.id);
+      if(!DEMO){const {data,error}=await sb.from("evenements").select("caisse_config").eq("id",ev.id).single();if(error)throw error;ev.caisse_config=data.caisse_config;if(cfgCaisse(ev)._reserveMaj){renderReserve();toast("Réserve déjà vérifiée.");return;}}
+      resMajEv=ev;resMajDepuisReserve=depuisReserve;
+      $("resMajTitre").textContent=(ev.titre||"Événement")+" · "+fmtLong(ev.date);
+      const totals=new Map();
+      for(const v of ventesEvt.filter(v=>!v.annulee))for(const l of v.lignes||[])if(["boisson","nourriture","buffet"].includes(l.cat))totals.set(l.nom,(totals.get(l.nom)||0)+(+l.qte||0));
+      $("resMajVentes").innerHTML='<details open style="margin:8px 0"><summary><b>Ventes enregistrées (portions)</b></summary>'+([...totals].map(([nom,n])=>'<div class="gains-l"><span>'+esc(nom)+'</span><b>'+n+'</b></div>').join("")||'<p class="hint">Aucune vente de bar ou buffet enregistrée.</p>')+'<p class="hint">Ventes ≠ bouteilles ou paquets. Indique les unités réellement utilisées, y compris les produits gratuits. Si tu as déjà corrigé le stock manuellement, ne les déduis pas une seconde fois.</p></details>';
+      const L=reserve.filter(r=>+r.quantite>0).sort((a,b)=>(a.peremption||"9999").localeCompare(b.peremption||"9999")||String(a.nom).localeCompare(String(b.nom)));
+      $("resMajList").innerHTML=Object.keys(RES_CATS).filter(k=>L.some(r=>r.categorie===k)).map(k=>'<div class="res-cat">'+RES_CATS[k]+'</div>'+L.filter(r=>r.categorie===k).map(r=>'<div class="res-row"><span class="em">'+esc(r.emoji||"📦")+'</span><div class="tx"><b>'+esc(r.nom)+'</b><small>'+r.quantite+' '+esc(r.unite||"")+' en réserve'+(r.peremption?' · '+esc(r.peremption):'')+'</small></div><div class="qt"><input type="number" min="0" max="'+r.quantite+'" step="any" inputmode="decimal" data-ru="'+esc(r.id)+'" value="" placeholder="0" aria-label="Quantité utilisée : '+esc(r.nom)+'" style="width:75px;text-align:center"></div></div>').join("")).join("")||'<p class="hint">Réserve vide.</p>';
+      $("resMajErr").textContent="";$("resMajOk").textContent="✅ Valider la réserve";
+      if(depuisReserve)$("reserveBg").classList.add("hidden");
+      $("resMajBg").classList.remove("hidden");document.body.style.overflow="hidden";
+    }catch(err){toast("Réserve indisponible : "+(err.message||err));}
+    finally{resMajOccupe=false;}
   }
-  $("resMajBg").addEventListener("click", (e) => {
-    if (e.target.id === "resMajBg") { $("resMajBg").classList.add("hidden"); return; }
-    const b = e.target.closest("[data-rm]"); if (!b) return;
-    const inp = $("resMajList").querySelector(`[data-ru="${CSS.escape(b.dataset.rm)}"]`), r = reserve.find(x => String(x.id) === b.dataset.rm);
-    inp.value = Math.min(+r?.quantite || 0, Math.max(0, (+String(inp.value).replace(",", ".") || 0) + +b.dataset.d));
-  });
-  $("resMajAnnul").onclick = () => $("resMajBg").classList.add("hidden");
-  $("resMajOk").onclick = async () => {
-    const util = [...$("resMajList").querySelectorAll("[data-ru]")].map(i => ({ r: reserve.find(x => String(x.id) === i.dataset.ru), n: Math.max(0, +String(i.value).replace(",", ".") || 0) })).filter(x => x.r && x.n > 0);
-    if (!util.length) { $("resMajErr").textContent = "Mets au moins une quantité utilisée (ou Annuler)."; return; }
-    $("resMajOk").disabled = true;
-    try {
-      for (const { r, n } of util) await resStore.save({ ...r, quantite: Math.max(0, Math.round(((+r.quantite || 0) - n) * 10) / 10), maj_par: chatMe(), maj_le: new Date().toISOString() });
-      try { const c = cfgCaisse(cxEv); c._reserveMaj = new Date().toISOString(); await saveCfg(c); } catch (_) {}
-      await reserveReload(); $("resMajBg").classList.add("hidden"); renderCaisse();
-      toast(`📦 Réserve mise à jour : ${util.map(x => `−${x.n} ${x.r.nom}`).join(", ")}`);
-    } catch (err) { $("resMajErr").textContent = "Erreur : " + (err.message || err); }
-    finally { $("resMajOk").disabled = false; }
+  function fermerResMaj(){
+    if(resMajOccupe)return;
+    $("resMajBg").classList.add("hidden");
+    if(resMajDepuisReserve){$("reserveBg").classList.remove("hidden");renderReserve();}
+    else if(cxEv)renderCaisse();
+    resMajEv=null;resMajDepuisReserve=false;
+  }
+  $("resMajBg").addEventListener("click",e=>{if(e.target.id==="resMajBg")fermerResMaj();});
+  $("resMajAnnul").onclick=fermerResMaj;
+  $("resMajOk").onclick=async()=>{
+    if(!resMajEv||resMajOccupe)return;
+    const ev=resMajEv,util=[...$("resMajList").querySelectorAll("[data-ru]")].map(i=>({r:reserve.find(x=>String(x.id)===i.dataset.ru),n:i.value===""?0:Number(i.value)}));
+    if(util.some(x=>!x.r||!Number.isFinite(x.n)||x.n<0||x.n>+x.r.quantite)){$("resMajErr").textContent="Vérifie les quantités utilisées : elles doivent être comprises entre zéro et le stock disponible.";return;}
+    const lignes=util.filter(x=>x.n>0);
+    if(!confirm(lignes.length?"Retirer "+lignes.map(x=>x.n+" "+x.r.nom).join(", ")+" ? Cette validation est unique pour cet événement.":"Confirmer qu’aucune quantité supplémentaire ne doit être retirée (stock déjà corrigé ou aucune utilisation) ?"))return;
+    resMajOccupe=true;$("resMajOk").disabled=true;
+    try{
+      if(DEMO){for(const x of lignes)await resStore.save({...x.r,quantite:+x.r.quantite-x.n});ev.caisse_config={...cfgCaisse(ev),_reserveMaj:new Date().toISOString()};await store.patch(ev.id,{caisse_config:ev.caisse_config});}
+      else{const {error}=await sb.rpc("valider_utilisation_reserve",{p_ev:ev.id,p_lignes:lignes.map(x=>({id:x.r.id,quantite:x.n,avant:+x.r.quantite}))});if(error)throw error;ev.caisse_config={...cfgCaisse(ev),_reserveMaj:new Date().toISOString()};const fresh=await sb.from("evenements").select("caisse_config").eq("id",ev.id).single();if(!fresh.error)ev.caisse_config=fresh.data.caisse_config;}
+      await reserveReload();resMajOccupe=false;fermerResMaj();toast("✅ Réserve vérifiée pour "+(ev.titre||"cet événement"));
+    }catch(err){$("resMajErr").textContent=err.message||String(err);}
+    finally{resMajOccupe=false;$("resMajOk").disabled=false;}
   };
 
   // 🛒 Liste de courses partagée (table courses), à cocher dans le magasin
