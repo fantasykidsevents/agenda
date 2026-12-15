@@ -3003,6 +3003,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   </div>
 </div>
 <div id="fkDupBg" class="sheet-bg hidden"><div class="sheet" style="max-width:560px"><div class="grab"></div><h2>📋 Créer un événement depuis un modèle</h2><p id="fkDupSource" class="hint"></p><label for="fkDupTitre">Nom du nouvel événement</label><input id="fkDupTitre" type="text"><label for="fkDupDate">Date</label><input id="fkDupDate" type="date"><p class="hint">Reprend les tarifs, tables, réglages des produits et déroulé. Ne reprend ni réservations, ni ventes, ni pointages, ni équipe affectée, ni paiements, ni clôture.</p><p id="fkDupErr" class="err"></p><div class="actions"><button type="button" class="btn ghost" id="fkDupClose">Annuler</button><button type="button" class="btn primary" id="fkDupSave">Créer le nouvel événement</button></div></div></div>
+<div id="fkRetoursEvtBg" class="sheet-bg hidden"><div class="sheet" style="max-width:620px"><div class="grab"></div><h2>📝 Retours internes</h2><p id="fkRetoursEvtTitre" class="hint"></p><form id="fkRetoursEvtForm"><label for="fkRetourType">Type de retour</label><select id="fkRetourType"><option value="materiel">Matériel manquant / cassé</option><option value="bilan">Bilan de l’équipe</option></select><label for="fkRetourTexte">Description</label><textarea id="fkRetourTexte" required maxlength="2000" placeholder="Indique ce qui manque, ce qui a cassé ou ce qui pourrait être amélioré."></textarea><label for="fkRetourPhoto">Photo (facultative)</label><input id="fkRetourPhoto" type="file" accept="image/*"><button type="submit" class="btn primary" style="width:100%;margin:8px 0">Envoyer</button></form><p id="fkRetourMsg" role="status" class="hint"></p><div id="fkRetourListe"></div><div class="actions"><button type="button" class="btn ghost" id="fkRetourRefresh">↻ Actualiser</button><button type="button" class="btn primary" id="fkRetourClose">Fermer</button></div></div></div>
 <div id="fkMontageBg" class="sheet-bg hidden"><div class="sheet" style="max-width:620px"><div class="grab"></div><h2>🛠️ Tâches de montage</h2><p id="fkMontageTitre" class="hint"></p><div id="fkMontageBody"></div><div class="actions"><button type="button" class="btn ghost" id="fkMontageRefresh">↻ Actualiser</button><button type="button" class="btn primary" id="fkMontageClose">Fermer</button></div></div></div>
 <div id="fkPrepBg" class="sheet-bg hidden"><div class="sheet" style="max-width:620px"><div class="grab"></div><h2 id="fkPrepTitre">Préparation</h2><div id="fkPrepBody"></div><div class="actions"><button type="button" class="btn primary" id="fkPrepClose">Fermer</button></div></div></div>
 <div id="livreBg" class="sheet-bg hidden"><div class="sheet" style="max-width:760px"><div class="grab"></div><h2 id="livreTitre">📖 Livre d’or</h2><div id="livreZone"></div><div class="actions"><button type="button" class="btn primary" id="livreClose">Fermer</button></div></div></div>
@@ -4578,7 +4579,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   }
   function renderMemberOverview(prenom, prochaines, nbEnAttente = 0) {
     const box = $("memberOverview");
-    const prochain = prochaines.find(e => !animationTerminee(e));
+    const enCours=prochaines.find(e=>e.date===todayISO()&&fkRetourEligible(e)&&!animationTerminee(e));
+    const prochain = enCours||prochaines.find(e => !animationTerminee(e));
     const nb = prochaines.filter(e => !animationTerminee(e)).length;
 
     if (!prochain) {
@@ -4592,7 +4594,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const heure = p ? horaireDe(prochain, p.nom) : "";
     const maps = prochain.adresse ? "https://maps.google.com/?q=" + encodeURIComponent(prochain.adresse) : "";
     box.innerHTML = `<div class="m-hero" data-mag-world="${mondeMagique(prochain)}">
-      <div class="eyebrow">✨ Ma prochaine prestation</div>
+      <div class="eyebrow">${enCours?"🎪 Événement du jour":"✨ Ma prochaine prestation"}</div>
       <h2>${esc(prochain.titre || prochain.enfant || "Prestation Fantasy")}</h2>
       <p>📅 ${esc(fmtLong(prochain.date))} ${esc(heure || (prochain.heure_debut ? "· " + hhmm(prochain.heure_debut) : ""))}<br>
          🎭 ${esc(p?.role || "Rôle à confirmer")}${prochain.adresse ? `<br>📍 ${esc(prochain.adresse)}` : ""}</p>
@@ -4600,6 +4602,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <div class="m-hero-actions">
         <button type="button" data-member-open="${esc(prochain.id)}">📋 Voir ma prestation</button>
         ${maps ? `<a href="${maps}" target="_blank" rel="noopener">📍 Itinéraire</a>` : ""}
+        ${enCours?`${fkMontageEligible(enCours)&&/montage|rangement|démontage/i.test((p?.role||"")+" "+(enCours.titre||""))?`<button type="button" data-fk-montage="${esc(enCours.id)}">🛠️ Montage</button>`:""}${estRoleCostume(p)?`<button type="button" data-member-tenue="${esc(enCours.id)}">👗 Ma tenue</button>`:""}<button type="button" data-fk-pointage>⏱️ Pointage</button><button type="button" data-fk-retour="${esc(enCours.id)}">📝 Signaler</button>`:""}
       </div>
     </div>`;
   }
@@ -5161,6 +5164,56 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   $("fkMontageRefresh").onclick=()=>chargerFkMontage();
   $("fkMontageBg").addEventListener("click",e=>{if(e.target.id==="fkMontageBg")fermerFkMontage();});
   document.addEventListener("click",e=>{const b=e.target.closest("[data-fk-montage]");if(!b)return;e.stopPropagation();if(!$("jourBg").classList.contains("hidden"))closeJour();if(!$("fkPrepBg").classList.contains("hidden"))fermerFkPrep();ouvrirFkMontage(b.dataset.fkMontage);},true);
+
+
+  // Retours internes : textes et photos privés, visibles par leur auteur et les responsables.
+  let fkRetourEv=null,fkRetourVersion=0,fkRetourBusy=false;
+  function fkRetourEligible(ev){return !!ev&&ev.statut!=="annule"&&["evenement","montage","repetition"].includes(ev.type_evenement);}
+  function fermerFkRetour(){fkRetourEv=null;++fkRetourVersion;fkRetourBusy=false;$("fkRetoursEvtBg").classList.add("hidden");document.body.style.overflow="";}
+  async function chargerFkRetour(){
+    const ev=fkRetourEv,v=fkRetourVersion;if(!ev)return;
+    const msg=$("fkRetourMsg");if(DEMO||!navigator.onLine){msg.textContent="Connexion nécessaire.";return;}
+    try{
+      const ids=ptCycleEv(ptCleEv(ev)).map(x=>x.id);if(!ids.includes(ev.id))ids.push(ev.id);
+      const {data,error}=await sb.from("retours_internes_evenements").select("id,evenement_id,type,contenu,photo_path,auteur,cree_le,traite").in("evenement_id",ids).order("cree_le",{ascending:false});if(error)throw error;
+      if(v!==fkRetourVersion)return;
+      $("fkRetourListe").innerHTML='<h3>'+(isResp()?"Retours de l’équipe":"Mes retours")+'</h3>'+((data||[]).map(t=>'<div class="blk"><b>'+(t.type==="materiel"?"🛠️ Matériel":"💬 Bilan")+' · '+esc(t.auteur)+'</b><p class="hint">'+esc(new Date(t.cree_le).toLocaleString("fr-BE"))+' · '+(t.traite?"✅ Traité":"À traiter")+'</p><p style="white-space:pre-wrap">'+esc(t.contenu)+'</p>'+(t.photo_path?'<button type="button" class="btn ghost" data-fk-retour-photo="'+esc(t.photo_path)+'">📷 Voir la photo</button>':'')+(isResp()?'<button type="button" class="sig" data-fk-retour-traiter="'+esc(t.id)+'" data-etat="'+String(t.traite)+'">'+(t.traite?"Rouvrir":"✅ Marquer traité")+'</button>':'')+'</div>').join("")||'<p class="hint">Aucun retour pour le moment.</p>');
+    }catch(err){if(v===fkRetourVersion)msg.textContent="Impossible de charger les retours : "+(err.message||err);}
+  }
+  function ouvrirFkRetour(id,type="materiel"){
+    if(apercuMembre||!myMember()&&!DEMO)return;
+    const ev=events.find(e=>String(e.id)===String(id));if(!fkRetourEligible(ev))return;
+    fermerFkRetour();fkRetourEv=ev;$("fkRetoursEvtTitre").textContent=(ev.titre||"Événement")+" · "+fmtLong(ev.date);
+    $("fkRetoursEvtForm").reset();$("fkRetourType").value=type==="bilan"?"bilan":"materiel";$("fkRetourMsg").textContent="";$("fkRetourListe").innerHTML='<p class="hint">Chargement…</p>';
+    $("fkRetoursEvtBg").classList.remove("hidden");document.body.style.overflow="hidden";chargerFkRetour();
+  }
+  $("fkRetourClose").onclick=fermerFkRetour;
+  $("fkRetourRefresh").onclick=chargerFkRetour;
+  $("fkRetoursEvtBg").addEventListener("click",e=>{if(e.target.id==="fkRetoursEvtBg")fermerFkRetour();});
+  $("fkRetoursEvtForm").onsubmit=async e=>{
+    e.preventDefault();if(!fkRetourEv||fkRetourBusy||apercuMembre)return;
+    const ev=fkRetourEv,v=fkRetourVersion,msg=$("fkRetourMsg"),contenu=$("fkRetourTexte").value.trim(),type=$("fkRetourType").value,file=$("fkRetourPhoto").files[0];
+    if(!contenu)return;if(DEMO||!navigator.onLine||!currentUser?.id){msg.textContent="Connecte-toi pour envoyer le retour.";return;}
+    let path=null,uploaded=false;fkRetourBusy=true;const b=e.target.querySelector("button");b.disabled=true;msg.textContent="Envoi…";
+    try{
+      if(file){const blob=await reduirePhoto(file,1600);path=currentUser.id+"/"+(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2))+".jpg";const {error}=await sb.storage.from("retours-evenements").upload(path,blob,{contentType:"image/jpeg"});if(error)throw error;uploaded=true;}
+      const {error}=await sb.from("retours_internes_evenements").insert({evenement_id:ev.id,type,contenu,photo_path:path});if(error)throw error;
+      if(v===fkRetourVersion){$("fkRetourTexte").value="";$("fkRetourPhoto").value="";msg.textContent="✅ Retour enregistré.";await chargerFkRetour();}
+    }catch(err){if(uploaded)try{await sb.storage.from("retours-evenements").remove([path]);}catch(_){}if(v===fkRetourVersion)msg.textContent="Envoi non enregistré : "+(err.message||err);}
+    finally{if(v===fkRetourVersion){fkRetourBusy=false;b.disabled=false;}}
+  };
+  $("fkRetourListe").addEventListener("click",async e=>{
+    const ph=e.target.closest("[data-fk-retour-photo]"),tr=e.target.closest("[data-fk-retour-traiter]");if(!ph&&!tr)return;
+    try{if(ph){const {data,error}=await sb.storage.from("retours-evenements").createSignedUrl(ph.dataset.fkRetourPhoto,300);if(error)throw error;const dlg=document.createElement("dialog");dlg.style.cssText="max-width:92vw;max-height:90vh;padding:8px;border:0;border-radius:12px";const img=document.createElement("img");img.src=data.signedUrl;img.style.cssText="max-width:80vw;max-height:75vh;object-fit:contain;display:block";const b=document.createElement("button");b.className="btn primary";b.textContent="Fermer";b.onclick=()=>dlg.close();dlg.append(img,b);document.body.appendChild(dlg);dlg.addEventListener("close",()=>dlg.remove(),{once:true});dlg.showModal();}
+      else if(isResp()){tr.disabled=true;const {error}=await sb.from("retours_internes_evenements").update({traite:tr.dataset.etat!=="true"}).eq("id",tr.dataset.fkRetourTraiter).select("id").single();if(error)throw error;await chargerFkRetour();}
+    }catch(err){$("fkRetourMsg").textContent=err.message||String(err);if(tr)tr.disabled=false;}
+  });
+  document.addEventListener("click",e=>{
+    const b=e.target.closest("[data-fk-retour]");if(!b)return;e.stopPropagation();
+    if(!$("jourBg").classList.contains("hidden"))closeJour();
+    ouvrirFkRetour(b.dataset.fkRetour,b.dataset.fkRetourType);
+  },true);
+  document.addEventListener("click",e=>{if(!e.target.closest("[data-fk-pointage]"))return;e.stopPropagation();if(!$("jourBg").classList.contains("hidden"))closeJour();document.querySelector('.tab[data-view="pt"]')?.click();},true);
 
   function renderMagicAdminWelcome() {
     const box = $("magicAdminWelcome"); if (!box) return;
@@ -6288,6 +6341,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         <div class="hint" style="text-transform:capitalize;margin:0">${esc(fmtLong(ev.date))}</div>${cd ? `<span class="cd">${cd}</span>` : ""}</div>
       ${missionHtml}
       ${fkMontageEligible(ev)?`<button type="button" class="btn primary" data-fk-montage="${esc(ev.id)}" style="width:100%;margin:8px 0">🛠️ Tâches de montage de l’équipe</button>`:""}
+      ${fkRetourEligible(ev)?`<button type="button" class="btn ghost" data-fk-retour="${esc(ev.id)}" style="width:100%;margin:6px 0">📝 Signalement matériel / bilan interne</button>`:""}
       ${!["montage","repetition"].includes(ev.type_evenement) && maMission && estRoleCostume(maMission) ? `<div class="blk"><h4>👗 Mes tenues pour cette date</h4>${mesPieces || "Aucune pièce encodée pour ce personnage."}<br><button type="button" class="btn ghost" data-cost-assign="${esc(ev.id)}" style="margin-top:9px">👗 Voir / choisir mes tenues</button></div>` : ""}
       <div class="go">
         <a href="https://waze.com/ul?q=${adr}&navigate=yes" target="_blank" rel="noopener"><span>🧭</span>Waze</a>
@@ -8663,7 +8717,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const avenir=tous.filter(e=>e.statut!=="termine"&&e.date>=t).sort((a,b)=>a.date.localeCompare(b.date));
     const l=evtsPeriode==="passes"?passes:avenir;
     for(const b of $("evtsOnglets").querySelectorAll("[data-evts-periode]")){const p=b.dataset.evtsPeriode;b.setAttribute("aria-pressed",String(p===evtsPeriode));b.textContent=p==="passes"?`Événements passés (${passes.length})`:`À venir (${avenir.length})`;}
-    const outils = {"resa":["🎟️","Réservations"],"caisse":["🛒","Caisse"],"tourn":["🔄","Tournante"],"der":["📜","Déroulé"],"livre":["📖","Livre d’or"],"bilan":["📊","Bilan"],"prep":["📋","Vérifications"],"montage":["🛠️","Montage"],"borne":["📟","Borne"],"fiche":["📝","Fiche"],"dup":["📋","Dupliquer"]};
+    const outils = {"resa":["🎟️","Réservations"],"caisse":["🛒","Caisse"],"tourn":["🔄","Tournante"],"der":["📜","Déroulé"],"livre":["📖","Livre d’or"],"bilan":["📊","Bilan"],"prep":["📋","Vérifications"],"montage":["🛠️","Montage"],"retours":["📝","Retours internes"],"borne":["📟","Borne"],"fiche":["📝","Fiche"],"dup":["📋","Dupliquer"]};
     const grille = (ev, noms) => '<div class="evt-tiles" style="margin-top:8px">' + noms.map(n => {
       const [icone, titre] = outils[n];
       return `<button type="button" class="evt-tile" data-qt="${n}" data-id="${esc(ev.id)}"><span>${icone}</span>${titre}</button>`;
@@ -8671,7 +8725,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("evtsBody").innerHTML = l.length ? l.map(e => {
       const fini = e.statut === "termine" || e.date < todayISO();
       return `<div class="mine-head" style="margin-bottom:10px"><b>${esc(e.titre || "Événement")}</b><br><small style="text-transform:capitalize">${esc(fmtLong(e.date))}${e.heure_debut ? " · " + hhmm(e.heure_debut) : ""}</small><br>${fini ? (()=>{const p=placesDispo(e);return p?`<span class="evt-places">🎟️ ${p.reservees}/${p.capacite} places réservées</span>`:`<span class="hint">🎟️ Réservations : actualisation…</span>`;})() : placesResume(e)}
-      ${fini ? grille(e, ["resa","livre","caisse","bilan","prep"]) + '<details><summary>Autres outils</summary>' + grille(e, ["montage","tourn","der","borne","fiche","dup"]) + '</details>' : grille(e, Object.keys(outils))}</div>`;
+      ${fini ? grille(e, ["resa","livre","caisse","bilan","retours","prep"]) + '<details><summary>Autres outils</summary>' + grille(e, ["montage","tourn","der","borne","fiche","dup"]) + '</details>' : grille(e, Object.keys(outils))}</div>`;
     }).join("")
       : `<p class="hint">${evtsPeriode==="passes"?"Aucun événement passé dans l’agenda.":"Aucun événement à venir dans l’agenda."}</p>`;
   }
@@ -8689,7 +8743,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   $("evtsClose").onclick = closeEvts; $("evtsBg").addEventListener("click", (e) => { if (e.target.id === "evtsBg") closeEvts(); });
   $("evtsBody").addEventListener("click", (e) => {
     const b = e.target.closest("[data-qt]"); if (!b) return; const id = b.dataset.id, ev = events.find(x => String(x.id) === id); closeEvts();
-    ({ dup:()=>ouvrirFkDup(id), montage:()=>ouvrirFkMontage(id), prep:()=>ouvrirFkPrep(id), livre: () => ouvrirLivreEvenement(id), resa: () => openResa(id), caisse: () => openCaisse(id), tourn: () => openTournante(id), der: () => openDeroule(id), bilan: () => openBilan(id), borne: () => ouvrirBorne(ev), fiche: () => openForm(ev) })[b.dataset.qt]();
+    ({ dup:()=>ouvrirFkDup(id), retours:()=>ouvrirFkRetour(id,ev?.date<todayISO()?"bilan":"materiel"), montage:()=>ouvrirFkMontage(id), prep:()=>ouvrirFkPrep(id), livre: () => ouvrirLivreEvenement(id), resa: () => openResa(id), caisse: () => openCaisse(id), tourn: () => openTournante(id), der: () => openDeroule(id), bilan: () => openBilan(id), borne: () => ouvrirBorne(ev), fiche: () => openForm(ev) })[b.dataset.qt]();
   });
   $("gEvts").onclick = openEvts;
   $("gRegie").onclick = () => document.querySelector('.tab[data-view="regie"]')?.click();
@@ -15495,7 +15549,7 @@ ${url}
         ${billetsExternes?"":'<button type="button" data-regie-action="rentabilite">📈 Rentabilité</button>'}
         <button type="button" data-regie-action="suivi">📊 Suivi des ventes</button>
         <button type="button" data-regie-action="caisse">🛒 Ouvrir la caisse</button>
-        <button type="button" data-regie-action="prep">📋 Vérifications</button><button type="button" data-regie-action="montage">🛠️ Montage</button>
+        <button type="button" data-regie-action="prep">📋 Vérifications</button><button type="button" data-regie-action="montage">🛠️ Montage</button><button type="button" data-regie-action="retours">📝 Retours internes</button>
         <button type="button" data-regie-action="fiche">📝 Fiche de l'événement</button>
         <button type="button" data-regie-action="equipe">👥 Équipe</button>
         <button type="button" data-regie-action="chat">💬 Chat</button>
@@ -15521,9 +15575,9 @@ ${url}
 `;
     const phase=ev.statut==="annule"?"annule":(ev.statut==="termine"||ev.date<todayISO())?"apres":ev.date===todayISO()?"jour":"avant";
     const ordres={
-      avant:["reservations","montage","prep","fiche","equipe","deroule","caisse","accueil","tournante","suivi","rentabilite","livre","chat","notif"],
-      jour:["montage","accueil","caisse","tournante","deroule","equipe","reservations","suivi","fiche","chat","notif","livre","rentabilite"],
-      apres:["rentabilite","prep","montage","suivi","livre","fiche","reservations","caisse","equipe","deroule","accueil","tournante","chat","notif"],
+      avant:["reservations","montage","retours","prep","fiche","equipe","deroule","caisse","accueil","tournante","suivi","rentabilite","livre","chat","notif"],
+      jour:["montage","accueil","caisse","retours","tournante","deroule","equipe","reservations","suivi","fiche","chat","notif","livre","rentabilite"],
+      apres:["rentabilite","retours","prep","montage","suivi","livre","fiche","reservations","caisse","equipe","deroule","accueil","tournante","chat","notif"],
       annule:["fiche","reservations","equipe","suivi","rentabilite","livre","caisse","accueil","tournante","deroule","chat","notif"]
     };
     const actions=zone.querySelector(".regie-actions"), bloc=actions?.closest(".regie-block"), grille=zone.querySelector(".regie-grid");
@@ -15588,6 +15642,7 @@ ${url}
         case "livre": await ouvrirLivreEvenement(ev.id);break;
         case "prep":ouvrirFkPrep(ev.id);break;
         case "montage":ouvrirFkMontage(ev.id);break;
+        case "retours":ouvrirFkRetour(ev.id,ev.date<todayISO()?"bilan":"materiel");break;
         case "reservations": await openResa(ev.id,"liste");break;
         case "suivi": {
           await openCaisse(ev.id);
