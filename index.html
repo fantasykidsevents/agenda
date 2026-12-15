@@ -15342,7 +15342,11 @@ ${url}
   function ptCle(p){const ev=events.find(e=>String(e.id)===String(p.evenement_id));return ev?ptCleEv(ev):p.evenement_id?"id|"+p.evenement_id:"sans|"+iso(new Date(p.debut));}
   function ptCycleEv(cle){return events.filter(e=>e.statut!=="annule"&&["evenement","montage","repetition"].includes(e.type_evenement)&&ptCleEv(e)===cle);}
   function ptNomCycle(cle){const evs=ptCycleEv(cle),ev=evs.find(e=>e.type_evenement==="evenement"&&!/montage|rangement|démontage/i.test(e.titre||""))||evs[0];return ev?ev.titre||"Événement":cle.startsWith("sans|")?"Non rattaché · "+cle.slice(5):"Événement non disponible";}
-  function ptCycleActif(cle){return !!cle&&ptCycleEv(cle).some(e=>e.date>=todayISO());}
+  let ptClotures=new Set();
+  function ptCycleFerme(cle){const evs=ptCycleEv(cle);return evs.length>0&&evs.every(e=>ptClotures.has(String(e.id)));}
+  function ptCycleActif(cle){return !!cle&&!ptCycleFerme(cle)&&ptCycleEv(cle).some(e=>e.date>=todayISO());}
+  async function ptLireClotures(){if(DEMO)return;const {data,error}=await sb.from("pointages_clotures").select("evenement_id");if(error)throw error;ptClotures=new Set((data||[]).map(x=>String(x.evenement_id)));}
+
   function ptCyclePersonnel(nom){
     const ev=evDuJourPour(nom);if(ev)return ptCleEv(ev);
     const p=pointages.find(x=>normName(x.prenom)===normName(nom)&&ptCycleActif(ptCle(x)));return p?ptCle(p):"";
@@ -15406,7 +15410,7 @@ ${url}
   };
   async function ptReload() {
     const depuis = iso(new Date(new Date().getFullYear() - 1, 0, 1)) + "T00:00:00";
-    try { pointages = await ptStore.list(depuis); } catch (e) { console.error(e); if(!isResp())pointages=[]; }
+    try { await ptLireClotures(); pointages = await ptStore.list(depuis); } catch (e) { console.error(e); if(!isResp())pointages=[]; }
     try { pinsResp = await ptStore.pins(); } catch (e) { pinsResp = {}; }
     if (view === "pt") renderPtVue();
     if (view === "stats") renderStats();
@@ -15606,7 +15610,7 @@ ${url}
   // ⏱️ Le pointage ne sert que pour les ÉVÉNEMENTS (pas les animations d'anniversaire)
   const estMontage = e => e.type_evenement === "montage" || e.type_evenement === "repetition" && /\bmontage\b/i.test(e.titre || "");
   function entreePointageOuverte(ev) {
-    if (!ev || ev.statut === "annule") return false;
+    if (!ev || ev.statut === "annule" || ptClotures.has(String(ev.id))) return false;
     const parties = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {timeZone:"Europe/Brussels",year:"numeric",month:"2-digit",day:"2-digit",weekday:"short",hour:"2-digit",hourCycle:"h23"}).formatToParts(new Date()).map(p => [p.type,p.value]));
     if (ev.date !== parties.year+"-"+parties.month+"-"+parties.day) return false;
     if (parties.weekday === "Sun") return +parties.hour >= 18 && (ev.type_evenement === "evenement" || (ev.type_evenement === "repetition" && /rangement|démontage/i.test(ev.titre)));
@@ -15729,6 +15733,27 @@ ${url}
 
   // --- Gestion (📊 Chiffres, responsables) ---
   let ptListe = [];
+  function ptDimanches(cle){return ptCycleEv(cle).filter(e=>e.type_evenement==="evenement"&&parseISO(e.date).getDay()===0);}
+  function ptCalculPanel(cle,liste){
+    if(!cle||!ptCycleEv(cle).length)return "";
+    const dimanches=ptDimanches(cle);
+    const noms=[...new Set([...liste.map(p=>p.prenom),...dimanches.flatMap(e=>anims(e))])].sort((a,b)=>a.localeCompare(b,"fr"));
+    const fixes=new Set(dimanches.flatMap(e=>anims(e)).map(normName));
+    const points=noms.map(n=>liste.filter(p=>normName(p.prenom)===normName(n)&&p.fin).reduce((s,p)=>s+pointsDe(p),0));
+    const ferme=ptCycleFerme(cle);
+    return '<details class="pt-det" data-pt-calcul><summary>💶 Calcul des rémunérations</summary><p class="hint">Aperçu : 25 € par participant du dimanche confirmé + part proportionnelle des 100 € et de 10 % du bénéfice. Vérifie les bénéficiaires du forfait et le bénéfice net avant paiement. '+(ferme?'Points figés.':'Points provisoires : clôture recommandée.')+'</p><label>Bénéfice net de l’événement (€)<input type="number" step="0.01" data-pt-benefice placeholder="À vérifier dans le bilan"></label><p class="hint">Cocher le forfait uniquement pour les membres ayant effectivement assuré la prestation.</p>'+noms.map((n,i)=>'<label style="display:flex;align-items:center;gap:8px;margin:6px 0"><input type="checkbox" data-pt-fixe="'+i+'" '+(fixes.has(normName(n))?'checked':'')+'> '+esc(n)+' · '+points[i]+' ⭐ <span data-pt-montant="'+i+'" style="margin-left:auto">—</span></label>').join("")+'<div data-pt-resultat class="hint" style="margin-top:8px"></div></details>';
+  }
+  function ptCalculer(el,cle){
+    const liste=pointages.filter(p=>ptCle(p)===cle),dimanches=ptDimanches(cle);
+    const noms=[...new Set([...liste.map(p=>p.prenom),...dimanches.flatMap(e=>anims(e))])].sort((a,b)=>a.localeCompare(b,"fr"));
+    const pts=noms.map(n=>liste.filter(p=>normName(p.prenom)===normName(n)&&p.fin).reduce((s,p)=>s+pointsDe(p),0)),total=pts.reduce((s,n)=>s+n,0);
+    const inp=el.querySelector("[data-pt-benefice]"),benef=inp.valueAsNumber,ok=inp.value!==""&&Number.isFinite(benef);
+    const cag=100+Math.max(0,ok?benef:0)*.10,centimes=Math.round(cag*100);
+    const parts=pts.map(n=>total?Math.floor(centimes*n/total):0),reste=total?centimes-parts.reduce((s,n)=>s+n,0):0;
+    const ordre=pts.map((n,i)=>({i,r:total?(centimes*n)%total:0})).filter(x=>pts[x.i]>0).sort((a,b)=>b.r-a.r||a.i-b.i);for(let i=0;i<reste;i++)parts[ordre[i%ordre.length].i]++;
+    let somme=0;noms.forEach((n,i)=>{const fixe=el.querySelector('[data-pt-fixe="'+i+'"]')?.checked?2500:0,m=(fixe+parts[i])/100;somme+=m;el.querySelector('[data-pt-montant="'+i+'"]').textContent=ok?euro(m):"—";});
+    el.querySelector("[data-pt-resultat]").textContent=ok?total?total+" points · cagnotte "+euro(centimes/100)+" · total équipe "+euro(somme):"Aucun point : cagnotte non répartie. Forfaits : "+euro(somme):"Indique le bénéfice net pour calculer les montants.";
+  }
   function panelPointages(debut, fin, an) {
     const groupes=ptGroupes(debut,fin),periode=debut+"|"+fin;let cle=ptChoixCycles.get(periode);if(!groupes.some(g=>g[0]===cle))cle=groupes[0]?.[0]||"";ptChoixCycles.set(periode,cle);
     ptListe=cle?pointages.filter(p=>ptCle(p)===cle):[];
@@ -15738,9 +15763,9 @@ ${url}
       if (p.fin && p.paye_le) par[k].pointsPayes += pointsDe(p);
       par[k].ms += msDe(p); par[k].pts += pointsDe(p); par[k].n++; if (p.fin && !p.paye_le) { par[k].nonPayes += pointsDe(p); par[k].ids.push(p.id); } });
     const noms = Object.keys(par).sort((a, b) => par[b].pts - par[a].pts);
-    const totNP = noms.reduce((t, n) => t + par[n].nonPayes, 0);
+    const totNP = noms.reduce((t, n) => t + par[n].nonPayes, 0),ferme=ptCycleFerme(cle),evs=ptCycleEv(cle);
     return `<div class="panel" data-pt-panel data-pt-cycle="${esc(cle)}" data-pt-periode="${esc(periode)}" data-pt-an="${an?"1":"0"}"><h3>⏱️ Pointages par événement</h3><label>Événement<select data-pt-choix>${groupes.map(([k,d])=>`<option value="${esc(k)}" ${k===cle?"selected":""}>${esc(ptNomCycle(k))} · ${esc(fmtLong(d))}</option>`).join("")||'<option value="">Aucun événement avec pointage</option>'}</select></label>
-      <div class="actions" style="margin:0 0 10px;justify-content:flex-start"><button type="button" class="btn ghost" data-pt-borne>📟 Ouvrir la borne</button><button type="button" class="btn ghost" data-pt-add>➕ Ajouter</button><button type="button" class="btn ghost" data-pt-csv>⬇️ Export</button></div>
+      <div class="actions" style="margin:0 0 10px;justify-content:flex-start"><button type="button" class="btn ghost" data-pt-borne>📟 Ouvrir la borne</button>${!ferme?'<button type="button" class="btn ghost" data-pt-add>➕ Ajouter</button>':""}<button type="button" class="btn ghost" data-pt-csv>⬇️ Export</button>${cle&&evs.length&&!ferme?'<button type="button" class="btn primary" data-pt-cloturer>🔒 Clôturer les pointages</button>':""}</div>${ferme?'<div class="alert-bar">🔒 Pointages clôturés · heures et points figés</div>':""}${ptCalculPanel(cle,ptListe)}
       ${totNP && !v ? `<div class="alert-bar gold" style="margin:0 0 8px">⭐ ${totNP} points à payer</div>` : totNP ? `<div class="alert-bar gold" style="margin:0 0 8px">⭐ ${totNP} points à payer = <b>${euro(totNP * v)}</b></div>` : ""}
       ${noms.length ? noms.map(n => `<div class="pt-pers"><div><b style="border-left:5px solid ${couleurDe(n)};padding-left:8px">${esc(n)}</b>
           <small>${dureeTxt(par[n].ms)} · ${par[n].n} pointage${par[n].n > 1 ? "s" : ""}</small></div>
@@ -15752,7 +15777,7 @@ ${url}
         const ev = p.evenement_id ? events.find(x => String(x.id) === String(p.evenement_id)) : null;
         return `<div class="pt-ligne"><div><b>${esc(p.prenom)}</b> · ${new Date(p.debut).toLocaleDateString("fr-BE", { day: "numeric", month: "short" })}
           <small>${hTxt(p.debut)} → ${p.fin ? hTxt(p.fin) : "en cours"} · ${dureeTxt(msDe(p))}${p.fin ? ` · ${pointsDe(p)} ⭐` : ""}${ev ? " · " + esc(ev.titre || "") : ""}${p.source === "manuel" ? " · ✍️" : p.source === "borne" ? " · 📟" : ""}${p.paye_le ? " · ✅ payé" : ""}</small></div>
-          <button type="button" class="x" data-pt-ed="${esc(p.id)}">✏️</button></div>`; }).join("")}</details>` : ""}</div>`;
+          ${!ferme?`<button type="button" class="x" data-pt-ed="${esc(p.id)}">✏️</button>`:""}</div>`; }).join("")}</details>` : ""}</div>`;
   }
   function formPointage(p,cle="") {
     $("ptfTitre").textContent = p ? "Modifier le pointage" : "Ajouter un pointage";
@@ -15779,11 +15804,14 @@ ${url}
   };
   $("ptfDel").onclick = async () => { const b = $("ptfDel"); if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Sûr ?"; setTimeout(() => { b.dataset.sure = ""; b.textContent = "Supprimer"; }, 3000); return; }
     try { await ptStore.supprimer($("ptfBg").dataset.id); $("ptfBg").classList.add("hidden"); toast("Pointage supprimé"); ptReload(); } catch (err) { $("ptfErr").textContent = "Erreur : " + (err.message || err); } };
+  document.addEventListener("input",e=>{if(!e.target.matches("[data-pt-benefice],[data-pt-fixe]"))return;const el=e.target.closest("[data-pt-calcul]"),panel=el?.closest("[data-pt-panel]");if(panel&&isResp())ptCalculer(el,panel.dataset.ptCycle);});
   document.addEventListener("change",e=>{const sel=e.target.closest("[data-pt-choix]"),panel=sel?.closest("[data-pt-panel]");if(!panel||!isResp())return;const [debut,fin]=panel.dataset.ptPeriode.split("|");ptChoixCycles.set(panel.dataset.ptPeriode,sel.value);panel.outerHTML=panelPointages(debut,fin,panel.dataset.ptAn==="1");});
   document.addEventListener("click", async (e) => {
     if (!isResp() || !e.target.closest("#statsBody, #ptRecap")) return;
     const panel=e.target.closest("[data-pt-panel]"),cle=panel?.dataset.ptCycle||"",liste=cle?pointages.filter(p=>ptCle(p)===cle):[];
     if (e.target.closest("[data-pt-borne]")) return ouvrirBorne(null);
+    const clot=e.target.closest("[data-pt-cloturer]");
+    if(clot){const ev=ptCycleEv(cle)[0];if(!ev||DEMO)return toast("Clôture disponible en ligne.");if(liste.some(p=>!p.fin))return toast("Des membres sont encore pointés.");if(!confirm("Clôturer définitivement les pointages de "+ptNomCycle(cle)+" ? Les heures et points ne seront plus modifiables."))return;clot.disabled=true;try{const {data,error}=await sb.rpc("cloturer_pointages_evenement",{p_ev:ev.id});if(error)throw error;await ptReload();toast("🔒 "+data+" pointage(s) figé(s).");}catch(err){toast(err.message||String(err));clot.disabled=false;}return;}
     if (e.target.closest("[data-pt-add]")) return formPointage(null,cle);
     const ed = e.target.closest("[data-pt-ed]"); if (ed) return formPointage(pointages.find(p => String(p.id) === ed.dataset.ptEd));
     const py = e.target.closest("[data-pt-payer]");
