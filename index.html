@@ -2287,7 +2287,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     <div id="evtTools" class="hidden">
       <div class="evt-tools-t" id="evtToolsTitre">🎪 Outils de l'événement</div>
       <button type="button" class="btn primary" id="evtRegieDirect" style="width:100%;margin-bottom:8px">🎛️ Ouvrir la régie de cet événement</button>
-      <div class="evt-tiles"><button type="button" class="evt-tile" id="evtResa"><span>🎟️</span>Réservations & tables</button><button type="button" class="evt-tile" id="evtCaisse"><span>🛒</span>Caisse</button><button type="button" class="evt-tile" id="evtTourn"><span>🔄</span>Tournante</button><button type="button" class="evt-tile" id="evtDer"><span>📜</span>Déroulé</button><button type="button" class="evt-tile" id="evtBilan"><span>📊</span>Bilan</button><button type="button" class="evt-tile" id="evtBorne"><span>📟</span>Borne pointage</button><button type="button" class="evt-tile" id="evtDup"><span>📅</span>Jour suivant</button></div>
+      <div class="evt-tiles"><button type="button" class="evt-tile" id="evtResa"><span>🎟️</span>Réservations & tables</button><button type="button" class="evt-tile" id="evtCaisse"><span>🛒</span>Caisse</button><button type="button" class="evt-tile" id="evtTourn"><span>🔄</span>Tournante</button><button type="button" class="evt-tile" id="evtLivre"><span>📖</span>Livre d’or</button><button type="button" class="evt-tile" id="evtDer"><span>📜</span>Déroulé</button><button type="button" class="evt-tile" id="evtBilan"><span>📊</span>Bilan</button><button type="button" class="evt-tile" id="evtBorne"><span>📟</span>Borne pointage</button><button type="button" class="evt-tile" id="evtDup"><span>📅</span>Jour suivant</button></div>
     </div>
     <input type="hidden" id="equipe_detail" />
 
@@ -3000,6 +3000,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     </div>
   </div>
 </div>
+<div id="livreBg" class="sheet-bg hidden"><div class="sheet" style="max-width:760px"><div class="grab"></div><h2 id="livreTitre">📖 Livre d’or</h2><div id="livreZone"></div><div class="actions"><button type="button" class="btn primary" id="livreClose">Fermer</button></div></div></div>
 <div id="tournBg" class="sheet-bg hidden"><div class="sheet"><div class="grab"></div><div id="tournBody"></div><div class="actions"><button type="button" class="btn ghost" id="tournReset">Remettre à zéro</button><button type="button" class="btn primary" id="tournClose">Fermer</button></div></div></div>
 <div id="recapBg" class="sheet-bg hidden"><div class="sheet"><div class="grab"></div><div id="recapBody"></div><div class="actions"><button type="button" class="btn primary" id="recapClose">Fermer</button></div></div></div>
 <div id="bilanBg" class="sheet-bg hidden"><div class="sheet"><div class="grab"></div><div id="bilanBody"></div><div class="actions"><button type="button" class="btn primary" id="bilanClose">Fermer</button></div></div></div>
@@ -5192,7 +5193,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const ordre={
       avant:["evtResa","evtDer","evtDup","evtCaisse","evtTourn","evtBorne","evtBilan"],
       jour:["evtResa","evtTourn","evtCaisse","evtBorne","evtDer","evtBilan","evtDup"],
-      apres:["evtBilan","evtResa","evtCaisse","evtDer","evtTourn","evtBorne","evtDup"],
+      apres:["evtLivre","evtBilan","evtResa","evtCaisse","evtDer","evtTourn","evtBorne","evtDup"],
       annule:["evtResa","evtBilan","evtDer","evtCaisse","evtTourn","evtBorne","evtDup"]
     };
     $("evtToolsTitre").textContent=({avant:"🎪 Préparation",jour:"🎪 Jour J",apres:"🎪 Bilan et suivi",annule:"🎪 Événement annulé"})[phase];
@@ -5281,6 +5282,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("evtBilan").classList.toggle("hidden", !(ev && ev.type_evenement === "evenement" && !estNM(ev)));
     $("evtTourn").classList.toggle("hidden", !(ev && ev.type_evenement === "evenement" && !estNM(ev)));
     $("evtDer").classList.toggle("hidden", !(ev && ev.type_evenement === "evenement" && !estNM(ev)));
+    $("evtLivre").classList.toggle("hidden", !(ev && ev.type_evenement === "evenement" && !estNM(ev)));
     if(resp&&ev&&ev.type_evenement==="evenement")organiserOutilsFiche(ev);
     if (!resp) $("delBtn").classList.add("hidden");
     if (!gest) { $("delBtn").classList.add("hidden"); $("formTitle").textContent = $("type_evenement").value === "montage" ? "Détails du montage" : $("type_evenement").value === "repetition" ? "Détails de la répétition" : $("type_evenement").value === "contrat_pro" ? "Détails du contrat pro" : estEvt() ? "Détails de l'événement" : "Détails de l'animation"; $("cancelBtn").textContent = "Fermer"; }
@@ -10120,14 +10122,29 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     }
     if (isResp()) { try { resasTout = await resaStore.tout(); } catch (e) { resasTout = resas; } if(resaEv) visitesFamille=indexVisites(resasTout,events,resaEv); }
   }
+  let livreEv=null, livreResas=[], livreLecture=0;
   async function ouvrirLivreEvenement(id) {
-    if (!isResp()) return;
-    await openResa(id, "liste");
-    const menu = $("livreMenu");
-    if (!menu || String(resaEv?.id) !== String(id)) return;
-    menu.open = true;
-    menu.scrollIntoView({block:"start"});
+    if(!isResp())return;
+    const ev=events.find(e=>String(e.id)===String(id)&&e.type_evenement==="evenement"&&!estNM(e));
+    if(!ev)return;
+    const lecture=++livreLecture;
+    livreEv=ev;livreResas=[];
+    $("livreTitre").textContent="📖 Livre d’or · "+(ev.titre||"Événement");
+    $("livreZone").innerHTML='<p class="hint">Chargement…</p>';
+    $("livreBg").classList.remove("hidden");document.body.style.overflow="hidden";
+    $("livreBg").querySelector(".sheet").scrollTop=0;
+    try{const R=await resaStore.list(ev.id);if(lecture!==livreLecture||livreEv!==ev)return;livreResas=R;}
+    catch(err){if(lecture!==livreLecture||livreEv!==ev)return;}
+    await panneauLivre(ev);
   }
+  function fermerLivre(){
+    if(!$("resaMailBg").classList.contains("hidden"))return;
+    ++livreLecture;livreEv=null;livreResas=[];
+    $("livreBg").classList.add("hidden");$("livreZone").textContent="";
+    document.body.style.overflow=$("resaBg").classList.contains("hidden")?"":"hidden";
+  }
+  $("livreClose").onclick=fermerLivre;
+  $("livreBg").addEventListener("click",e=>{if(e.target.id==="livreBg")fermerLivre();});
   async function openResa(evId, onglet) {
     const ev = events.find(e => String(e.id) === String(evId)); if (!ev || !isResp()) return;   // tablette d'accueil : responsables uniquement
     resaEv = ev; resaTab = onglet || (isResp() ? "liste" : "accueil"); resaSel = null; resaFiltre = ""; resaVerifier = false;
@@ -10139,6 +10156,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   const closeResa = () => { $("resaBg").classList.add("hidden"); document.body.style.overflow = ""; resaEv = null; };
   $("resaClose").onclick = closeResa;
   $("evtResa").onclick = () => { if (editingId) { const id = editingId; closeForm(); openResa(id); } };
+  $("evtLivre").onclick=()=>{if(editingId&&isResp()){const id=editingId;closeForm();ouvrirLivreEvenement(id);}};
   document.addEventListener("click", (e) => { const b = e.target.closest("[data-resa-accueil]"); if (b) { e.stopPropagation(); const id = b.dataset.resaAccueil; if (typeof closeJour === "function") closeJour(); openResa(id, "accueil"); } }, true);
   $("resaTabs").addEventListener("change", (e) => { resaTab = e.target.value; resaSel = null; renderResa(); });
 
@@ -10262,7 +10280,6 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <div class="row" style="align-items:end"><div><label for="resaPrix">Prix par place (€)</label><input id="resaPrix" type="text" inputmode="decimal" value="${prixPlace(ev) ? String(prixPlace(ev)).replace(".", ",") : ""}" placeholder="0,00" /></div>
         <div><small class="hint">Acompte 50 % = ${euro(prixPlace(ev) / 2)} / place</small></div></div>
       <div class="after-btns" style="margin:8px 0"><button type="button" class="sig enc" id="resaNew">➕ Nouvelle réservation</button><button type="button" class="sig photo" id="resaColler">📋 Coller un message</button><button type="button" class="sig enc" id="resaMailOpen">💌 Mail aux participants</button><button type="button" class="sig enc" id="resaRappelOpen">🔔 Relancer les acomptes</button></div>
-      <details class="panel" style="padding:12px;margin:10px 0" id="livreMenu"><summary style="font-weight:800;cursor:pointer">📖 Livre d’or et remerciements</summary><div id="livreZone"></div></details>
       <div class="after-btns" style="margin:8px 0">
         <button type="button" class="sig" id="resaExportAccueil">🖨️ Export accueil</button>
         <button type="button" class="sig" id="resaVerifier" aria-pressed="${resaVerifier}">${resaVerifier ? "Toutes les réservations" : "Réservations à vérifier"} (${C.filter(({r,c}) => raisonsResa(r,c,C).length).length})</button>
@@ -10294,7 +10311,6 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("resaPrix").onchange = async () => { const v = num($("resaPrix").value); try { await store.patch(ev.id, { resa_prix: v || null }); ev.resa_prix = v || null; renderResa(); toast("💶 Prix enregistré"); } catch (err) { toast(erreurReseau(err) ? "📶 Pas de réseau : changez le prix quand le réseau revient" : "Erreur : " + (err.message || err)); } };
     $("resaNew").onclick = () => openResaForm(null);
     $("resaColler").onclick = () => openResaForm(null, true);
-    $("livreMenu").ontoggle=e=>{if(e.target.open)panneauLivre(ev)};
     $("resaMailOpen").onclick = () => openResaMail();
     $("resaRappelOpen").onclick = () => openResaMail(true);
     renderListeAttenteResa();
@@ -10417,13 +10433,13 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <p>${retours.length?Math.round(100*oui/retours.length)+" % souhaitent revenir ("+oui+"/"+retours.length+" réponses)":"Aucune réponse sur le retour"}</p></div>`;
   }
   function choixReservationAvis(m) {
-    const correspondances = resas.filter(r => normName(r.nom) === normName(m.signature));
+    const correspondances = livreResas.filter(r => normName(r.nom) === normName(m.signature));
     const suggestion = correspondances.length === 1 ? correspondances[0].id : "";
-    const options = resas.map(r => {
+    const options = livreResas.map(r => {
       const libelle = [r.nom, r.email || r.telephone, r.places + " place(s)"].filter(Boolean).join(" · ");
       return `<option value="${esc(r.id)}" ${r.id === (m.reservation_id || suggestion) ? "selected" : ""}>${esc(libelle)}</option>`;
     }).join("");
-    const famille = resas.find(r => r.id === m.reservation_id);
+    const famille = livreResas.find(r => r.id === m.reservation_id);
     return `<details><summary>${famille ? "Réservation · " + esc(famille.nom) : "Rattacher à une réservation"}</summary>
       <form data-lier-avis="${esc(m.id)}"><label>Famille de cet événement<select><option value="">Aucune réservation liée</option>${options}</select></label>
       <button type="submit" class="btn ghost">Enregistrer le lien</button></form></details>`;
@@ -10432,14 +10448,14 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const form = e.target.closest("#livreZone form[data-lier-avis]");
     if (!form) return;
     e.preventDefault();
-    const ev = resaEv, bouton = form.querySelector("button");
+    const ev = livreEv, bouton = form.querySelector("button");
     if (!ev || !isResp() || bouton.disabled) return;
     bouton.disabled = true;
     try {
       const {error} = await sb.from("mots_fantasy").update({reservation_id: form.querySelector("select").value || null})
         .eq("evenement_id",ev.id).eq("id",form.dataset.lierAvis).select("id").single();
       if (error) throw error;
-      if (resaEv === ev && form.isConnected) await panneauLivre(ev);
+      if (livreEv === ev && form.isConnected) await panneauLivre(ev);
     } catch { toast("Lien non enregistré. Réessayez."); }
     finally { bouton.disabled = false; }
   });
@@ -10447,9 +10463,9 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const form = e.target.closest("#livreZone form[data-reponse-avis]");
     if (!form) return;
     e.preventDefault();
-    if (!isResp() || !resaEv || !form.reportValidity()) return;
+    if (!isResp() || !livreEv || !form.reportValidity()) return;
     const adresse = form.querySelector("input").value.trim();
-    const sujet = "Votre avis sur " + (resaEv.titre || "notre événement");
+    const sujet = "Votre avis sur " + (livreEv.titre || "notre événement");
     location.href = "mailto:" + encodeURIComponent(adresse).replace("%40", "@") + "?subject=" + encodeURIComponent(sujet);
   });
   function ligneAvis(m){
@@ -10462,14 +10478,15 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       ${choixReservationAvis(m)}
       <details><summary>✉️ Répondre par mail</summary>
         <form data-reponse-avis><label>Adresse de la personne ayant signé l’avis
-          <input type="email" required autocomplete="off" value="${esc(resas.find(r => r.id === m.reservation_id)?.email || "")}" placeholder="Adresse e-mail"></label>
+          <input type="email" required autocomplete="off" value="${esc(livreResas.find(r => r.id === m.reservation_id)?.email || "")}" placeholder="Adresse e-mail"></label>
           <p class="hint">Vérifiez le destinataire avant de rédiger votre réponse.</p>
           <button class="btn ghost" type="submit">Ouvrir le brouillon</button>
         </form></details></article>`;
   }
   async function panneauLivre(ev,action="lire"){
     const zone=$("livreZone");
-    if(!isResp()||!zone||ev!==resaEv)return;
+    if(!isResp()||!zone||ev!==livreEv)return;
+    const lecture=++livreLecture;
     zone.innerHTML='<p class="hint">Ouverture du livre…</p>';
     const lien=jeton=>new URL("livre-or.html#"+jeton,location.href).href;
     try{
@@ -10480,7 +10497,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       }
       const {data:livre,error}=await sb.from("livres_fantasy").select("jeton,ouvert").eq("evenement_id",ev.id).maybeSingle();
       if(error)throw error;
-      if(!zone.isConnected||ev!==resaEv)return;
+      if(!zone.isConnected||ev!==livreEv||lecture!==livreLecture)return;
       if(!livre){
         zone.innerHTML='<p>Recevez les petits mots des familles dans un espace privé.</p><button class="btn primary" type="button">Créer le livre et son QR code</button>';
         zone.querySelector("button").onclick=()=>panneauLivre(ev,"creer");return;
@@ -10488,7 +10505,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       const url=lien(livre.jeton);
       const {data:mots,error:err}=await sb.from("mots_fantasy").select("id,reservation_id,signature,mot,cree,note,animations,accueil,retour,raisons,precision_avis").eq("evenement_id",ev.id).order("cree",{ascending:false});
       if(err)throw err;
-      if(!zone.isConnected||ev!==resaEv)return;
+      if(!zone.isConnected||ev!==livreEv||lecture!==livreLecture)return;
       zone.innerHTML=`<div style="text-align:center"><h3>${livre.ouvert?"Livre ouvert":"Livre fermé"} · ${mots.length} contribution(s)</h3>${statsAvis(mots)}
         ${livre.ouvert?`<div id="livreQR"></div><a target="_blank" rel="noopener" href="${esc(url)}">Voir la page des familles</a>
         <input aria-label="Lien du livre" readonly id="livreURL" value="${esc(url)}"><button type="button" class="btn ghost" id="copieLivre">Copier le lien</button>
@@ -10504,8 +10521,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       if(!livre.ouvert)return;
       $("copieLivre").onclick=async()=>{try{await navigator.clipboard.writeText(url);toast("Lien copié")}catch{$("livreURL").select();toast("Copiez le lien sélectionné")}};
       $("merciLivre").onclick=()=>{
-        if(ev!==resaEv||resaMailEnCours)return;
-        openResaMail();
+        if(ev!==livreEv||resaMailEnCours)return;
+        openResaMail(false,"",ev);
         $("resaMailTitre").textContent="💌 Remercier les familles présentes";
         $("resaMailAudience").value="presents";$("resaMailAudience").disabled=true;
         $("resaMailSujet").value=("Merci pour votre présence · "+ev.titre+" ✨").slice(0,140);
@@ -10524,15 +10541,16 @@ ${url}
       };
       const cadre=$("livreQR");
       if(!window.qrcode)await new Promise((ok,ko)=>{const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js";s.onload=ok;s.onerror=ko;document.head.append(s)});
+      if(ev!==livreEv||lecture!==livreLecture)return;
       const qr=window.qrcode(0,"M");qr.addData(url);qr.make();
       const img=document.createElement("img");img.src=qr.createDataURL(10,40);img.alt="QR code du livre d’or";img.style="width:260px;max-width:100%";
       const dl=document.createElement("a");dl.href=img.src;dl.download="livre-or.gif";dl.textContent="Télécharger le QR code";dl.style.display="block";cadre.append(img,dl);
-    }catch(e){if(zone.isConnected){const p=document.createElement("p");p.textContent="Chargement impossible. Vérifiez la connexion puis réessayez.";zone.append(p)}}
+    }catch(e){if(zone.isConnected&&ev===livreEv&&lecture===livreLecture){const p=document.createElement("p");p.textContent="Chargement impossible. Vérifiez la connexion puis réessayez.";zone.append(p)}}
   }
-  function openResaMail(rappel = false, reservationId = "") {
-    if (!resaEv || !isResp() || resaMailEnCours) return;
-    resaMailEventId = resaEv.id;
-    $("resaMailEv").textContent = `${resaEv.titre || "Événement"} · ${parseISO(resaEv.date).toLocaleDateString("fr-BE")}`;
+  function openResaMail(rappel = false, reservationId = "", evenement = resaEv) {
+    if (!evenement || !isResp() || resaMailEnCours) return;
+    resaMailEventId = evenement.id;
+    $("resaMailEv").textContent = `${evenement.titre || "Événement"} · ${parseISO(evenement.date).toLocaleDateString("fr-BE")}`;
     resaRappel = rappel === true; resaRappelId = resaRappel ? reservationId : "";
     $("resaModeleRappel").classList.toggle("hidden", !resaRappelId);
     $("resaTypeRappel").value = "standard";
@@ -10540,7 +10558,7 @@ ${url}
     $("resaRappelInfo").classList.toggle("hidden", !resaRappel);
     $("resaMailAudience").value = resaRappel ? "acomptes_manquants" : "tous";
     $("resaMailAudience").disabled = resaRappel;
-    $("resaMailSujet").value = resaRappel ? `Petit rappel d’acompte · ${resaEv.titre || "notre événement"}` : `Informations · ${resaEv.titre || "notre événement"}`;
+    $("resaMailSujet").value = resaRappel ? `Petit rappel d’acompte · ${evenement.titre || "notre événement"}` : `Informations · ${evenement.titre || "notre événement"}`;
     $("resaMailMessage").value = resaRappel ? "Nous avons hâte de vous retrouver pour notre événement magique ! ✨ Sauf erreur de notre part, il reste un acompte à verser pour votre réservation. Vous trouverez ci-dessous le montant restant et les informations de paiement. Merci et à très bientôt !" : "";
     resaMailInvalider();
     $("resaMailBg").classList.remove("hidden");
@@ -10598,7 +10616,7 @@ ${url}
     $("resaMailErr").textContent = "⏳ Envoi en cours, ne ferme pas la fenêtre…";
     try {
       const rep = await resaMailAppel("MAILING_EVENEMENT_SEND", { filtre: ap.filtre, cle: ap.cle, sujet: ap.sujet, message: ap.message, campagneId: ap.campagneId });
-      if (resaEv && rep.envoyes) { await chargerDerniersRappels(resaEv); renderResa(); }
+      if (resaEv && String(resaEv.id)===String(resaMailEventId) && rep.envoyes) { await chargerDerniersRappels(resaEv); renderResa(); }
       $("resaMailErr").textContent = rep.dejaEnvoye
         ? `ℹ️ Campagne déjà démarrée (${rep.envoyes}/${rep.total} envoyé(s), état : ${rep.statut}). Aucun renvoi effectué.`
         : `✅ ${rep.envoyes} mail(s) envoyé(s) sur ${rep.total}.${rep.erreurs ? ` ⚠️ ${rep.erreurs} échec(s) : consulte l'historique.` : ""}`;
