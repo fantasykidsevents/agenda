@@ -11334,7 +11334,7 @@ ${url}
       <div class="chips" id="rfEns">${autres.filter(x => calcResa(x, resaEv).actives).sort((a, b) => String(a.nom || "").localeCompare(String(b.nom || ""), "fr-BE", { sensitivity: "base" })).map(x => `<label class="chk" style="display:inline-flex;gap:4px;margin:2px 8px 2px 0"><input type="checkbox" value="${esc(x.id)}" ${r.groupe && x.groupe === r.groupe ? "checked" : ""} />${esc(x.nom)}</label>`).join("") || `<span class="hint">Pas d'autre réservation.</span>`}</div></details>
       ${badgeFicheHTML(r)}
       ${avecPrenoms(resaEv)&&!badgesKpop(resaEv) ? `<label for="rfKids">Prénoms des enfants (facultatif)</label><input id="rfKids" value="${esc(prenomsResa(r))}" />` : ""}
-      <label for="rfNotes">Notes</label><input id="rfNotes" type="text" value="${esc(avecPrenoms(resaEv)?notesResa(r):r.notes || "")}" />
+      <label for="rfNotes">Notes</label><input id="rfNotes" type="text" value="${esc(avecPrenoms(resaEv)&&!badgesKpop(resaEv)?notesResa(r):r.notes || "")}" />
       ${!nv ? `<details style="margin:12px 0" ${(r.annulations||[]).length?"open":""}><summary style="cursor:pointer;font-weight:650">❌ Annulations${c.places>c.actives?` · ${c.places-c.actives} place(s) annulée(s)`:""}</summary>
         ${(r.annulations || []).map((a, i) => { return `<div class="park-row">${a.n} place${a.n > 1 ? "s" : ""} le ${parseISO(a.le).toLocaleDateString("fr-BE")} · ${a.excuse ? `<span class="tag ok">excusé → avoir</span>` : `<span class="tag or">acompte conservé · aucun solde dû</span>`}
             <label class="chk" style="display:inline-flex;gap:4px"><input type="checkbox" data-rfexc="${i}" ${a.excuse ? "checked" : ""} /> excusé</label><button type="button" class="sig" data-rfann="${i}">↩ Restaurer</button></div>`; }).join("")}
