@@ -12450,6 +12450,12 @@ ${url}
   // ---------- 📊 Bilan de l'événement (montage compris) ----------
   const baseTitre = (t) => String(t || "").split(/\s[–-]\s/)[0].trim();
   function groupeBilan(ev){const base=normName(baseTitre(ev.titre)),date=parseISO(ev.date);return events.filter(e=>e.type_evenement==="evenement"&&normName(baseTitre(e.titre))===base&&Math.abs(parseISO(e.date)-date)<=15*864e5);}
+  // Décompte des photos selon la même convention que les tickets imprimés.
+  function statsPhotosBilan(ventes){
+    let photos=0,recettes=0,packs=0,unitaires=0;
+    for(const v of ventes){if(v.annulee)continue;for(const l of v.lignes||[]){if(l.cat!=="photo")continue;const q=+l.qte||0,pack=/pack|3 photos?/i.test(l.nom||"");photos+=q*(pack?3:1);recettes+=q*(+l.prix||0);if(pack)packs+=q;else unitaires+=q;}}
+    return {photos,recettes:r2(recettes),packs,unitaires};
+  }
   async function chiffresComparaisonBilan(g){
     let R=[],V=[];for(const e of g){R=R.concat(await resaStore.list(e.id));V=V.concat(await caisseStore.ventes(e.id));}
     const ids=g.map(x=>String(x.id)), C=R.map(r=>calcResa(r,g.find(e=>String(e.id)===String(r.evenement_id))));
@@ -12460,7 +12466,7 @@ ${url}
       dep=d.data||[];if(!m.error&&m.data?.length<1000)notes=(m.data||[]).map(x=>Number(x.note)).filter(x=>Number.isFinite(x)&&x>=1&&x<=5);
     }
     const enc=R.reduce((a,r)=>a+(+r.acompte_recu||0)+(+r.paye_jour||0),0),caisse=V.filter(v=>!v.annulee).reduce((a,v)=>a+(+v.total||0),0),sorties=dep.reduce((a,d)=>a+(+d.montant||0),0)+g.flatMap(e=>e.paies||[]).reduce((a,p)=>a+(+p.prestation||0)+(+p.deplacement||0),0);
-    return {places:C.reduce((a,c)=>a+c.actives,0),offertes:C.reduce((a,c,i)=>a+(R[i].invitation===true?c.actives:0),0),present:R.reduce((a,r)=>a+(+r.arrives||0),0),enc,caisse,sorties,res:enc+caisse-sorties,note:notes?.length?((notes.reduce((a,n)=>a+n,0)/notes.length).toLocaleString("fr-BE",{maximumFractionDigits:2})+" / 5 ("+notes.length+")"):"—"};
+    return {...statsPhotosBilan(V),places:C.reduce((a,c)=>a+c.actives,0),offertes:C.reduce((a,c,i)=>a+(R[i].invitation===true?c.actives:0),0),present:R.reduce((a,r)=>a+(+r.arrives||0),0),enc,caisse,sorties,res:enc+caisse-sorties,note:notes?.length?((notes.reduce((a,n)=>a+n,0)/notes.length).toLocaleString("fr-BE",{maximumFractionDigits:2})+" / 5 ("+notes.length+")"):"—"};
   }
   function ajouterComparaisonBilan(ev,groupe){
     const ids=new Set(groupe.map(e=>String(e.id))),L=events.filter(e=>e.type_evenement==="evenement"&&!estHors(e)&&!estNM(e)&&e.statut!=="annule"&&e.date<todayISO()&&!ids.has(String(e.id))&&!/montage|r[ée]p[ée]tition|g[ée]n[ée]rale/i.test(e.titre||"")).sort((a,b)=>b.date.localeCompare(a.date));
@@ -12474,7 +12480,7 @@ ${url}
       if(!isResp())return;
       out.textContent="Comparaison en cours…";
       try{const [a,b]=await Promise.all([chiffresComparaisonBilan(groupe),chiffresComparaisonBilan(groupeBilan(autre))]);if(v!==version||!zone.isConnected||!isResp())return;
-      const rows=[["Places réservées",a.places,b.places],["Dont offertes",a.offertes,b.offertes],["Arrivées enregistrées",a.present,b.present],["Réservations encaissées",euro(a.enc),euro(b.enc)],["Ventes en caisse",euro(a.caisse),euro(b.caisse)],["Frais + équipe",euro(a.sorties),euro(b.sorties)],["Résultat enregistré",euro(a.res),euro(b.res)],["Note générale (nombre d’avis)",a.note,b.note]];
+      const rows=[["Places réservées",a.places,b.places],["Dont offertes",a.offertes,b.offertes],["Arrivées enregistrées",a.present,b.present],["Réservations encaissées",euro(a.enc),euro(b.enc)],["Ventes en caisse",euro(a.caisse),euro(b.caisse)],["Photos vendues",a.photos,b.photos],["Recettes photos (incluses dans la caisse)",euro(a.recettes),euro(b.recettes)],["Packs de 3 photos",a.packs,b.packs],["Photos individuelles",a.unitaires,b.unitaires],["Frais + équipe",euro(a.sorties),euro(b.sorties)],["Résultat enregistré",euro(a.res),euro(b.res)],["Note générale (nombre d’avis)",a.note,b.note]];
       out.innerHTML='<div style="overflow:auto;margin-top:12px"><table class="fk-compare-table"><thead><tr><th></th><th>'+esc(ev.titre||"Événement")+'</th><th>'+esc(autre.titre||"Événement")+'</th></tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+esc(x)+'</td>').join("")+'</tr>').join("")+'</tbody></table></div><p class="hint">Totaux selon les données disponibles ; les frais non encodés ne sont pas inclus.</p>';
       }catch(err){if(v===version&&zone.isConnected)out.textContent="Comparaison indisponible : "+(err.message||err);}
     };
@@ -12501,6 +12507,7 @@ ${url}
       parCategorie.set(cat, (parCategorie.get(cat) || 0) + (+l.qte || 0) * (+l.prix || 0));
     }
     const parProd = {}; Vok.forEach(v => (v.lignes || []).forEach(l => parProd[l.nom] = (parProd[l.nom] || 0) + l.qte * l.prix));
+    const statsPhotos=statsPhotosBilan(Vok);
     // 🧾 dépenses & 👛 équipe
     const dep = depenses.filter(d => ids.has(String(d.evenement_id))), depTot = dep.reduce((t, d) => t + +d.montant, 0);
     const paies = groupe.flatMap(e => e.paies || []), prest = paies.reduce((t, p) => t + (+p.prestation || 0), 0), depl = paies.reduce((t, p) => t + (+p.deplacement || 0), 0);
@@ -12519,6 +12526,7 @@ ${url}
       <div class="panel"><h3>🎟️ Réservations</h3>${ligne(`${R.length} réservation${R.length > 1 ? "s" : ""} · ${places} places`, "")}${invitations?ligne("🎁 Places offertes",invitations):""}${ligne("Encaissé (acomptes + jour J)", euro(encResa))}${reste ? ligne("Reste à réclamer", euro(reste), "color:#b4123c") : ""}${avoirs ? ligne("Avoirs donnés (excusés)", euro(avoirs)) : ""}</div>
       <div class="panel"><h3>🛒 Caisse</h3>${ligne(`${Vok.length} vente${Vok.length > 1 ? "s" : ""}`, euro(caisse))}${ligne("💶 Cash", euro(cash))}${ligne("💳 SumUp", euro(r2(caisse - cash)))}
         ${[...parCategorie].map(([cat, montant]) => ligne(esc(cat), euro(r2(montant)))).join("")}
+        ${statsPhotos.photos?`<details style="margin:8px 0"><summary style="cursor:pointer;font-weight:650">📸 ${statsPhotos.photos} photo${statsPhotos.photos>1?"s":""} vendue${statsPhotos.photos>1?"s":""} · ${euro(statsPhotos.recettes)}</summary>${ligne("Packs de 3",statsPhotos.packs)}${ligne("Photos individuelles",statsPhotos.unitaires)}<p class="hint">Recettes déjà incluses dans les ventes en caisse.</p></details>`:""}
         ${Object.entries(parProd).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, t]) => ligne(esc(k), euro(r2(t)))).join("")}</div>
       ${(() => { const c = cfgCaisse(main)._cloture || lsJ(LS_CLO(main.id), null); if (!c || c.fond == null || !c.comptage) return "";
         const compte = r2(COUPURES.reduce((t, x) => t + x * (+c.comptage[x] || 0), 0)), cashV = Vok.filter(v => v.mode === "cash").reduce((t, v) => t + +v.total, 0);
