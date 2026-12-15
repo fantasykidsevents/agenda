@@ -2285,7 +2285,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     </div>
     <input type="hidden" id="type_evenement" />
     <div id="evtTools" class="hidden">
-      <div class="evt-tools-t">🎪 Outils de l'événement</div>
+      <div class="evt-tools-t" id="evtToolsTitre">🎪 Outils de l'événement</div>
+      <button type="button" class="btn primary" id="evtRegieDirect" style="width:100%;margin-bottom:8px">🎛️ Ouvrir la régie de cet événement</button>
       <div class="evt-tiles"><button type="button" class="evt-tile" id="evtResa"><span>🎟️</span>Réservations & tables</button><button type="button" class="evt-tile" id="evtCaisse"><span>🛒</span>Caisse</button><button type="button" class="evt-tile" id="evtTourn"><span>🔄</span>Tournante</button><button type="button" class="evt-tile" id="evtDer"><span>📜</span>Déroulé</button><button type="button" class="evt-tile" id="evtBilan"><span>📊</span>Bilan</button><button type="button" class="evt-tile" id="evtBorne"><span>📟</span>Borne pointage</button><button type="button" class="evt-tile" id="evtDup"><span>📅</span>Jour suivant</button></div>
     </div>
     <input type="hidden" id="equipe_detail" />
@@ -5186,6 +5187,28 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     dateAvant = $("date").value;
   });
 
+  function organiserOutilsFiche(ev){
+    const phase=ev.statut==="annule"?"annule":(ev.statut==="termine"||ev.date<todayISO())?"apres":ev.date===todayISO()?"jour":"avant";
+    const ordre={
+      avant:["evtResa","evtDer","evtDup","evtCaisse","evtTourn","evtBorne","evtBilan"],
+      jour:["evtResa","evtTourn","evtCaisse","evtBorne","evtDer","evtBilan","evtDup"],
+      apres:["evtBilan","evtResa","evtCaisse","evtDer","evtTourn","evtBorne","evtDup"],
+      annule:["evtResa","evtBilan","evtDer","evtCaisse","evtTourn","evtBorne","evtDup"]
+    };
+    $("evtToolsTitre").textContent=({avant:"🎪 Préparation",jour:"🎪 Jour J",apres:"🎪 Bilan et suivi",annule:"🎪 Événement annulé"})[phase];
+    const grille=$("evtTools").querySelector(".evt-tiles");
+    for(const id of ordre[phase])grille.appendChild($(id));
+  }
+  $("evtRegieDirect").addEventListener("click",()=>{
+    if(!isResp())return;
+    const ev=events.find(e=>String(e.id)===String(editingId)&&e.type_evenement==="evenement");
+    if(!ev)return;
+    const id=String(ev.id);
+    closeForm();regieId=id;regieData=null;
+    try{localStorage.setItem("fk_regie_evenement",id);}catch(_){}
+    document.querySelector('.tab[data-view="regie"]')?.click();
+    window.scrollTo({top:0,behavior:"auto"});
+  });
   function openForm(ev, date) {
     optSel = { ...((ev && ev.options) || {}) }; devisApres = false;
     $("personnages_client").value = String(ev?.options?.personnages_client || "");
@@ -5247,6 +5270,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if (ev && ev.km_detail && ev.km_detail.mode === "evt" && isResp() && estEvt()) showKmEvt(ev.km_detail);
     const resp = isResp(), gest = isGest();
     $("privSec").classList.toggle("hidden", !resp);
+    $("evForm").dataset.fkResponsable=resp?"1":"0";
     $("evForm").querySelectorAll("input,select,textarea").forEach(el => el.disabled = !gest);
     $("saveBtn").classList.toggle("hidden", !gest);
     $("addAnim").parentElement.classList.toggle("hidden", !gest);
@@ -5257,6 +5281,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("evtBilan").classList.toggle("hidden", !(ev && ev.type_evenement === "evenement" && !estNM(ev)));
     $("evtTourn").classList.toggle("hidden", !(ev && ev.type_evenement === "evenement" && !estNM(ev)));
     $("evtDer").classList.toggle("hidden", !(ev && ev.type_evenement === "evenement" && !estNM(ev)));
+    if(resp&&ev&&ev.type_evenement==="evenement")organiserOutilsFiche(ev);
     if (!resp) $("delBtn").classList.add("hidden");
     if (!gest) { $("delBtn").classList.add("hidden"); $("formTitle").textContent = $("type_evenement").value === "montage" ? "Détails du montage" : $("type_evenement").value === "repetition" ? "Détails de la répétition" : $("type_evenement").value === "contrat_pro" ? "Détails du contrat pro" : estEvt() ? "Détails de l'événement" : "Détails de l'animation"; $("cancelBtn").textContent = "Fermer"; }
     else $("cancelBtn").textContent = "Annuler";
@@ -16698,12 +16723,12 @@ function init() {
     #ficheTabs button{flex:0 0 auto;border:1px solid #d8c6ea;background:#fff;color:#603881;border-radius:12px;padding:10px 13px;font-size:13px;font-weight:800;cursor:pointer;white-space:nowrap}
     #ficheTabs button[aria-selected="true"]{background:#7544bb;color:#fff;border-color:#7544bb}
     #evForm > [data-fiche-tab-section][data-fiche-hidden="yes"]{display:none!important}
-    #ficheResume{border-radius:13px;border:1px solid #e0d0ee;background:#f7f3ff;padding:10px 12px;margin:7px 0;font-size:13px;line-height:1.5;color:#513376}
+    #ficheResume{border-radius:13px;border:1px solid #e0d0ee;background:#f7f3ff;padding:10px 12px;margin:7px 0;font-size:13px;line-height:1.5;color:#513376;overflow-wrap:anywhere}
     #evForm > .actions{position:sticky;bottom:0;z-index:7;background:var(--bg,#fff);padding:10px 0 max(10px,env(safe-area-inset-bottom));border-top:1px solid #e8dcec}
     @media(max-width:600px){#ficheTabs button{font-size:12px;padding:9px 11px}}
   `;
   document.head.appendChild(style);
-  const resume=document.createElement("div");resume.id="ficheResume";
+  const resume=document.createElement("div");resume.id="ficheResume";resume.setAttribute("aria-label","Résumé de la prestation");
   heading.insertAdjacentElement("afterend",resume);
   const nav=document.getElementById("ficheTabs")||document.createElement("nav");nav.id="ficheTabs";nav.setAttribute("aria-label","Rubriques de la fiche");
   if(!nav.isConnected)resume.insertAdjacentElement("afterend",nav);
@@ -16722,7 +16747,21 @@ function init() {
     // Text-only : ne jamais injecter les valeurs client dans innerHTML.
     const dateLisible = d ? new Date(d+"T12:00:00").toLocaleDateString("fr-BE",{weekday:"long",day:"numeric",month:"long",year:"numeric"}) : "";
     const lignes = [[name, status].filter(Boolean).join(" · "), [dateLisible,time].filter(Boolean).join(" · ")];
+    const type=value("type_evenement");
     if(value("adresse")) lignes.push("📍 " + value("adresse"));
+    if(type==="animation"){
+      const formule=[value("theme"),value("personnages_client")].filter(Boolean).join(" · ");
+      if(formule)lignes.push("🎭 "+formule);
+      if(value("parent"))lignes.push("👤 "+value("parent")+(value("telephone")?" · "+value("telephone"):""));
+      if(form.dataset.fkResponsable==="1"){
+        const euro=v=>Number(v).toLocaleString("fr-BE",{style:"currency",currency:"EUR"});
+        const montants=[];
+        if(value("prix")!=="")montants.push("Total "+euro(value("prix")));
+        if(Number(value("acompte"))>0)montants.push("Acompte "+euro(value("acompte"))+(document.getElementById("acompte_paye")?.checked?" reçu":" à recevoir"));
+        if(value("solde")!=="")montants.push("Solde prévu "+euro(value("solde")));
+        if(montants.length)lignes.push("💶 "+montants.join(" · "));
+      }
+    }
     if(value("animateurs")) lignes.push("👥 " + value("animateurs"));
     resume.style.whiteSpace="pre-line";
     resume.textContent=lignes.filter(Boolean).join("\n");
@@ -16762,7 +16801,7 @@ function init() {
       const section=el.dataset.ficheTabSection;
       if(section)el.dataset.ficheHidden=section!=="always"&&section!==id?"yes":"no";
     }
-    for(const button of nav.querySelectorAll("button"))button.setAttribute("aria-selected",String(button.dataset.ficheTab===id));
+    for(const button of nav.querySelectorAll("button")){button.setAttribute("aria-selected",String(button.dataset.ficheTab===id));button.setAttribute("aria-pressed",String(button.dataset.ficheTab===id));}
     summary();
     if(id==="suivi")updateSuiviInfo();
   }
@@ -16771,8 +16810,8 @@ function init() {
     select(id);
     const target=focusId?document.getElementById(focusId):null;
     requestAnimationFrame(()=>{
+      if(target){for(let el=target.parentElement;el&&el!==form;el=el.parentElement)if(el.tagName==="DETAILS")el.open=true;}
       if(target&&target.getClientRects().length){
-        target.closest("details")&&(target.closest("details").open=true);
         target.scrollIntoView({behavior:"smooth",block:"center"});
         if(/^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName))target.focus({preventScroll:true});
       }
