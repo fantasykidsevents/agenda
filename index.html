@@ -10338,10 +10338,71 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     return `<details class="panel" style="margin:10px 0;padding:12px"><summary style="cursor:pointer;font-weight:800">Absents · ${absents+partiels} place(s) sans pointage</summary>
       <p class="hint">${absents} dans les réservations sans arrivée, ${partiels} dans les groupes partiellement arrivés. Hors bébés et annulations. Vérifier les pointages avant de conclure à une absence.</p>${lignes.join("")}</details>`;
   }
+  // Badges K-pop : données privées, réservées aux responsables.
+  const KPOP_BADGES_EV="5a2ec0c3-6910-5b09-8515-1b96afe8cd64";
+  const badgesKpop=ev=>String(ev?.id)===KPOP_BADGES_EV;
+  let badgesRows=[],badgesDisponibles=false,badgesErreur="",badgesEnvoi=false;
+  async function chargerBadges(ev){
+    badgesRows=[];badgesDisponibles=false;badgesErreur="";
+    if(!badgesKpop(ev)||!isResp()||DEMO)return;
+    try{
+      const {data,error}=await sb.from("reservation_enfants").select("reservation_id,prenom,age,numero_badge").eq("evenement_id",ev.id).order("numero_badge");
+      if(error)throw error;
+      if(resaEv?.id!==ev.id)return;
+      badgesRows=data||[];badgesDisponibles=true;
+    }catch(e){badgesErreur="Module badges indisponible : SQL à installer ou connexion à vérifier.";}
+  }
+  const enfantsBadges=r=>badgesRows.filter(x=>String(x.reservation_id)===String(r.id));
+  const placesBadges=r=>Math.max(0,+r.enfants||0);
+  function badgeFicheHTML(r){
+    if(!badgesKpop(resaEv)||!isResp()||!r.id)return "";
+    if(!badgesDisponibles)return '<p class="hint">'+esc(badgesErreur||"Badges non disponibles")+'</p>';
+    const L=enfantsBadges(r);
+    return '<div class="panel" style="margin:12px 0"><h3>🎫 Badges enfants · '+L.length+'/'+placesBadges(r)+'</h3>'+
+      (L.map(x=>'<div class="gains-l"><span>'+esc(x.prenom)+' · '+x.age+' ans</span><b>Badge n° '+x.numero_badge+'</b></div>').join("")||'<p class="hint">Aucun enfant inscrit.</p>')+
+      (placesBadges(r)&&calcResa(r,resaEv).actives&&r.email?'<button type="button" class="btn ghost" id="rfBadgesRenvoyer" style="width:100%;margin-top:8px">🎫 Renvoyer le lien badges</button>':'')+'</div>';
+  }
+  function panneauBadges(C){
+    if(!badgesKpop(resaEv)||!isResp())return "";
+    if(!badgesDisponibles)return '<p class="hint">'+esc(badgesErreur||"Badges non disponibles")+'</p>';
+    const L=C.filter(x=>x.c.actives&&placesBadges(x.r));
+    const total=L.reduce((a,x)=>a+placesBadges(x.r),0),inscrits=L.reduce((a,x)=>a+enfantsBadges(x.r).length,0);
+    const vides=L.filter(x=>!enfantsBadges(x.r).length);
+    return '<div class="panel" style="margin:8px 0"><h3>🎫 '+inscrits+' enfants inscrits / '+total+' places enfants</h3>'+
+      '<details><summary>'+vides.length+' famille(s) sans inscription</summary>'+vides.map(x=>'<div class="gains-l"><span>'+esc(x.r.nom)+'</span><b>'+placesBadges(x.r)+'</b></div>').join("")+'</details>'+
+      '<div class="actions"><button type="button" class="btn ghost" id="badgesActualiser">Actualiser</button><button type="button" class="btn ghost" id="badgesCSV">Exporter CSV Honmoon Live</button><button type="button" class="btn primary" id="badgesGroup">🎫 Envoyer le lien badges</button></div></div>';
+  }
+  async function envoyerBadges(ev,rid=""){
+    if(badgesEnvoi||!badgesKpop(ev)||!isResp()||!navigator.onLine||DEMO)return;
+    if(!confirm(rid?"Renvoyer le lien badges à cette famille ? Le précédent lien ne sera plus valable.":"Ouvrir les inscriptions et envoyer le lien aux familles ayant payé leur acompte et sans enfant inscrit ? Les prochains mails d’acompte incluront le lien."))return;
+    badgesEnvoi=true;
+    const boutons=[$("badgesGroup"),$("rfBadgesRenvoyer")].filter(Boolean);boutons.forEach(b=>b.disabled=true);
+    try{
+      const {data,error}=await sb.functions.invoke("notifier",{body:{type:rid?"BADGES_RENVOYER":"BADGES_GROUPE",evenementId:ev.id,reservationId:rid}});
+      if(error||!data?.ok)throw Error(data?.erreur||error?.message||"Envoi non confirmé");
+      toast("🎫 "+data.envoyes+" mail(s) envoyé(s)"+(data.echecs?" · "+data.echecs+" échec(s) à vérifier":""));
+      if(data.echecs)alert(data.details?.join("\n")||"Certains mails n’ont pas été envoyés.");
+    }catch(e){toast("Badges : "+(e.message||e));}
+    finally{badgesEnvoi=false;boutons.forEach(b=>b.disabled=false);}
+  }
+  function exporterBadges(ev){
+    if(!badgesDisponibles||!badgesKpop(ev)||!isResp())return;
+    const R=new Map(resas.filter(r=>calcResa(r,ev).actives).map(r=>[String(r.id),r]));
+    const csv=v=>{let t=String(v??"");if(/^[=+\-@\t\r]/.test(t))t="'"+t;return /[;"\r\n]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t;};
+    const lignes=["Numéro badge;Prénom de l'enfant;Âge de l'enfant;Famille",...badgesRows.filter(x=>R.has(String(x.reservation_id))).sort((a,b)=>a.numero_badge-b.numero_badge).map(x=>[x.numero_badge,x.prenom,x.age,R.get(String(x.reservation_id)).nom].map(csv).join(";"))];
+    const url=URL.createObjectURL(new Blob([lignes.join("\r\n")+"\r\n"],{type:"text/csv;charset=utf-8"}));
+    const a=document.createElement("a");a.href=url;a.download="honmoon-enfants.csv";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+  }
+  document.addEventListener("click",async e=>{
+    if(!resaEv)return;
+    if(e.target.closest("#badgesGroup"))await envoyerBadges(resaEv);
+    else if(e.target.closest("#badgesCSV")){const ev=resaEv;await chargerBadges(ev);if(resaEv===ev)exporterBadges(ev);}
+    else if(e.target.closest("#badgesActualiser")){const ev=resaEv;await chargerBadges(ev);if(resaEv===ev)renderResa();}
+  });
   async function resaReload() {
     if (!resaEv) return;
     try { resas = await resaStore.list(resaEv.id); } catch (e) { console.error(e); resas = []; }
-    await chargerDerniersRappels(resaEv);
+    await chargerDerniersRappels(resaEv); await chargerBadges(resaEv);
     if (isResp()) {
       // Le compteur de l'agenda suit immédiatement les modifications faites
       // dans cette fiche, y compris une annulation ou un encodage hors ligne.
@@ -10489,6 +10550,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
             <button type="button" class="fk-resa-link" data-resa-filtre="impayes">${resteLabel} à réclamer ›</button>
           </div>` : ""}
         </div>`;
+    if(["liste","accueil"].includes(resaTab)) $("resaStats").insertAdjacentHTML("beforeend",panneauBadges(C));
     if (resaTab === "tables") {
       renderResaTables(C, caps);
       const selection = C.find(x => x.r.id === resaSel);
@@ -11270,7 +11332,8 @@ ${url}
         : `<label class="chk" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="rfConf" /> <span><b>✅ Confirmer la réservation</b><br><small>Le client reçoit un mail : réservation OK + acompte de 50 % à verser (IBAN). Quand tu notes l'acompte reçu, il reçoit un 2e mail avec le solde à payer en liquide sur place.</small></span></label>`}</div>
       <details style="margin:12px 0" ${r.groupe?"open":""}><summary style="cursor:pointer;font-weight:650">👨‍👩‍👧‍👦 Ensemble à la même table${r.groupe?` · ${autres.filter(x=>x.groupe===r.groupe&&calcResa(x,resaEv).actives).length} autre(s) réservation(s)`:""}</summary>
       <div class="chips" id="rfEns">${autres.filter(x => calcResa(x, resaEv).actives).sort((a, b) => String(a.nom || "").localeCompare(String(b.nom || ""), "fr-BE", { sensitivity: "base" })).map(x => `<label class="chk" style="display:inline-flex;gap:4px;margin:2px 8px 2px 0"><input type="checkbox" value="${esc(x.id)}" ${r.groupe && x.groupe === r.groupe ? "checked" : ""} />${esc(x.nom)}</label>`).join("") || `<span class="hint">Pas d'autre réservation.</span>`}</div></details>
-      ${avecPrenoms(resaEv) ? `<label for="rfKids">Prénoms des enfants (facultatif)</label><input id="rfKids" value="${esc(prenomsResa(r))}" />` : ""}
+      ${badgeFicheHTML(r)}
+      ${avecPrenoms(resaEv)&&!badgesKpop(resaEv) ? `<label for="rfKids">Prénoms des enfants (facultatif)</label><input id="rfKids" value="${esc(prenomsResa(r))}" />` : ""}
       <label for="rfNotes">Notes</label><input id="rfNotes" type="text" value="${esc(avecPrenoms(resaEv)?notesResa(r):r.notes || "")}" />
       ${!nv ? `<details style="margin:12px 0" ${(r.annulations||[]).length?"open":""}><summary style="cursor:pointer;font-weight:650">❌ Annulations${c.places>c.actives?` · ${c.places-c.actives} place(s) annulée(s)`:""}</summary>
         ${(r.annulations || []).map((a, i) => { return `<div class="park-row">${a.n} place${a.n > 1 ? "s" : ""} le ${parseISO(a.le).toLocaleDateString("fr-BE")} · ${a.excuse ? `<span class="tag ok">excusé → avoir</span>` : `<span class="tag or">acompte conservé · aucun solde dû</span>`}
@@ -11281,6 +11344,7 @@ ${url}
       ${!nv && resas.some(x => x.id !== r.id && ((r.groupe && x.groupe === r.groupe) || (cleNomFam(r).includes(" ") && cleNomFam(x) === cleNomFam(r)) || (contactFam(r) && contactFam(x) === contactFam(r))) && (cleNomFam(x) === cleNomFam(r) || (contactFam(r) && contactFam(x) === contactFam(r)))) ? `<button type="button" class="btn ghost" id="rfFusion" style="width:100%;margin:8px 0">🧩 Fusionner avec les autres réservations de cette famille (une seule ligne)</button>` : ""}
       <div class="actions">${!nv ? `<button type="button" class="btn danger" id="rfDel">Supprimer</button>` : ""}<button type="button" class="btn ghost" id="rfCancel">Annuler</button><button type="button" class="btn primary" id="rfSave">Enregistrer</button></div>`;
     $("resaFormBg").classList.remove("hidden");
+    if($("rfBadgesRenvoyer"))$("rfBadgesRenvoyer").onclick=()=>envoyerBadges(resaEv,r.id);
     if ($("rfSwap")) $("rfSwap").onclick = () => { const w = $("rfNom").value.trim().split(/\s+/); if (w.length > 1) $("rfNom").value = [...w.slice(1), w[0]].join(" "); };
     if(!nv && c.actives===0 && !DEMO && navigator.onLine){
       const statutMail=document.createElement("p");statutMail.className="hint";
