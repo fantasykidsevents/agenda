@@ -165,7 +165,7 @@
   #evForm.mode-evt .anniv-only{display:none!important}
   #evForm:not(.mode-pro) .pro-only{display:none!important}
   #typeSeg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-  @media(min-width:650px){#typeSeg{grid-template-columns:repeat(4,minmax(0,1fr))}}
+  @media(min-width:650px){#typeSeg{grid-template-columns:repeat(5,minmax(0,1fr))}}
   #tpkBg{position:fixed;inset:0;z-index:150;background:rgba(20,10,40,.45);display:flex;align-items:flex-end;justify-content:center}
   #tpkBg.hidden{display:none}
   .tpk-box{background:#fff;width:100%;max-width:520px;border-radius:22px 22px 0 0;padding:14px 16px calc(16px + var(--safe-b))}
@@ -2279,6 +2279,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <label><input type="radio" name="typeEv" value="animation" checked /><span>🎂 Animation</span></label>
       <label><input type="radio" name="typeEv" value="evenement" /><span>🎪 Événement</span></label>
       <label><input type="radio" name="typeEv" value="repetition" /><span>🎭 Répétition</span></label>
+      <label><input type="radio" name="typeEv" value="montage" /><span>🛠️ Montage</span></label>
       <label><input type="radio" name="typeEv" value="contrat_pro" /><span>💼 Contrat pro</span></label>
     </div>
     <input type="hidden" id="type_evenement" />
@@ -3522,7 +3523,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     return manque;
   }
   function prestationACloturer(e) { return clotureManquante(e).length > 0; }
-  const estEvenementInterne = (e) => ["repetition", "contrat_pro"].includes(e?.type_evenement) || /^(casting|r[ée]p[ée]tition|r[ée]union)\b/i.test((e?.titre || "").trim());
+  const estEvenementInterne = (e) => ["repetition", "montage", "contrat_pro"].includes(e?.type_evenement) || /^(casting|r[ée]p[ée]tition|r[ée]union)\b/i.test((e?.titre || "").trim());
   function modeDisponible(e) {
     if (!e || e.type_evenement !== "animation" || e.statut === "annule" ||
       (e.statut !== "confirme" && e.statut !== "termine")) return false;
@@ -3852,7 +3853,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const me = myMember(); if (!me) return;
     const t = todayISO(), ids = new Set(events.filter(e => e.date >= t && jeVoisEv(e) && e.statut === "confirme" && anims(e).some(a => normName(a) === normName(me.prenom))).map(e => String(e.id)));
     if (mesAnimsAvant) { const nv = [...ids].filter(i => !mesAnimsAvant.has(i));
-      if (nv.length) { const e = events.find(x => String(x.id) === nv[0]); son("notif"); toast(`✨ ${e?.type_evenement === "contrat_pro" ? "Nouveau contrat pro" : `Nouvelle ${e?.type_evenement === "repetition" ? "répétition" : e?.type_evenement === "evenement" ? "mission" : "animation"}`} pour toi : ${(e && (e.titre || e.enfant)) || ""}`.trim()); } }
+      if (nv.length) { const e = events.find(x => String(x.id) === nv[0]); son("notif"); toast(`✨ ${e?.type_evenement === "montage" ? "Nouveau montage" : e?.type_evenement === "contrat_pro" ? "Nouveau contrat pro" : `Nouvelle ${e?.type_evenement === "repetition" ? "répétition" : e?.type_evenement === "evenement" ? "mission" : "animation"}`} pour toi : ${(e && (e.titre || e.enfant)) || ""}`.trim()); } }
     mesAnimsAvant = ids;
   }
   // ---------- 📶 Hors connexion : dernière copie des données sur le téléphone ----------
@@ -4108,7 +4109,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const weekAgo = iso(new Date(Date.now() - 7*864e5));
     const canSignal = !interne && e.type_evenement === "animation" && e.date <= todayISO() && e.date >= weekAgo && ["confirme", "termine"].includes(e.statut);
     const canMode = modeDisponible(e);
-    const canCost = e.type_evenement !== "repetition" && e.statut !== "annule" && (e.statut !== "en_attente" || isGest()) && parseTeam(e.animateurs).some(p => estRoleCostume(p) && (isResp() || estMoi(p.nom)));
+    const canCost = !["montage","repetition"].includes(e.type_evenement) && e.statut !== "annule" && (e.statut !== "en_attente" || isGest()) && parseTeam(e.animateurs).some(p => estRoleCostume(p) && (isResp() || estMoi(p.nom)));
     const attenteAttribuee = e.statut === "en_attente" && e.type_evenement === "animation" && !isGest();
     const U = universOf(e);
     const parts = U && !reduceMotion ? [0,1,2,3].map(i => `<i class="pt" style="left:${12 + i * 24 + Math.random() * 8}%;color:${U[4]};font-size:${9 + Math.random() * 8}px;animation-duration:${5 + Math.random() * 4}s;animation-delay:${-Math.random() * 8}s">${U[3]}</i>`).join("") : "";
@@ -4117,14 +4118,14 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         <div class="ev-time">${showDate ? `<span style="text-transform:capitalize">${esc(fmtLong(e.date))}</span> · ` : ""}${h}</div>
         <span class="badge st" style="--c:${st.color}">${st.label}</span>
       </div>
-      <h3>${e.type_evenement === "repetition" ? "🎭 " : e.type_evenement === "evenement" ? "🎪 " : e.type_evenement === "contrat_pro" ? "💼 " : ""}${title}</h3>${kidLine}
+      <h3>${e.type_evenement === "montage" ? "🛠️ " : e.type_evenement === "repetition" ? "🎭 " : e.type_evenement === "evenement" ? "🎪 " : e.type_evenement === "contrat_pro" ? "💼 " : ""}${title}</h3>${kidLine}
       ${e.theme ? `<div class="theme">✨ ${esc(e.theme)}</div>` : ""}
       <div class="meta">
         ${e.adresse ? `<span>📍 <a href="${maps}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${esc(e.adresse)}</a></span>` : ""}
-        ${["evenement", "repetition", "contrat_pro"].includes(e.type_evenement) ? evtLigne(e) : animsFull(e).length ? `<span>${parseTeam(e.animateurs).map(p => `${p.role ? roleEmoji(p.role) + " " : "🎭 "}${esc(p.nom)}${p.role ? ` <small style="opacity:.75">(${esc(p.role)})</small>` : ""}${p.role && estMoi(p.nom) && ficheDe(p.role) ? `<button type="button" class="g-lien" data-guide="${esc(ficheDe(p.role).nom)}">📖 ma fiche</button>` : ""}`).join(" · ")}</span>` : ""}
+        ${["evenement", "repetition", "montage", "contrat_pro"].includes(e.type_evenement) ? evtLigne(e) : animsFull(e).length ? `<span>${parseTeam(e.animateurs).map(p => `${p.role ? roleEmoji(p.role) + " " : "🎭 "}${esc(p.nom)}${p.role ? ` <small style="opacity:.75">(${esc(p.role)})</small>` : ""}${p.role && estMoi(p.nom) && ficheDe(p.role) ? `<button type="button" class="g-lien" data-guide="${esc(ficheDe(p.role).nom)}">📖 ma fiche</button>` : ""}`).join(" · ")}</span>` : ""}
         ${e.parent || e.telephone ? `<span>👤 ${esc(e.parent||"")} ${e.telephone ? `· <a href="tel:${esc(e.telephone.replace(/\s/g,""))}" onclick="event.stopPropagation()">${esc(e.telephone)}</a>` : ""}</span>` : ""}
         ${mat}
-        ${costumes.length && e.type_evenement !== "repetition" ? costLigne(e) : ""}
+        ${costumes.length && !["montage","repetition"].includes(e.type_evenement) ? costLigne(e) : ""}
         ${e.notes ? `<span style="white-space:pre-line;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">📝 ${esc(e.notes)}</span>` : ""}
       </div>
       ${pay ? `<div class="badges">${pay}</div>` : ""}
@@ -4643,7 +4644,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   });
   function renderMemberTenues(prenom, prochaines) {
     const box = $("memberTenues");
-    const lignes = prochaines.filter(e => !animationTerminee(e) && e.type_evenement !== "repetition")
+    const lignes = prochaines.filter(e => !animationTerminee(e) && !["montage","repetition"].includes(e.type_evenement))
       .map(e => ({ e, p: monRoleMission(e, prenom) })).filter(x => x.p && estRoleCostume(x.p)).slice(0, 6);
     box.innerHTML = lignes.length ? lignes.map(({ e, p }) => {
       const pieces = ["costume", "perruque"].map(type => {
@@ -4690,7 +4691,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if(unanswered.length)rows.push(row("🗳️",unanswered.length+" sondage(s) à répondre",unanswered.map(p=>p.titre).join(" · "),'id="memberTodoPolls"'));
     if(unread.length)rows.push(row("📣",unread.length+" information(s) à lire",unread.map(i=>i.titre).join(" · "),'id="memberTodoInfos"'));
     const prenom=mePrenom(),limite=parseISO(todayISO());limite.setDate(limite.getDate()+14);
-    for(const ev of futures.filter(e=>e.date<=iso(limite)&&e.type_evenement!=="repetition")){
+    for(const ev of futures.filter(e=>e.date<=iso(limite)&&!["montage","repetition"].includes(e.type_evenement))){
       const p=monRoleMission(ev,prenom);if(!p||!estRoleCostume(p))continue;
       const manque=["costume","perruque"].filter(type=>{const a=pieceAttribuee(ev,p,type);return a?etatDe(a)!=="ok":costDe(p.role,type).some(c=>utilisable(c,p.nom));});
       if(manque.length)rows.push(row("👗",p.role+" · "+fmtLong(ev.date),"Tenue à vérifier : "+manque.join(" et "),'data-member-tenue="'+esc(ev.id)+'"'));
@@ -5182,10 +5183,10 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("optFold").open = false;
     editingId = ev ? ev.id : null;
     document.querySelectorAll("#evForm details.fold-auto").forEach(d => d.open = !ev);   // nouvelle fiche : tout ouvert ; fiche existante : replié
-    $("formTitle").textContent = ev ? (ev.type_evenement === "evenement" ? "Modifier l'événement" : ev.type_evenement === "repetition" ? "Modifier la répétition" : ev.type_evenement === "contrat_pro" ? "Modifier le contrat pro" : "Modifier l'animation") : "Nouvelle animation";
+    $("formTitle").textContent = ev ? (ev.type_evenement === "evenement" ? "Modifier l'événement" : ev.type_evenement === "montage" ? "Modifier le montage" : ev.type_evenement === "repetition" ? "Modifier la répétition" : ev.type_evenement === "contrat_pro" ? "Modifier le contrat pro" : "Modifier l'animation") : "Nouvelle animation";
     $("delBtn").classList.toggle("hidden", !ev);
     $("evChatBtn").classList.toggle("hidden", !ev || !jePeuxVoir(ev) || (ev.statut === "en_attente" && !isGest()));
-    $("evCostAssignBtn").classList.toggle("hidden", !ev || ev.type_evenement === "repetition" || !isResp() || !parseTeam(ev.animateurs).some(estRoleCostume));
+    $("evCostAssignBtn").classList.toggle("hidden", !ev || ["montage","repetition"].includes(ev.type_evenement) || !isResp() || !parseTeam(ev.animateurs).some(estRoleCostume));
     $("formErr").textContent = "";
     setTimeout(() => {
       // ancienne fiche avec un thème libre (ex. « Olaf ») : on le garde dans la liste pour ne rien perdre
@@ -5222,7 +5223,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       showKm({detail:ev.km_detail,client:ev.deplacement_client},false);
     // solde « à la main » seulement s'il ne correspond à aucun calcul automatique (prix, ou prix − acompte)
     soldeTouched = !!(ev && ev.solde != null && !(isResp() && +ev.prix && [+ev.prix, +ev.prix - (+ev.acompte || 0)].some(v => Math.abs(v - +ev.solde) < 0.01)));
-    $("type_evenement").value = ev && ["evenement", "repetition", "contrat_pro"].includes(ev.type_evenement) ? ev.type_evenement : "animation";
+    $("type_evenement").value = ev && ["evenement", "repetition", "montage", "contrat_pro"].includes(ev.type_evenement) ? ev.type_evenement : "animation";
     $("collerBox").classList.toggle("hidden", !!ev); $("collerBox").open = false; $("collerTxt").value = ""; $("collerRes").className = "lecture hidden";
     animTransports=ev?.km_detail?.transports && typeof ev.km_detail.transports==="object" ? JSON.parse(JSON.stringify(ev.km_detail.transports)) : {};
     animTransportDirty=false;
@@ -5248,7 +5249,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("evtTourn").classList.toggle("hidden", !(ev && ev.type_evenement === "evenement" && !estNM(ev)));
     $("evtDer").classList.toggle("hidden", !(ev && ev.type_evenement === "evenement" && !estNM(ev)));
     if (!resp) $("delBtn").classList.add("hidden");
-    if (!gest) { $("delBtn").classList.add("hidden"); $("formTitle").textContent = $("type_evenement").value === "repetition" ? "Détails de la répétition" : $("type_evenement").value === "contrat_pro" ? "Détails du contrat pro" : estEvt() ? "Détails de l'événement" : "Détails de l'animation"; $("cancelBtn").textContent = "Fermer"; }
+    if (!gest) { $("delBtn").classList.add("hidden"); $("formTitle").textContent = $("type_evenement").value === "montage" ? "Détails du montage" : $("type_evenement").value === "repetition" ? "Détails de la répétition" : $("type_evenement").value === "contrat_pro" ? "Détails du contrat pro" : estEvt() ? "Détails de l'événement" : "Détails de l'animation"; $("cancelBtn").textContent = "Fermer"; }
     else $("cancelBtn").textContent = "Annuler";
     renderFiche(ev); renderEtapeFiche(ev); renderDevis(ev);
     afficherAnticipationFiche(ev);
@@ -5352,7 +5353,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   const closeSignal = () => { $("sigBg").classList.add("hidden"); document.body.style.overflow = ""; sigEv = null; };
   function renderSigCost() {
     if (!sigEv) return;
-    if (sigEv.type_evenement === "repetition") { $("sigCost").innerHTML = ""; return; }
+    if (["montage","repetition"].includes(sigEv.type_evenement)) { $("sigCost").innerHTML = ""; return; }
     const moi = normName(chatMe()), team = parseTeam(sigEv.animateurs).filter(p => p.role && normName(p.role) !== "acc");
     const mesRoles = isResp() ? team.filter(estRoleCostume) : team.filter(p => normName(p.nom) === moi && estRoleCostume(p));
     const items = mesRoles.flatMap(p => Object.keys(TYPES).map(type => pieceAttribuee(sigEv, p, type)).filter(Boolean));
@@ -6008,7 +6009,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const maMission = parseTeam(ev.animateurs).find(p => normName(p.nom) === normName(chatMe()));
     const monHoraire = maMission ? horaireDe(ev, maMission.nom) : "";
     const monTrajet = maMission ? voitureTxt(ev, maMission.nom) : "";
-    const mesPieces = ev.type_evenement !== "repetition" && maMission && estRoleCostume(maMission) ? Object.keys(TYPES).map(type => {
+    const mesPieces = !["montage","repetition"].includes(ev.type_evenement) && maMission && estRoleCostume(maMission) ? Object.keys(TYPES).map(type => {
       const c = pieceAttribuee(ev, maMission, type);
       const requis = costDe(maMission.role, type).some(x => utilisable(x, maMission.nom));
       return c ? `${TYPES[type][0]} <b>${esc(nomDe(c))}</b>${persoDe(c) ? " · personnel" : " · Fantasy"}${etatDe(c) !== "ok" ? ` · ⚠️ ${esc(etatTxt(c))}` : ""}` :
@@ -6018,7 +6019,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <p>${monHoraire ? `🕐 Mon horaire : <b>${esc(monHoraire)}</b>` : `🕐 Début de l'animation : <b>${esc(hhmm(ev.heure_debut) || "à préciser")}</b> (mon horaire individuel n'est pas renseigné)`}</p>
       ${monTrajet ? `<p>${esc(monTrajet)}</p>` : ""}</div>` : "";
     const estAcc = maMission && normName(maMission.role) === "acc";
-    const preparations = ev.type_evenement !== "repetition" && maMission && !estAcc
+    const preparations = !["montage","repetition"].includes(ev.type_evenement) && maMission && !estAcc
       ? ["Costume prêt", "Perruque (si nécessaire) et accessoires vérifiés", "Matériel d'animation préparé", "Trajet et horaires vérifiés"]
       : ["Matériel d'animation préparé", "Consignes et horaires vérifiés", "Trajet et adresse vérifiés"];
     const prepKey = `fk_jour_prep:${ev.id}:${String(currentUser?.email || chatMe()).toLowerCase()}`;
@@ -6037,7 +6038,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         <div class="time">${ev.heure_debut ? hhmm(ev.heure_debut) + (ev.heure_fin ? " – " + hhmm(ev.heure_fin) : "") : "Toute la journée"}</div>
         <div class="hint" style="text-transform:capitalize;margin:0">${esc(fmtLong(ev.date))}</div>${cd ? `<span class="cd">${cd}</span>` : ""}</div>
       ${missionHtml}
-      ${ev.type_evenement !== "repetition" && maMission && estRoleCostume(maMission) ? `<div class="blk"><h4>👗 Mes tenues pour cette date</h4>${mesPieces || "Aucune pièce encodée pour ce personnage."}<br><button type="button" class="btn ghost" data-cost-assign="${esc(ev.id)}" style="margin-top:9px">👗 Voir / choisir mes tenues</button></div>` : ""}
+      ${!["montage","repetition"].includes(ev.type_evenement) && maMission && estRoleCostume(maMission) ? `<div class="blk"><h4>👗 Mes tenues pour cette date</h4>${mesPieces || "Aucune pièce encodée pour ce personnage."}<br><button type="button" class="btn ghost" data-cost-assign="${esc(ev.id)}" style="margin-top:9px">👗 Voir / choisir mes tenues</button></div>` : ""}
       <div class="go">
         <a href="https://waze.com/ul?q=${adr}&navigate=yes" target="_blank" rel="noopener"><span>🧭</span>Waze</a>
         <a href="https://www.google.com/maps/dir/?api=1&destination=${adr}" target="_blank" rel="noopener"><span>🗺️</span>Maps</a>
@@ -6334,17 +6335,17 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         ev.km_detail.prixHorsDeplacement=r2((Number(ev.prix)||0)-(kmAjouteDansPrix??0));
       }
     }
-    if (["evenement", "repetition", "contrat_pro"].includes(ev.type_evenement)) ev.km_detail = { ...(ev.km_detail || { mode: "evt" }), parkings: parkings.filter(x => +x.montant > 0).map(x => ({ ...x, vu: true })), repet: estRepet(), team_ids: eventTeamIds.slice() };
+    if (["evenement", "repetition", "montage", "contrat_pro"].includes(ev.type_evenement)) ev.km_detail = { ...(ev.km_detail || { mode: "evt" }), parkings: parkings.filter(x => +x.montant > 0).map(x => ({ ...x, vu: true })), repet: estRepet(), team_ids: eventTeamIds.slice() };
     ev.paies = picked.map(p => paieMap.get(normName(p.nom)) || { prenom: p.nom, deplacement: 0, prestation: 0 })
       .map(p => ({ ...p, prenom: picked.find(x => normName(x.nom) === normName(p.prenom))?.nom || p.prenom }))
       .filter(p => (+p.deplacement || 0) + (+p.prestation || 0) > 0);
     const optionsTarifs = Object.fromEntries(Object.entries(optSel).filter(([k]) => k !== "personnages_client"));
     const personnagesChoisis = $("personnages_client").value.trim();
-    ev.options = ["evenement", "repetition", "contrat_pro"].includes(ev.type_evenement) ? null
+    ev.options = ["evenement", "repetition", "montage", "contrat_pro"].includes(ev.type_evenement) ? null
       : Object.keys(optionsTarifs).length || personnagesChoisis
         ? { ...optionsTarifs, ...(personnagesChoisis ? { personnages_client: personnagesChoisis } : {}) } : null;
     // Sans membres effectivement ajoutés, personne ne recevra d'affectation.
-    if (["evenement", "repetition", "contrat_pro"].includes(ev.type_evenement) && eventTeamIds.length && !picked.length) {
+    if (["evenement", "repetition", "montage", "contrat_pro"].includes(ev.type_evenement) && eventTeamIds.length && !picked.length) {
       $("formErr").textContent = "Cette team ne contient aucun membre affecté. Vérifiez sa composition dans l'onglet Équipe.";
       return;
     }
@@ -6384,7 +6385,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       await store.save(ev);
       if (devisApres && editingId) { devisApres = false; envoyerDevis(editingId); }
       selDay = ev.date; const d = parseISO(ev.date); curY = d.getFullYear(); curM = d.getMonth();
-      closeForm(); toast(ev.type_evenement === "repetition" ? (editingId ? "🎭 Répétition modifiée !" : "🎭 Répétition ajoutée !") : ev.type_evenement === "evenement" ? (editingId ? "✨ Événement modifié !" : "🎪 Événement ajouté !") : ev.type_evenement === "contrat_pro" ? (editingId ? "💼 Contrat pro modifié !" : "💼 Contrat pro ajouté !") : editingId ? "✨ Animation modifiée !" : "🪄 Animation ajoutée !"); if (ev.statut === "confirme" && avantStatut !== "confirme") celebrerMagie("Prestation confirmée !"); else poof(editingId ? "✨ Magique !" : "🪄 Abracadabra !"); await reload();
+      closeForm(); toast(ev.type_evenement === "montage" ? "🛠️ Montage enregistré" : ev.type_evenement === "repetition" ? (editingId ? "🎭 Répétition modifiée !" : "🎭 Répétition ajoutée !") : ev.type_evenement === "evenement" ? (editingId ? "✨ Événement modifié !" : "🎪 Événement ajouté !") : ev.type_evenement === "contrat_pro" ? (editingId ? "💼 Contrat pro modifié !" : "💼 Contrat pro ajouté !") : editingId ? "✨ Animation modifiée !" : "🪄 Animation ajoutée !"); if (ev.statut === "confirme" && avantStatut !== "confirme") celebrerMagie("Prestation confirmée !"); else poof(editingId ? "✨ Magique !" : "🪄 Abracadabra !"); await reload();
     } catch (err) { $("formErr").textContent = "Erreur : " + (err.message || err); devisApres = false; }
     finally { $("saveBtn").disabled = false; }
   });
@@ -7200,7 +7201,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   function appliquerType() {
     const type = $("type_evenement").value, evt = estEvt(), repete = type === "repetition", pro = type === "contrat_pro";
     document.querySelectorAll('input[name="typeEv"]').forEach(r => r.checked = r.value === type);
-    $("teamLabel").textContent = repete ? "👥 Équipe de la répétition" : pro ? "👥 Équipe du contrat pro" : evt ? "👥 Équipe de l'événement" : "Animateur(s)";
+    $("teamLabel").textContent = type === "montage" ? "👥 Équipe du montage" : repete ? "👥 Équipe de la répétition" : pro ? "👥 Équipe du contrat pro" : evt ? "👥 Équipe de l'événement" : "Animateur(s)";
     $("teamPresetBox").classList.toggle("hidden",!(evt&&isGest()));
     if(evt&&isGest())renderEquipesTypes();
     $("themeBox").classList.toggle("hidden", type !== "evenement");
@@ -7212,13 +7213,13 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("proDevisBtn").classList.toggle("hidden", !pro || !editingId || !isResp());
     $("contratProPrix").value = $("prix").value;
     $("argentSummary").innerHTML = pro ? '💰 Montant du contrat & paie <small class="lock">🔒 responsables</small>' : '💰 Argent : prix, acompte & paie <small class="lock">🔒 responsables</small>';
-    $("titre").placeholder = repete ? "Ex. Répétition La Nuit Magique" : pro ? "Ex. Prestation au centre commercial" : evt ? "Ex. Le Bal de Noël" : "Ex. Anniversaire – Elsa & Rumi – Bierwart";
+    $("titre").placeholder = type === "montage" ? "Ex. Installation de la salle" : repete ? "Ex. Répétition La Nuit Magique" : pro ? "Ex. Prestation au centre commercial" : evt ? "Ex. Le Bal de Noël" : "Ex. Anniversaire – Elsa & Rumi – Bierwart";
     $("adresseLbl").textContent = evt ? "📍 Lieu (pour les trajets de l'équipe)" : "Adresse";
     $("notesLabel").textContent = pro ? "Notes affichées sur le devis" : "Notes";
     $("notes").placeholder = pro ? "Ex. Présence de 2 personnages le 9 décembre, de 14 h à 16 h…" : "Matériel, allergies, code de la porte…";
-    if (!editingId) $("formTitle").textContent = repete ? "Nouvelle répétition" : pro ? "Nouveau contrat pro" : evt ? "Nouvel événement" : "Nouvelle animation";
-    if (!editingId && repete && $("statut").value === "en_attente") $("statut").value = "confirme";
-    $("evCostAssignBtn").classList.toggle("hidden", !editingId || !isResp() || repete || !parseTeam((events.find(x=>x.id===editingId)||{}).animateurs).some(estRoleCostume));
+    if (!editingId) $("formTitle").textContent = type === "montage" ? "Nouveau montage" : repete ? "Nouvelle répétition" : pro ? "Nouveau contrat pro" : evt ? "Nouvel événement" : "Nouvelle animation";
+    if (!editingId && (repete || type === "montage") && $("statut").value === "en_attente") $("statut").value = "confirme";
+    $("evCostAssignBtn").classList.toggle("hidden", !editingId || !isResp() || repete || type === "montage" || !parseTeam((events.find(x=>x.id===editingId)||{}).animateurs).some(estRoleCostume));
   }
   $("typeSeg").addEventListener("change", (e) => { $("type_evenement").value = e.target.value; appliquerType(); renderPicked(); });
   $("proDevisBtn").onclick = () => { if (editingId) location.href = "factures.html?mode=devis&event=" + encodeURIComponent(editingId); };
@@ -7228,7 +7229,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if (events.some(x => x.date === nd && x.titre === ev.titre)) { toast("Ce jour existe déjà pour cet événement"); return; }
     const copie = {}; CHAMPS.forEach(k => copie[k] = ev[k] ?? null);
     Object.assign(copie, { date: nd, materiel_manquant: null, solde: null, conducteur: null, prix: ev.prix ?? null, acompte: null, acompte_paye: false, notes_privees: ev.notes_privees ?? null, deplacement_client: null,
-      km_detail: ["evenement", "contrat_pro"].includes(ev.type_evenement) ? { mode: "evt", team_ids: (ev.km_detail?.team_ids || []).slice() } : null, paies: [] });
+      km_detail: ["evenement", "montage", "contrat_pro"].includes(ev.type_evenement) ? { mode: "evt", team_ids: (ev.km_detail?.team_ids || []).slice() } : null, paies: [] });
     try { await store.save(copie); await reload(); const n = events.find(x => x.date === nd && x.titre === ev.titre); closeForm(); toast("📅 Jour suivant créé avec la même équipe"); if (n) setTimeout(() => openForm(n), 200); }
     catch (err) { $("formErr").textContent = "Erreur : " + (err.message || err); }
   };
@@ -7302,7 +7303,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   }
   $("driverSel").addEventListener("change", () => { $("conducteur").value = $("driverSel").value; kmCalc = null; $("kmBox").classList.add("hidden"); if(!estEvt())animTransportDirty=true; renderAnimTransports(); });
   let horaires = {};   // prénom normalisé -> { d: "10:00", f: "14:00" } (événements)
-  const estEvt = () => ["evenement", "repetition", "contrat_pro"].includes($("type_evenement").value);
+  const estEvt = () => ["evenement", "repetition", "montage", "contrat_pro"].includes($("type_evenement").value);
   const syncHoraires = () => { $("equipe_detail").value = estEvt() ? JSON.stringify(picked.map(p => ({ prenom: p.nom, role: p.role || "", debut: (horaires[normName(p.nom)] || {}).d || "", fin: (horaires[normName(p.nom)] || {}).f || "", voiture: carDe(p.nom) }))) : ""; };
   // 🚗 Covoiturage (événements) : "conduit" | prénom du conducteur | "aucune"
   let voitures = {}, parkings = [], repetJour = null;
@@ -7362,7 +7363,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   });
 
   const REPET_RX = /r[ée]p[ée]t|g[ée]n[ée]rale/i;
-  const estRepet = () => $("type_evenement").value === "repetition" || ($("type_evenement").value !== "contrat_pro" && (repetJour != null ? repetJour : REPET_RX.test($("titre") ? $("titre").value : "")));
+  const estRepet = () => $("type_evenement").value === "repetition" || (!["contrat_pro","montage"].includes($("type_evenement").value) && (repetJour != null ? repetJour : REPET_RX.test($("titre") ? $("titre").value : "")));
   // 🚗 L'équipe indique elle-même sa voiture et ses parkings (les responsables valident et calculent)
   const trajetStore = {
     async voiture(ev, prenom, v) {
@@ -7388,7 +7389,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   let mtPhoto = null;
   async function renderMonTrajet(ev) {
     const box = $("monTrajet"); box.classList.add("hidden"); mtPhoto = null;
-    if (!ev || isResp() || !["evenement", "repetition", "contrat_pro"].includes(ev.type_evenement)) return;
+    if (!ev || isResp() || !["evenement", "repetition", "montage", "contrat_pro"].includes(ev.type_evenement)) return;
     const me = myMember() || (DEMO && demoMe ? { prenom: demoMe } : null);
     const moi = me && picked.find(p => normName(p.nom) === normName(me.prenom)); if (!moi) return;
     const c = carDe(moi.nom), conds = picked.filter(p => normName(p.nom) !== normName(moi.nom) && carDe(p.nom) === "conduit");
@@ -8281,7 +8282,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         const k=normName(p.prenom);
         const groupe=parPersonne.get(k)||{nom:p.prenom,lignes:[],du:0};
         const personnage=parseTeam(e.animateurs).find(a=>normName(a.nom)===k)?.role || "—";
-        groupe.lignes.push({evId:e.id,prenom:p.prenom,paye:!!p.paye,montant,date:e.date,titre:e.titre||e.theme||e.enfant||"Prestation",type:e.type_evenement==="animation"?(e.theme||"Animation"):e.type_evenement==="contrat_pro"?"Contrat pro":e.type_evenement==="repetition"?"Répétition":"Événement",personnage,depl:+p.deplacement||0,prest:+p.prestation||0,payeLe:p.paye_le});
+        groupe.lignes.push({evId:e.id,prenom:p.prenom,paye:!!p.paye,montant,date:e.date,titre:e.titre||e.theme||e.enfant||"Prestation",type:e.type_evenement==="animation"?(e.theme||"Animation"):e.type_evenement==="contrat_pro"?"Contrat pro":e.type_evenement==="montage"?"Montage":e.type_evenement==="repetition"?"Répétition":"Événement",personnage,depl:+p.deplacement||0,prest:+p.prestation||0,payeLe:p.paye_le});
         if (!p.paye) groupe.du=r2(groupe.du+montant);
         parPersonne.set(k,groupe);
       }
@@ -8991,7 +8992,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const entretien = entretienPour(c).find(e => ["lavage", "recoiffage", "reparation", "controle"].includes(e.action));
     const depuis = entretien?.effectue_le?.slice(0, 10) || "0000-01-01";
     const IDs = new Set(costAttributions.filter(a => String(a.costume_id) === String(c.id)).map(a => String(a.evenement_id)));
-    return events.filter(e => IDs.has(String(e.id)) && e.date > depuis && e.date < todayISO() && e.statut !== "annule" && e.type_evenement !== "repetition").length;
+    return events.filter(e => IDs.has(String(e.id)) && e.date > depuis && e.date < todayISO() && e.statut !== "annule" && !["montage","repetition"].includes(e.type_evenement)).length;
   }
   const entreeDate = s => s ? new Date(s).toLocaleDateString("fr-BE", { day: "numeric", month: "long", year: "numeric" }) : "Jamais enregistré";
   function renderEntretien() {
@@ -9312,10 +9313,10 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if (!c) return [];
     return costAttributions.filter(a => String(a.costume_id) === String(c.id) && String(a.evenement_id) !== String(ev.id))
       .map(a => ({ a, autre: events.find(e => String(e.id) === String(a.evenement_id)) }))
-      .filter(x => x.autre && x.autre.type_evenement !== "repetition" && x.autre.statut !== "annule" && x.autre.date === ev.date && horairesSeChevauchent(ev, x.autre));
+      .filter(x => x.autre && !["montage","repetition"].includes(x.autre.type_evenement) && x.autre.statut !== "annule" && x.autre.date === ev.date && horairesSeChevauchent(ev, x.autre));
   }
   function besoinsCostumes(e) {
-    if (!costAttributionsOK || e.type_evenement === "repetition" || e.statut === "annule" || e.date < todayISO()) return [];
+    if (!costAttributionsOK || ["montage","repetition"].includes(e.type_evenement) || e.statut === "annule" || e.date < todayISO()) return [];
     const out = [];
     parseTeam(e.animateurs).filter(estRoleCostume).forEach(p => {
       Object.keys(TYPES).forEach(type => {
@@ -9620,6 +9621,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if (!costDemandesOK) $("costAssignList").insertAdjacentHTML("afterbegin", `<div class="missing">⚠️ Le nouveau formulaire de souhaits et de signalements n'est pas encore activé. Exécuter « demandes-tenues.sql » dans Supabase. Les attributions actuelles restent utilisables.</div>`);
   }
   function openCostAssign(ev) {
+    if (ev.type_evenement === "montage") return;
     if (ev.type_evenement === "repetition") { toast("🎭 Répétition : aucune tenue à attribuer."); return; }
     if (!isResp() && !parseTeam(ev.animateurs).some(p => estRoleCostume(p) && normName(p.nom) === normName(chatMe()))) { toast("Vous n'êtes pas affecté à cette prestation."); return; }
     $("voirRetoursJour")?.remove();
@@ -15161,7 +15163,7 @@ ${url}
   setInterval(() => { if (view === "regie" && isResp() && !document.hidden && navigator.onLine) actualiserRegie(); }, 30000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden && view === "regie" && isResp()) actualiserRegie(); });
   // ⏱️ Le pointage ne sert que pour les ÉVÉNEMENTS (pas les animations d'anniversaire)
-  const estMontage = e => e.type_evenement === "repetition" && /\bmontage\b/i.test(e.titre || "");
+  const estMontage = e => e.type_evenement === "montage" || e.type_evenement === "repetition" && /\bmontage\b/i.test(e.titre || "");
   function entreePointageOuverte(ev) {
     if (!ev || ev.statut === "annule") return false;
     const parties = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {timeZone:"Europe/Brussels",year:"numeric",month:"2-digit",day:"2-digit",weekday:"short",hour:"2-digit",hourCycle:"h23"}).formatToParts(new Date()).map(p => [p.type,p.value]));
