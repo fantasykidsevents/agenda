@@ -2131,7 +2131,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <div id="ptRespBox" class="hidden"><div class="group-title">👑 En service maintenant</div><div class="mine-head"><div id="ptEnService"></div>
         <div class="actions" style="margin-top:10px;justify-content:flex-start"><button type="button" class="btn ghost" id="ptBorneBtn">📟 Ouvrir la borne</button><button type="button" class="btn ghost" id="ptChiffresBtn" aria-controls="ptChiffres" aria-expanded="false">📊 Heures & points de tous</button></div></div>
         <div id="ptChiffres" class="hidden"><label>Mois <input type="month" id="ptMois"></label><div id="ptRecap"></div></div></div>
-      <details class="simple-group"><summary>🕘 Mes derniers pointages</summary><div class="mine-head"><div id="mesPts"></div></div></details>
+      <details class="simple-group"><summary>🕘 Mes pointages de cet événement</summary><div class="mine-head"><div id="mesPts"></div></div></details>
     </section>
     <section id="viewChat" class="hidden">
       <input id="chatSearch" type="search" placeholder="🔎 Rechercher un message ou une conversation…" aria-label="Rechercher dans les chats" />
@@ -2837,6 +2837,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   <div class="sheet">
     <div class="grab"></div><h2 id="ptfTitre">Ajouter un pointage</h2>
     <label for="ptfNom">Personne</label><select id="ptfNom"></select>
+    <label for="ptfEvt">Événement / créneau</label><select id="ptfEvt"></select>
     <label for="ptfDate">Date</label><input id="ptfDate" type="date" />
     <div class="row"><div><label for="ptfDebut">Début</label><input id="ptfDebut" type="time" /></div><div><label for="ptfFin">Fin</label><input id="ptfFin" type="time" /></div></div>
     <p class="hint">Fin vide = toujours en service. Une fin plus tôt que le début compte pour le lendemain.</p>
@@ -14120,7 +14121,6 @@ ${url}
     const moi = (myMember() || {}).prenom || (DEMO ? demoMe : ""); if (!moi) { box.innerHTML = ""; return; }
     const ym = `${gY}-${pad(gM + 1)}`, L = lignesGains(moi).filter(x => (x.date || "").startsWith(ym)).sort((a, b) => a.date.localeCompare(b.date));
     const pre = L.reduce((t, x) => t + x.pre, 0), dep = L.reduce((t, x) => t + x.dep, 0), du = L.filter(x => !x.paye).reduce((t, x) => t + x.pre + x.dep, 0);
-    const pts = pointages.filter(p => normName(p.prenom) === normName(moi) && p.debut.slice(0, 7) === ym).reduce((t, p) => t + pointsDe(p), 0);
     const lignesAn = lignesGains(moi).filter(x => (x.date || "").startsWith(`${gY}-`));
     const payeAn = lignesAn.filter(x => x.paye).reduce((total, x) => total + x.pre + x.dep, 0);
     const attenteAn = lignesAn.filter(x => !x.paye).reduce((total, x) => total + x.pre + x.dep, 0);
@@ -14129,7 +14129,7 @@ ${url}
       <p class="hint" style="margin:4px 0 11px;font-size:11px">Selon les prestations et déplacements enregistrés pour ${gY}.</p>
       <div class="gains-nav"><button type="button" id="gPrev" aria-label="Mois précédent">‹</button><b>${new Date(gY, gM, 1).toLocaleDateString("fr-BE", { month: "long", year: "numeric" })}</b><button type="button" id="gNext" aria-label="Mois suivant">›</button></div>
       <div class="pt-pts"><div><b>${euro(pre + dep)}</b><small>total du mois</small></div><div><b style="color:${du ? "#b4123c" : "#17714f"}">${euro(du)}</b><small>${du ? "pas encore payé" : "tout est payé ✅"}</small></div></div>
-      <div class="pt-pts" style="margin-top:6px"><div><b>${euro(pre)}</b><small>🎭 prestations</small></div><div><b>${euro(dep)}</b><small>🚗 déplacements</small></div><div><b>${pts}</b><small>⭐ points</small></div></div>
+      <div class="pt-pts" style="margin-top:6px"><div><b>${euro(pre)}</b><small>🎭 prestations</small></div><div><b>${euro(dep)}</b><small>🚗 déplacements</small></div></div>
       ${L.length ? `<div style="margin-top:8px">${L.map(x => `<div class="gains-l"><span>${esc(x.titre)}<small>${parseISO(x.date).toLocaleDateString("fr-BE", { weekday: "short", day: "numeric", month: "short" })}${x.pre ? " · prest. " + euro(x.pre) : ""}${x.dep ? " · dépl. " + euro(x.dep) : ""}</small></span><b>${euro(x.pre + x.dep)} ${x.paye ? "✅" : "⏳"}</b></div>`).join("")}</div>`
         : `<p class="hint" style="margin:8px 0 0">Rien d'encodé pour ce mois.</p>`}`;
     $("gPrev").onclick = () => { if (--gM < 0) { gM = 11; gY--; } renderMesGains(); };
@@ -15334,6 +15334,23 @@ ${url}
   const dureeTxt = (ms) => { const m = Math.max(0, Math.round(ms / 6e4)); return `${Math.floor(m / 60)} h ${pad(m % 60)}`; };
   const hTxt = (d) => { const x = new Date(d); return `${pad(x.getHours())}h${pad(x.getMinutes())}`; };
   const valeurPoint = () => parseFloat(String(reglages.point_valeur || "").replace(",", ".")) || 0;
+  // Un cycle correspond au même événement et à ses créneaux de montage/rangement
+  // de la même semaine. Pas de cumul entre deux événements distincts.
+  const ptTitreCycle=t=>String(t||"").replace(/\s*[-–—]\s*(montage|démontage|demontage|rangement)(\s+(vendredi|samedi|dimanche))?\s*$/i,"").replace(/([-–—]\s*)(montage|spectacle|démontage|demontage|rangement)\s+/gi,"$1").trim().toLowerCase();
+  function ptSemaine(date){const d=parseISO(date);d.setDate(d.getDate()-((d.getDay()+6)%7));return iso(d);}
+  function ptCleEv(ev){return ev?(ptTitreCycle(ev.titre)?ptSemaine(ev.date)+"|"+ptTitreCycle(ev.titre):"id|"+ev.id):"";}
+  function ptCle(p){const ev=events.find(e=>String(e.id)===String(p.evenement_id));return ev?ptCleEv(ev):p.evenement_id?"id|"+p.evenement_id:"sans|"+iso(new Date(p.debut));}
+  function ptCycleEv(cle){return events.filter(e=>e.statut!=="annule"&&["evenement","montage","repetition"].includes(e.type_evenement)&&ptCleEv(e)===cle);}
+  function ptNomCycle(cle){const evs=ptCycleEv(cle),ev=evs.find(e=>e.type_evenement==="evenement"&&!/montage|rangement|démontage/i.test(e.titre||""))||evs[0];return ev?ev.titre||"Événement":cle.startsWith("sans|")?"Non rattaché · "+cle.slice(5):"Événement non disponible";}
+  function ptCycleActif(cle){return !!cle&&ptCycleEv(cle).some(e=>e.date>=todayISO());}
+  function ptCyclePersonnel(nom){
+    const ev=evDuJourPour(nom);if(ev)return ptCleEv(ev);
+    const p=pointages.find(x=>normName(x.prenom)===normName(nom)&&ptCycleActif(ptCle(x)));return p?ptCle(p):"";
+  }
+  function ptPersoCycle(nom){const cle=ptCyclePersonnel(nom);return cle?pointages.filter(p=>normName(p.prenom)===normName(nom)&&ptCle(p)===cle&&ptCycleActif(cle)):[];}
+  const ptChoixCycles=new Map();
+  function ptGroupes(debut,fin){const cles=new Map();for(const p of pointages){const cle=ptCle(p),evs=ptCycleEv(cle),dates=evs.map(e=>e.date).sort(),date=dates[dates.length-1]||iso(new Date(p.debut));if(date>=debut&&date<=fin)cles.set(cle,date);}return [...cles].sort((a,b)=>b[1].localeCompare(a[1])||ptNomCycle(a[0]).localeCompare(ptNomCycle(b[0]),"fr"));}
+
   const ptStore = {
     _l() { try { return JSON.parse(localStorage.getItem(LS_PT) || "[]"); } catch (e) { return []; } },
     _s(l) { try { localStorage.setItem(LS_PT, JSON.stringify(l)); } catch (e) {} },
@@ -15389,7 +15406,7 @@ ${url}
   };
   async function ptReload() {
     const depuis = iso(new Date(new Date().getFullYear() - 1, 0, 1)) + "T00:00:00";
-    try { pointages = await ptStore.list(depuis); } catch (e) { console.error(e); }
+    try { pointages = await ptStore.list(depuis); } catch (e) { console.error(e); if(!isResp())pointages=[]; }
     try { pinsResp = await ptStore.pins(); } catch (e) { pinsResp = {}; }
     if (view === "pt") renderPtVue();
     if (view === "stats") renderStats();
@@ -15618,7 +15635,7 @@ ${url}
   function renderPtVue() {
     renderPtChiffres();
     renderMonPointage();
-    const moi = chatMe(), mes = pointages.filter(p => normName(p.prenom) === normName(moi) && p.fin).slice(0, 15);
+    const moi = chatMe(), mes = ptPersoCycle(moi).filter(p=>p.fin);
     $("mesPts").innerHTML = mes.length ? mes.map(p => { const ev = events.find(e => e.id === p.evenement_id);
       return `<div class="pt-pers"><div><b>${new Date(p.debut).toLocaleDateString("fr-BE", { weekday: "short", day: "numeric", month: "short" })}</b>
         <small>${ev ? esc(ev.titre || "Événement") + " · " : ""}${hTxt(p.debut)} → ${hTxt(p.fin)} · ${dureeTxt(msDe(p))}</small></div>
@@ -15641,13 +15658,11 @@ ${url}
   function renderMonPointage() {
     const box = $("monPt"); if (!box) return;
     const moi = chatMe(), ouvert = pointages.find(p => normName(p.prenom) === normName(moi) && !p.fin), ev = evDuJourPour(moi);
-    const mois = todayISO().slice(0, 7), du = pointages.filter(p => normName(p.prenom) === normName(moi) && p.fin);
-    const ptsMois = pointages.filter(p => normName(p.prenom) === normName(moi) && p.debut.slice(0, 7) === mois).reduce((t, p) => t + pointsDe(p), 0);
-    const nonPayes = du.filter(p => !p.paye_le).reduce((t, p) => t + pointsDe(p), 0), v = valeurPoint();
+    const cle=ptCyclePersonnel(moi),du=ptPersoCycle(moi),ptsEvent=du.reduce((t,p)=>t+pointsDe(p),0),duree=du.reduce((t,p)=>t+msDe(p),0);
     box.innerHTML = `${ouvert ? `<div class="pt-etat on">🟢 En service depuis <b>${hTxt(ouvert.debut)}</b> · ${dureeTxt(msDe(ouvert))}</div>` : `<div class="pt-etat">⚪ Pas en service</div>`}
       ${ouvert || entreePointageOuverte(ev) ? `<button type="button" class="btn big-pt ${ouvert ? "fin" : ""}" id="ptMoiBtn">${ouvert ? "🌙 Terminer ma journée" : "✨ Commencer le travail"}</button>` : `<p class="hint" style="margin:8px 0 0;text-align:center">Pointage fermé. Montage vendredi dès 16 h ou samedi dès 8 h. Rangement dimanche dès 18 h.</p>`}
       ${!ouvert && ev ? `<p class="hint" style="margin:6px 0 0;text-align:center">Pour : ${esc(ev.titre || "l'événement du jour")}</p>` : ""}
-      <div class="pt-pts"><div><b>${ptsMois}</b><small>⭐ points ce mois</small></div><div><b>${nonPayes}</b><small>⭐ pas encore payés${v ? ` · ${euro(nonPayes * v)}` : ""}</small></div></div>
+      ${cle&&ptCycleActif(cle)?`<p class="hint" style="text-align:center"><b>${esc(ptNomCycle(cle))}</b></p><div class="pt-pts"><div><b>${ptsEvent}</b><small>⭐ points de cet événement</small></div><div><b>${dureeTxt(duree)}</b><small>temps de montage / rangement</small></div></div>`:`<p class="hint">Aucun événement actif. Les anciens pointages sont conservés dans l’historique des responsables.</p>`}
       <p class="hint" style="margin:6px 0 0">1 point par heure complète. L’heure entamée compte si tu es encore en service lorsque Jordan termine sa journée.</p>`;
     if (!$("ptMoiBtn")) return;
     $("ptMoiBtn").onclick = async () => {
@@ -15715,7 +15730,8 @@ ${url}
   // --- Gestion (📊 Chiffres, responsables) ---
   let ptListe = [];
   function panelPointages(debut, fin, an) {
-    ptListe = pointages.filter(p => p.debut.slice(0, 10) >= debut && p.debut.slice(0, 10) <= fin);
+    const groupes=ptGroupes(debut,fin),periode=debut+"|"+fin;let cle=ptChoixCycles.get(periode);if(!groupes.some(g=>g[0]===cle))cle=groupes[0]?.[0]||"";ptChoixCycles.set(periode,cle);
+    ptListe=cle?pointages.filter(p=>ptCle(p)===cle):[];
     const v = valeurPoint(), par = {};
     ptListe.forEach(p => { const k = p.prenom; (par[k] ||= { ms: 0, pts: 0, enService: false, pointsPayes: 0, nonPayes: 0, ids: [], n: 0 });
       if (!p.fin) par[k].enService = true;
@@ -15723,7 +15739,7 @@ ${url}
       par[k].ms += msDe(p); par[k].pts += pointsDe(p); par[k].n++; if (p.fin && !p.paye_le) { par[k].nonPayes += pointsDe(p); par[k].ids.push(p.id); } });
     const noms = Object.keys(par).sort((a, b) => par[b].pts - par[a].pts);
     const totNP = noms.reduce((t, n) => t + par[n].nonPayes, 0);
-    return `<div class="panel"><h3>⏱️ Pointages & points ${an ? "de l'année" : "du mois"}</h3>
+    return `<div class="panel" data-pt-panel data-pt-cycle="${esc(cle)}" data-pt-periode="${esc(periode)}" data-pt-an="${an?"1":"0"}"><h3>⏱️ Pointages par événement</h3><label>Événement<select data-pt-choix>${groupes.map(([k,d])=>`<option value="${esc(k)}" ${k===cle?"selected":""}>${esc(ptNomCycle(k))} · ${esc(fmtLong(d))}</option>`).join("")||'<option value="">Aucun événement avec pointage</option>'}</select></label>
       <div class="actions" style="margin:0 0 10px;justify-content:flex-start"><button type="button" class="btn ghost" data-pt-borne>📟 Ouvrir la borne</button><button type="button" class="btn ghost" data-pt-add>➕ Ajouter</button><button type="button" class="btn ghost" data-pt-csv>⬇️ Export</button></div>
       ${totNP && !v ? `<div class="alert-bar gold" style="margin:0 0 8px">⭐ ${totNP} points à payer</div>` : totNP ? `<div class="alert-bar gold" style="margin:0 0 8px">⭐ ${totNP} points à payer = <b>${euro(totNP * v)}</b></div>` : ""}
       ${noms.length ? noms.map(n => `<div class="pt-pers"><div><b style="border-left:5px solid ${couleurDe(n)};padding-left:8px">${esc(n)}</b>
@@ -15738,41 +15754,49 @@ ${url}
           <small>${hTxt(p.debut)} → ${p.fin ? hTxt(p.fin) : "en cours"} · ${dureeTxt(msDe(p))}${p.fin ? ` · ${pointsDe(p)} ⭐` : ""}${ev ? " · " + esc(ev.titre || "") : ""}${p.source === "manuel" ? " · ✍️" : p.source === "borne" ? " · 📟" : ""}${p.paye_le ? " · ✅ payé" : ""}</small></div>
           <button type="button" class="x" data-pt-ed="${esc(p.id)}">✏️</button></div>`; }).join("")}</details>` : ""}</div>`;
   }
-  function formPointage(p) {
+  function formPointage(p,cle="") {
     $("ptfTitre").textContent = p ? "Modifier le pointage" : "Ajouter un pointage";
     $("ptfNom").innerHTML = members.map(m => `<option${p && normName(p.prenom) === normName(m.prenom) ? " selected" : ""}>${esc(m.prenom)}</option>`).join("");
     const d = p ? new Date(p.debut) : new Date(), f = p && p.fin ? new Date(p.fin) : null;
+    const evs=events.filter(e=>["evenement","montage","repetition"].includes(e.type_evenement)&&e.statut!=="annule").sort((a,b)=>b.date.localeCompare(a.date));
+    const cible=p?.evenement_id||(cle?ptCycleEv(cle).find(e=>e.date===iso(d))?.id||ptCycleEv(cle).find(e=>e.type_evenement==="evenement")?.id:"")||"";
+    $("ptfEvt").innerHTML='<option value="">Choisir le créneau exact</option>'+evs.map(e=>`<option value="${esc(e.id)}">${esc(e.titre||"Événement")} · ${esc(fmtLong(e.date))}</option>`).join("")+(cible&&!evs.some(e=>String(e.id)===String(cible))?`<option value="${esc(cible)}">Événement historique</option>`:"");$("ptfEvt").value=String(cible);
+    if(!p&&cible){const ev=evs.find(e=>String(e.id)===String(cible));if(ev){const dd=parseISO(ev.date);d.setFullYear(dd.getFullYear(),dd.getMonth(),dd.getDate());}}
     $("ptfDate").value = iso(d); $("ptfDebut").value = p ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : "09:00"; $("ptfFin").value = f ? `${pad(f.getHours())}:${pad(f.getMinutes())}` : (p ? "" : "17:00");
     $("ptfDel").classList.toggle("hidden", !p); $("ptfErr").textContent = ""; $("ptfBg").dataset.id = p ? p.id : "";
     $("ptfBg").classList.remove("hidden");
   }
+  $("ptfEvt").onchange=()=>{const ev=events.find(e=>String(e.id)===$("ptfEvt").value);if(ev)$("ptfDate").value=ev.date;};
   $("ptfAnnuler").onclick = () => $("ptfBg").classList.add("hidden");
   $("ptfSave").onclick = async () => {
     const [h1, m1] = $("ptfDebut").value.split(":").map(Number); if (!$("ptfDate").value || isNaN(h1)) { $("ptfErr").textContent = "Date et heure de début obligatoires."; return; }
     const deb = parseISO($("ptfDate").value); deb.setHours(h1, m1, 0, 0);
     let fin = null; if ($("ptfFin").value) { const [h2, m2] = $("ptfFin").value.split(":").map(Number); fin = parseISO($("ptfDate").value); fin.setHours(h2, m2, 0, 0); if (fin <= deb) fin.setDate(fin.getDate() + 1); }
-    const id = $("ptfBg").dataset.id;
-    try { await ptStore.enregistrer({ ...(id ? { id } : {}), prenom: $("ptfNom").value, debut: deb.toISOString(), fin: fin ? fin.toISOString() : null }); $("ptfBg").classList.add("hidden"); toast("⏱️ Pointage enregistré"); ptReload(); }
+    const id = $("ptfBg").dataset.id,evId=$("ptfEvt").value;
+    if(!evId&&!id){$("ptfErr").textContent="Choisis l’événement ou le créneau auquel rattacher ce pointage.";return;}
+    try { await ptStore.enregistrer({ ...(id ? { id } : {}), evenement_id:evId||null, prenom: $("ptfNom").value, debut: deb.toISOString(), fin: fin ? fin.toISOString() : null }); $("ptfBg").classList.add("hidden"); toast("⏱️ Pointage enregistré"); ptReload(); }
     catch (err) { $("ptfErr").textContent = /un_ouvert|duplicate/i.test(err.message || "") ? "Cette personne a déjà un pointage en cours : indiquez une heure de fin." : "Erreur : " + (err.message || err); }
   };
   $("ptfDel").onclick = async () => { const b = $("ptfDel"); if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Sûr ?"; setTimeout(() => { b.dataset.sure = ""; b.textContent = "Supprimer"; }, 3000); return; }
     try { await ptStore.supprimer($("ptfBg").dataset.id); $("ptfBg").classList.add("hidden"); toast("Pointage supprimé"); ptReload(); } catch (err) { $("ptfErr").textContent = "Erreur : " + (err.message || err); } };
+  document.addEventListener("change",e=>{const sel=e.target.closest("[data-pt-choix]"),panel=sel?.closest("[data-pt-panel]");if(!panel||!isResp())return;const [debut,fin]=panel.dataset.ptPeriode.split("|");ptChoixCycles.set(panel.dataset.ptPeriode,sel.value);panel.outerHTML=panelPointages(debut,fin,panel.dataset.ptAn==="1");});
   document.addEventListener("click", async (e) => {
     if (!isResp() || !e.target.closest("#statsBody, #ptRecap")) return;
+    const panel=e.target.closest("[data-pt-panel]"),cle=panel?.dataset.ptCycle||"",liste=cle?pointages.filter(p=>ptCle(p)===cle):[];
     if (e.target.closest("[data-pt-borne]")) return ouvrirBorne(null);
-    if (e.target.closest("[data-pt-add]")) return formPointage(null);
+    if (e.target.closest("[data-pt-add]")) return formPointage(null,cle);
     const ed = e.target.closest("[data-pt-ed]"); if (ed) return formPointage(pointages.find(p => String(p.id) === ed.dataset.ptEd));
     const py = e.target.closest("[data-pt-payer]");
     if (py) { if (py.dataset.sure !== "1") { py.dataset.sure = "1"; py.textContent = "Confirmer ?"; return; }
-      const ids = ptListe.filter(p => normName(p.prenom) === normName(py.dataset.ptPayer) && p.fin && !p.paye_le).map(p => p.id);
+      const ids = liste.filter(p => normName(p.prenom) === normName(py.dataset.ptPayer) && p.fin && !p.paye_le).map(p => p.id);
       try { await ptStore.payer(ids); son("succes"); toast(`✅ Points de ${py.dataset.ptPayer} marqués payés`); ptReload(); } catch (err) { toast("Erreur : " + (err.message || err)); } return; }
     if (e.target.closest("[data-pt-csv]")) {
       const q = (x) => `"${String(x ?? "").replace(/"/g, '""')}"`, n2 = (x) => String(x).replace(".", ",");
       const L = [["Prénom", "Date", "Début", "Fin", "Durée (h)", "Points", "Valeur (€)", "Payé le"].map(q).join(";")];
-      [...ptListe].reverse().forEach(p => L.push([q(p.prenom), q(new Date(p.debut).toLocaleDateString("fr-BE")), q(hTxt(p.debut)), q(p.fin ? hTxt(p.fin) : "en cours"),
+      [...liste].reverse().forEach(p => L.push([q(p.prenom), q(new Date(p.debut).toLocaleDateString("fr-BE")), q(hTxt(p.debut)), q(p.fin ? hTxt(p.fin) : "en cours"),
         n2((msDe(p) / 3600e3).toFixed(2)), pointsDe(p), n2((pointsDe(p) * valeurPoint()).toFixed(2)), q(p.paye_le || "")].join(";")));
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + L.join("\r\n")], { type: "text/csv;charset=utf-8" }));
-      a.download = `pointages-${todayISO()}.csv`; document.body.appendChild(a); a.click(); a.remove();
+      a.download = `pointages-${ptNomCycle(cle).replace(/[^a-zA-Z0-9À-ÿ_-]/g,"-")}-${todayISO()}.csv`; document.body.appendChild(a); a.click(); a.remove();
     }
   });
 
