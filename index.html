@@ -10341,7 +10341,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   // Badges K-pop : données privées, réservées aux responsables.
   const KPOP_BADGES_EV="5a2ec0c3-6910-5b09-8515-1b96afe8cd64";
   const badgesKpop=ev=>String(ev?.id)===KPOP_BADGES_EV;
-  let badgesRows=[],badgesDisponibles=false,badgesErreur="",badgesEnvoi=false;
+  let datesBadges=[],videsBadges=false,badgesRows=[],badgesDisponibles=false,badgesErreur="",badgesEnvoi=false;
   async function chargerBadges(ev){
     badgesRows=[];badgesDisponibles=false;badgesErreur="";
     if(!badgesKpop(ev)||!isResp()||DEMO)return;
@@ -10349,7 +10349,10 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       const {data,error}=await sb.from("reservation_enfants").select("reservation_id,prenom,age,numero_badge").eq("evenement_id",ev.id).order("numero_badge");
       if(error)throw error;
       if(resaEv?.id!==ev.id)return;
-      badgesRows=data||[];badgesDisponibles=true;
+      const dates=await sb.from("reservation_liens_enfants").select("reservation_id,relance_1_le,relance_2_le,manuelle_le");
+      if(dates.error)throw dates.error;
+      if(resaEv?.id!==ev.id)return;
+      datesBadges=dates.data||[];badgesRows=data||[];badgesDisponibles=true;
     }catch(e){badgesErreur="Module badges indisponible : SQL à installer ou connexion à vérifier.";}
   }
   const enfantsBadges=r=>badgesRows.filter(x=>String(x.reservation_id)===String(r.id));
@@ -10357,8 +10360,10 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   function badgeFicheHTML(r){
     if(!badgesKpop(resaEv)||!isResp()||!r.id)return "";
     if(!badgesDisponibles)return '<p class="hint">'+esc(badgesErreur||"Badges non disponibles")+'</p>';
-    const L=enfantsBadges(r);
-    return '<div class="panel" style="margin:12px 0"><h3>🎫 Badges enfants · '+L.length+'/'+placesBadges(r)+'</h3>'+
+    const L=enfantsBadges(r),d=datesBadges.find(x=>x.reservation_id===r.id)||{};
+    const etat=!placesBadges(r)?"Aucun badge prévu":L.length>=placesBadges(r)?"✅ badges complets":L.length?"⏳ "+L.length+"/"+placesBadges(r):"❌ rien rempli";
+    const dates=[["J-14",d.relance_1_le],["J-5",d.relance_2_le],["Dernière relance manuelle",d.manuelle_le]].filter(x=>x[1]).map(([t,v])=>t+" · "+new Date(v).toLocaleDateString("fr-BE",{timeZone:"Europe/Brussels"})).join(" / ");
+    return '<div class="panel" style="margin:12px 0"><h3>🎫 Badges enfants · '+etat+'</h3><div class="hint">'+dates+'</div>'+
       (L.map(x=>'<div class="gains-l"><span>'+esc(x.prenom)+' · '+x.age+' ans</span><b>Badge n° '+x.numero_badge+'</b></div>').join("")||'<p class="hint">Aucun enfant inscrit.</p>')+
       (placesBadges(r)&&calcResa(r,resaEv).actives&&r.email?'<button type="button" class="btn ghost" id="rfBadgesRenvoyer" style="width:100%;margin-top:8px">🎫 Renvoyer le lien badges</button>':'')+'</div>';
   }
@@ -10370,11 +10375,11 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const vides=L.filter(x=>!enfantsBadges(x.r).length);
     return '<div class="panel" style="margin:8px 0"><h3>🎫 '+inscrits+' enfants inscrits / '+total+' places enfants</h3>'+
       '<details><summary>'+vides.length+' famille(s) sans inscription</summary>'+vides.map(x=>'<div class="gains-l"><span>'+esc(x.r.nom)+'</span><b>'+placesBadges(x.r)+'</b></div>').join("")+'</details>'+
-      '<div class="actions"><button type="button" class="btn ghost" id="badgesActualiser">Actualiser</button><button type="button" class="btn ghost" id="badgesCSV">Exporter CSV Honmoon Live</button><button type="button" class="btn primary" id="badgesGroup">🎫 Envoyer le lien badges</button></div></div>';
+      '<div class="actions"><button type="button" class="btn ghost" id="badgesVides" aria-pressed="'+videsBadges+'">'+(videsBadges?'Voir toutes les familles':'Pas encore rempli ('+vides.length+')')+'</button><button type="button" class="btn ghost" id="badgesRelancer">🔔 Relancer les badges</button><button type="button" class="btn ghost" id="badgesActualiser">Actualiser</button><button type="button" class="btn ghost" id="badgesCSV">Exporter CSV Honmoon Live</button><button type="button" class="btn primary" id="badgesGroup">🎫 Envoyer le lien badges</button></div></div>';
   }
   async function envoyerBadges(ev,rid=""){
     if(badgesEnvoi||!badgesKpop(ev)||!isResp()||!navigator.onLine||DEMO)return;
-    if(!confirm(rid?"Renvoyer le lien badges à cette famille ? Le précédent lien ne sera plus valable.":"Ouvrir les inscriptions et envoyer le lien aux familles ayant payé leur acompte et sans enfant inscrit ? Les prochains mails d’acompte incluront le lien."))return;
+    if(!confirm(rid?"Renvoyer le lien badges à cette famille ? Le lien reste identique.":"Ouvrir les inscriptions et envoyer le lien aux familles ayant payé leur acompte et sans enfant inscrit ? Les prochains mails d’acompte incluront le lien."))return;
     badgesEnvoi=true;
     const boutons=[$("badgesGroup"),$("rfBadgesRenvoyer")].filter(Boolean);boutons.forEach(b=>b.disabled=true);
     try{
@@ -10395,6 +10400,28 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   }
   document.addEventListener("click",async e=>{
     if(!resaEv)return;
+    if(e.target.closest("#badgesVides")){
+      videsBadges=!videsBadges;resaFiltreType="tout";resaVerifier=false;resaFiltre="";renderResa();return;
+    }
+    if(e.target.closest("#badgesRelancer")&&isResp()&&badgesKpop(resaEv)&&!DEMO&&!badgesEnvoi){
+      const ev=resaEv;
+      badgesEnvoi=true;
+      try{
+        const appel=async(type,ids=[])=>{
+          const {data,error}=await sb.functions.invoke("notifier",{body:{type,ids,evenementId:ev.id}});
+          if(error||!data?.ok)throw Error(data?.erreur||"Vérifiez la connexion et la date de clôture.");
+          return data;
+        };
+        const {liste}=await appel("BADGES_APERCU");
+        if(resaEv!==ev)return;
+        if(!liste.length)return alert("Aucune famille à relancer par e-mail.");
+        if(!confirm("Relancer "+liste.length+" famille(s) ?\n\n"+liste.map(x=>x.nom+" · "+x.manque+" prénom(s) manquant(s)").join("\n")))return;
+        const r=await appel("BADGES_RELANCE",liste.map(x=>x.id));
+        alert(r.envoyes+" relance(s) envoyée(s) · "+r.echecs+" échec(s)."+(!r.envoyes?" Vérifiez que les inscriptions sont ouvertes et que les fiches sont encore incomplètes.":""));
+        await chargerBadges(ev);if(resaEv===ev)renderResa();
+      }catch(err){alert(err.message);}finally{badgesEnvoi=false;}
+      return;
+    }
     if(e.target.closest("#badgesGroup"))await envoyerBadges(resaEv);
     else if(e.target.closest("#badgesCSV")){const ev=resaEv;await chargerBadges(ev);if(resaEv===ev)exporterBadges(ev);}
     else if(e.target.closest("#badgesActualiser")){const ev=resaEv;await chargerBadges(ev);if(resaEv===ev)renderResa();}
@@ -10438,7 +10465,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   $("livreBg").addEventListener("click",e=>{if(e.target.id==="livreBg")fermerLivre();});
   async function openResa(evId, onglet) {
     const ev = events.find(e => String(e.id) === String(evId)); if (!ev || !isResp()) return;   // tablette d'accueil : responsables uniquement
-    resaEv = ev; resaTab = onglet || (isResp() ? "liste" : "accueil"); resaSel = null; resaFiltre = ""; resaVerifier = false; resaFiltreType="tout";
+    videsBadges=false; resaEv = ev; resaTab = onglet || (isResp() ? "liste" : "accueil"); resaSel = null; resaFiltre = ""; resaVerifier = false; resaFiltreType="tout";
     listeAttenteResa = []; erreurAttenteResa = "";
     document.querySelectorAll('input[name="resaTab"]').forEach(x => { x.checked = x.value === resaTab; x.parentElement.classList.toggle("hidden", !isResp() && x.value !== "accueil" && x.value !== "tables"); });
     await Promise.all([resaReload(), chargerListeAttenteResa()]); renderResa();
@@ -10568,7 +10595,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if (resaTab === "accueil") return renderResaAccueil(C);
     // 📋 Liste (responsables)
     const q = normName(resaFiltre);
-    const L = C.filter(({r,c}) => !resaVerifier || raisonsResa(r,c,C).length).filter(({r,c})=>resaFiltreType==="tout"||resaFiltreType==="impayes"&&c.reste>0||resaFiltreType==="invitations"&&r.invitation===true||resaFiltreType==="annulees"&&!c.actives).filter(x => !q || rechercheFamille(x.r,q)).sort((a, b) => (b.c.actives > 0) - (a.c.actives > 0) || nomPrenomOrdre(a.r.nom).localeCompare(nomPrenomOrdre(b.r.nom), "fr", { sensitivity: "base" }));
+    const L = C.filter(({r,c}) => (!videsBadges||!badgesKpop(resaEv)||c.actives&&placesBadges(r)&&!enfantsBadges(r).length)&&(!resaVerifier || raisonsResa(r,c,C).length)).filter(({r,c})=>resaFiltreType==="tout"||resaFiltreType==="impayes"&&c.reste>0||resaFiltreType==="invitations"&&r.invitation===true||resaFiltreType==="annulees"&&!c.actives).filter(x => !q || rechercheFamille(x.r,q)).sort((a, b) => (b.c.actives > 0) - (a.c.actives > 0) || nomPrenomOrdre(a.r.nom).localeCompare(nomPrenomOrdre(b.r.nom), "fr", { sensitivity: "base" }));
     $("resaBody").innerHTML = `${!prixPlace(ev) ? `<div class="alert-bar gold">💡 Indiquez le prix par place ci-dessous.</div>` : ""}
       <div class="row" style="align-items:end"><div><label for="resaPrix">Prix par place (€)</label><input id="resaPrix" type="text" inputmode="decimal" value="${prixPlace(ev) ? String(prixPlace(ev)).replace(".", ",") : ""}" placeholder="0,00" /></div>
         <div><small class="hint">Acompte 50 % = ${euro(prixPlace(ev) / 2)} / place</small></div></div>
@@ -11179,6 +11206,7 @@ ${url}
       groupes.get(cle).push(x);
     }
     const L = [...groupes.values()]
+      .filter(g=>!videsBadges||!badgesKpop(resaEv)||g.some(({r})=>placesBadges(r)&&!enfantsBadges(r).length))
       .filter(g => !q || g.some(({r}) => rechercheFamille(r,q)))
       .sort((a,b) => Number(a.every(x => x.r.arrives != null)) - Number(b.every(x => x.r.arrives != null)) ||
         nomPrenomOrdre(a[0].r.nom).localeCompare(nomPrenomOrdre(b[0].r.nom), "fr", { sensitivity: "base" }));
