@@ -3001,6 +3001,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     </div>
   </div>
 </div>
+<div id="fkPrepBg" class="sheet-bg hidden"><div class="sheet" style="max-width:620px"><div class="grab"></div><h2 id="fkPrepTitre">Préparation</h2><div id="fkPrepBody"></div><div class="actions"><button type="button" class="btn primary" id="fkPrepClose">Fermer</button></div></div></div>
 <div id="livreBg" class="sheet-bg hidden"><div class="sheet" style="max-width:760px"><div class="grab"></div><h2 id="livreTitre">📖 Livre d’or</h2><div id="livreZone"></div><div class="actions"><button type="button" class="btn primary" id="livreClose">Fermer</button></div></div></div>
 <div id="tournBg" class="sheet-bg hidden"><div class="sheet"><div class="grab"></div><div id="tournBody"></div><div class="actions"><button type="button" class="btn ghost" id="tournReset">Remettre à zéro</button><button type="button" class="btn primary" id="tournClose">Fermer</button></div></div></div>
 <div id="recapBg" class="sheet-bg hidden"><div class="sheet"><div class="grab"></div><div id="recapBody"></div><div class="actions"><button type="button" class="btn primary" id="recapClose">Fermer</button></div></div></div>
@@ -5001,7 +5002,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const selection=Array.isArray(p.outils)?p.outils:["gDevis","gEvts","gFin","pt"];
     zone.classList.remove("hidden");
     zone.innerHTML=`<div class="fk-home-card">
-      ${ev?`<div class="fk-home-next"><small>${String(p.event)===String(ev.id)?"⭐ Événement épinglé":"🎪 Prochain événement"}</small><b>${esc(ev.titre||"Événement")}</b><span>${esc(fmtLong(ev.date))}</span><div class="fk-home-buttons">${[["resa","🎟️ Réservations"],["fiche","👥 Équipe"],["regie","🎛️ Régie"],["bilan","📊 Bilan"]].map(([k,t])=>`<button type="button" data-home-event="${k}" data-id="${esc(ev.id)}">${t}</button>`).join("")}</div></div>`:""}
+      ${ev?`<div class="fk-home-next"><small>${String(p.event)===String(ev.id)?"⭐ Événement épinglé":"🎪 Prochain événement"}</small><b>${esc(ev.titre||"Événement")}</b><span>${esc(fmtLong(ev.date))}</span><div class="fk-home-buttons">${[["resa","🎟️ Réservations"],["prep","📋 Préparation"],["regie","🎛️ Régie"],["bilan","📊 Bilan"]].map(([k,t])=>`<button type="button" data-home-event="${k}" data-id="${esc(ev.id)}">${t}</button>`).join("")}</div></div>`:""}
       <div class="fk-home-shortcuts">${selection.map(k=>raccourcisFantasy.find(x=>x[0]===k)).filter(Boolean).map(([k,i,t])=>`<button type="button" data-home-tool="${k}"><span>${i}</span>${t}</button>`).join("")}</div>
       <details ${ancien?"open":""}><summary>⚙️ Personnaliser mes raccourcis</summary>
       <p class="hint">Préférences propres à ton compte sur cet appareil.</p>
@@ -5021,8 +5022,27 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if(tool){const k=tool.dataset.homeTool;if(!raccourcisFantasy.some(x=>x[0]===k))return;if(k==="pt")document.querySelector('.tab[data-view="pt"]')?.click();else{document.querySelector('.tab[data-view="stats"]')?.click();$(k)?.click();}return;}
     const b=e.target.closest("[data-home-event]");if(!b)return;
     const ev=prochainsEventsFantasy().find(x=>String(x.id)===b.dataset.id);if(!ev)return;
-    switch(b.dataset.homeEvent){case "resa":openResa(ev.id);break;case "fiche":openForm(ev);setTimeout(()=>window.FantasyFicheTabs?.select("animation","addAnim"),100);break;case "bilan":openBilan(ev.id);break;case "regie":regieId=String(ev.id);regieData=null;document.querySelector('.tab[data-view="regie"]')?.click();break;}
+    switch(b.dataset.homeEvent){case "resa":openResa(ev.id);break;case "prep":ouvrirFkPrep(ev.id);break;case "fiche":openForm(ev);setTimeout(()=>window.FantasyFicheTabs?.select("animation","addAnim"),100);break;case "bilan":openBilan(ev.id);break;case "regie":regieId=String(ev.id);regieData=null;document.querySelector('.tab[data-view="regie"]')?.click();break;}
   });
+  let fkPrepEv=null;
+  const fkPrepItems={avant:[["equipe","Équipe et horaires confirmés"],["costumes","Costumes et accessoires prêts"],["materiel","Matériel et stock vérifiés"],["tables","Réservations et tables vérifiées"],["deroule","Déroulé et consignes finalisés"],["impression","Documents, QR codes et tickets prêts"]],apres:[["caisse","Caisses et comptages vérifiés"],["depenses","Dépenses enregistrées"],["paies","Rémunérations vérifiées"],["reservations","Réservations et invitations vérifiées"],["retours","Avis et remerciements traités"]]};
+  const fkPrepCle=ev=>"fk_prep_event:"+cleAccueilFantasy()+":"+ev.id;
+  function renderFkPrep(){
+    const ev=fkPrepEv;if(!ev||!isResp())return;
+    const p=lsJ(fkPrepCle(ev),{}),phase=ev.date<todayISO()||ev.statut==="termine"?"apres":"avant";
+    const items=fkPrepItems[phase], n=items.filter(([k])=>p[phase]?.includes(k)).length;
+    $("fkPrepTitre").textContent=(phase==="apres"?"✅ Vérifications de clôture · ":"📋 Préparation · ")+(ev.titre||"Événement");
+    $("fkPrepBody").innerHTML=`<b>${n}/${items.length} vérifications effectuées</b><progress value="${n}" max="${items.length}" style="width:100%;margin:12px 0"></progress><p class="hint">Liste personnelle enregistrée sur cet appareil. Cocher ne modifie ni les données financières ni le statut de l'événement.</p>${items.map(([k,t])=>`<label class="fk-prep-row"><input type="checkbox" data-fk-prep="${k}" ${p[phase]?.includes(k)?"checked":""}>${t}</label>`).join("")}`;
+  }
+  function ouvrirFkPrep(id){
+    if(!isResp())return;
+    fkPrepEv=events.find(e=>String(e.id)===String(id)&&e.type_evenement==="evenement"&&!estHors(e));if(!fkPrepEv)return;
+    renderFkPrep();$("fkPrepBg").classList.remove("hidden");document.body.style.overflow="hidden";
+  }
+  $("fkPrepBody").addEventListener("change",e=>{if(!isResp()||!fkPrepEv||!e.target.matches("[data-fk-prep]"))return;const ev=fkPrepEv,p=lsJ(fkPrepCle(ev),{}),phase=ev.date<todayISO()||ev.statut==="termine"?"apres":"avant";p[phase]=[...$("fkPrepBody").querySelectorAll("[data-fk-prep]:checked")].map(x=>x.dataset.fkPrep);lsS(fkPrepCle(ev),p);renderFkPrep();});
+  function fermerFkPrep(){$("fkPrepBg").classList.add("hidden");fkPrepEv=null;document.body.style.overflow="";}
+  $("fkPrepClose").onclick=fermerFkPrep;
+  $("fkPrepBg").addEventListener("click",e=>{if(e.target.id==="fkPrepBg")fermerFkPrep();});
   function renderMagicAdminWelcome() {
     const box = $("magicAdminWelcome"); if (!box) return;
     if (!isResp() || view !== "cal") { box.classList.add("hidden"); return; }
@@ -8523,7 +8543,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const avenir=tous.filter(e=>e.statut!=="termine"&&e.date>=t).sort((a,b)=>a.date.localeCompare(b.date));
     const l=evtsPeriode==="passes"?passes:avenir;
     for(const b of $("evtsOnglets").querySelectorAll("[data-evts-periode]")){const p=b.dataset.evtsPeriode;b.setAttribute("aria-pressed",String(p===evtsPeriode));b.textContent=p==="passes"?`Événements passés (${passes.length})`:`À venir (${avenir.length})`;}
-    const outils = {"resa":["🎟️","Réservations"],"caisse":["🛒","Caisse"],"tourn":["🔄","Tournante"],"der":["📜","Déroulé"],"livre":["📖","Livre d’or"],"bilan":["📊","Bilan"],"borne":["📟","Borne"],"fiche":["📝","Fiche"]};
+    const outils = {"resa":["🎟️","Réservations"],"caisse":["🛒","Caisse"],"tourn":["🔄","Tournante"],"der":["📜","Déroulé"],"livre":["📖","Livre d’or"],"bilan":["📊","Bilan"],"prep":["📋","Vérifications"],"borne":["📟","Borne"],"fiche":["📝","Fiche"]};
     const grille = (ev, noms) => '<div class="evt-tiles" style="margin-top:8px">' + noms.map(n => {
       const [icone, titre] = outils[n];
       return `<button type="button" class="evt-tile" data-qt="${n}" data-id="${esc(ev.id)}"><span>${icone}</span>${titre}</button>`;
@@ -8531,7 +8551,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("evtsBody").innerHTML = l.length ? l.map(e => {
       const fini = e.statut === "termine" || e.date < todayISO();
       return `<div class="mine-head" style="margin-bottom:10px"><b>${esc(e.titre || "Événement")}</b><br><small style="text-transform:capitalize">${esc(fmtLong(e.date))}${e.heure_debut ? " · " + hhmm(e.heure_debut) : ""}</small><br>${fini ? (()=>{const p=placesDispo(e);return p?`<span class="evt-places">🎟️ ${p.reservees}/${p.capacite} places réservées</span>`:`<span class="hint">🎟️ Réservations : actualisation…</span>`;})() : placesResume(e)}
-      ${fini ? grille(e, ["resa","livre","caisse","bilan"]) + '<details><summary>Autres outils</summary>' + grille(e, ["tourn","der","borne","fiche"]) + '</details>' : grille(e, Object.keys(outils))}</div>`;
+      ${fini ? grille(e, ["resa","livre","caisse","bilan","prep"]) + '<details><summary>Autres outils</summary>' + grille(e, ["tourn","der","borne","fiche"]) + '</details>' : grille(e, Object.keys(outils))}</div>`;
     }).join("")
       : `<p class="hint">${evtsPeriode==="passes"?"Aucun événement passé dans l’agenda.":"Aucun événement à venir dans l’agenda."}</p>`;
   }
@@ -8549,7 +8569,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   $("evtsClose").onclick = closeEvts; $("evtsBg").addEventListener("click", (e) => { if (e.target.id === "evtsBg") closeEvts(); });
   $("evtsBody").addEventListener("click", (e) => {
     const b = e.target.closest("[data-qt]"); if (!b) return; const id = b.dataset.id, ev = events.find(x => String(x.id) === id); closeEvts();
-    ({ livre: () => ouvrirLivreEvenement(id), resa: () => openResa(id), caisse: () => openCaisse(id), tourn: () => openTournante(id), der: () => openDeroule(id), bilan: () => openBilan(id), borne: () => ouvrirBorne(ev), fiche: () => openForm(ev) })[b.dataset.qt]();
+    ({ prep:()=>ouvrirFkPrep(id), livre: () => ouvrirLivreEvenement(id), resa: () => openResa(id), caisse: () => openCaisse(id), tourn: () => openTournante(id), der: () => openDeroule(id), bilan: () => openBilan(id), borne: () => ouvrirBorne(ev), fiche: () => openForm(ev) })[b.dataset.qt]();
   });
   $("gEvts").onclick = openEvts;
   $("gRegie").onclick = () => document.querySelector('.tab[data-view="regie"]')?.click();
@@ -12390,8 +12410,8 @@ ${url}
     const groupe = events.filter(e => e.type_evenement === "evenement" && normName(baseTitre(e.titre)) === base && Math.abs(parseISO(e.date) - d0) <= 15 * 864e5);
     const main = groupe.find(e => !/montage|r[ée]p[ée]tition|g[ée]n[ée]rale/i.test(e.titre || "")) || ev0, ids = new Set(groupe.map(e => String(e.id)));
     $("bilanBody").innerHTML = `<h2>📊 Bilan · ${esc(baseTitre(main.titre))}</h2><p class="hint">Calcul…</p>`; $("bilanBg").classList.remove("hidden"); document.body.style.overflow = "hidden";
-    let R = [], V = [];
-    for (const e of groupe) { try { R = R.concat(await resaStore.list(e.id)); } catch (err) {} try { V = V.concat(await caisseStore.ventes(e.id)); } catch (err) {} }
+    let R = [], V = [], lectureIncomplete=false;
+    for (const e of groupe) { try { R = R.concat(await resaStore.list(e.id)); } catch (err) {lectureIncomplete=true;} try { V = V.concat(await caisseStore.ventes(e.id)); } catch (err) {lectureIncomplete=true;} }
     // 🎟️ réservations
     const C = R.map(r => calcResa(r, events.find(e => String(e.id) === String(r.evenement_id)) || main));
     const places = C.reduce((t, c) => t + c.actives, 0), presents = R.reduce((t, r) => t + (+r.arrives || 0), 0), bebes = R.filter((r, i) => C[i].actives).reduce((t, r) => t + (+r.bebes || 0), 0);
@@ -12411,10 +12431,15 @@ ${url}
     const paies = groupe.flatMap(e => e.paies || []), prest = paies.reduce((t, p) => t + (+p.prestation || 0), 0), depl = paies.reduce((t, p) => t + (+p.deplacement || 0), 0);
     const entrees = encResa + caisse, sorties = depTot + prest + depl, res = r2(entrees - sorties);
     const ligne = (g, d, st) => `<div class="gains-l"><span>${g}</span><b${st ? ` style="${st}"` : ""}>${d}</b></div>`;
+    const futur=main.date>=todayISO()&&main.statut!=="termine"&&main.statut!=="annule"&&!estNM(main);
+    const manque=r2(Math.max(0,sorties-entrees-reste)), tarif=prixPlace(main), estimation=r2(entrees+reste-sorties);
+    const placesEnPlus=tarif>0?Math.ceil(manque/tarif):null;
     $("bilanBody").innerHTML = `<h2>📊 Bilan · ${esc(baseTitre(main.titre))}</h2>
       <p class="hint" style="margin-top:0">${groupe.map(e => `${parseISO(e.date).toLocaleDateString("fr-BE", { weekday: "short", day: "numeric", month: "short" })} ${/montage/i.test(e.titre) ? "(montage)" : ""}`).join(" · ")}</p>
       <div class="resa-kpis"><div><b style="color:${res >= 0 ? "#17714f" : "#b4123c"}">${euro(res)}</b><small>résultat (encaissé − dépenses − équipe)</small>${entrees>0 ? `<small>Marge sur encaissements · ${(100*res/entrees).toLocaleString("fr-BE",{maximumFractionDigits:1})} %</small>` : ""}</div>
         ${reste ? `<div><b style="color:#b4123c">${euro(reste)}</b><small>💰 encore à réclamer</small></div>` : ""}<div><b>${presents}/${places}</b><small>présents / places${bebes ? ` + ${bebes} bébé${bebes > 1 ? "s" : ""}` : ""}</small></div></div>
+      ${lectureIncomplete?`<p class="alert-bar gold">⚠️ Lecture incomplète : certaines données n’ont pas pu être récupérées. Les totaux ne sont pas définitifs.</p>`:""}
+      ${futur&&!lectureIncomplete?`<div class="panel"><h3>📈 Prévision sur les réservations actuelles</h3>${ligne("Recettes déjà encaissées",euro(entrees))}${ligne("Soldes encore attendus",euro(reste))}${ligne("Dépenses + équipe enregistrées",euro(sorties))}${ligne("Résultat prévisionnel",euro(estimation))}${placesEnPlus!==null?ligne("Places supplémentaires au tarif plein pour couvrir les frais connus",placesEnPlus):""}<p class="hint">Estimation si tous les soldes sont payés. Hors ventes futures et frais non encore encodés. Les places offertes ne produisent pas de recettes.</p></div>`:""}
       ${!estNM(main) ? absencesAccueil(R.filter(r=>String(r.evenement_id)===String(main.id)),main) : ""}
       <div class="panel"><h3>🎟️ Réservations</h3>${ligne(`${R.length} réservation${R.length > 1 ? "s" : ""} · ${places} places`, "")}${invitations?ligne("🎁 Places offertes",invitations):""}${ligne("Encaissé (acomptes + jour J)", euro(encResa))}${reste ? ligne("Reste à réclamer", euro(reste), "color:#b4123c") : ""}${avoirs ? ligne("Avoirs donnés (excusés)", euro(avoirs)) : ""}</div>
       <div class="panel"><h3>🛒 Caisse</h3>${ligne(`${Vok.length} vente${Vok.length > 1 ? "s" : ""}`, euro(caisse))}${ligne("💶 Cash", euro(cash))}${ligne("💳 SumUp", euro(r2(caisse - cash)))}
@@ -15274,6 +15299,7 @@ ${url}
         ${billetsExternes?"":'<button type="button" data-regie-action="rentabilite">📈 Rentabilité</button>'}
         <button type="button" data-regie-action="suivi">📊 Suivi des ventes</button>
         <button type="button" data-regie-action="caisse">🛒 Ouvrir la caisse</button>
+        <button type="button" data-regie-action="prep">📋 Vérifications</button>
         <button type="button" data-regie-action="fiche">📝 Fiche de l'événement</button>
         <button type="button" data-regie-action="equipe">👥 Équipe</button>
         <button type="button" data-regie-action="chat">💬 Chat</button>
@@ -15299,9 +15325,9 @@ ${url}
 `;
     const phase=ev.statut==="annule"?"annule":(ev.statut==="termine"||ev.date<todayISO())?"apres":ev.date===todayISO()?"jour":"avant";
     const ordres={
-      avant:["reservations","fiche","equipe","deroule","caisse","accueil","tournante","suivi","rentabilite","livre","chat","notif"],
+      avant:["reservations","prep","fiche","equipe","deroule","caisse","accueil","tournante","suivi","rentabilite","livre","chat","notif"],
       jour:["accueil","caisse","tournante","deroule","equipe","reservations","suivi","fiche","chat","notif","livre","rentabilite"],
-      apres:["rentabilite","suivi","livre","fiche","reservations","caisse","equipe","deroule","accueil","tournante","chat","notif"],
+      apres:["rentabilite","prep","suivi","livre","fiche","reservations","caisse","equipe","deroule","accueil","tournante","chat","notif"],
       annule:["fiche","reservations","equipe","suivi","rentabilite","livre","caisse","accueil","tournante","deroule","chat","notif"]
     };
     const actions=zone.querySelector(".regie-actions"), bloc=actions?.closest(".regie-block"), grille=zone.querySelector(".regie-grid");
@@ -15364,6 +15390,7 @@ ${url}
         case "tournante": if(!estNM(ev)) await openTournante(ev.id);break;
         case "deroule": if(!estNM(ev)) openDeroule(ev.id);break;
         case "livre": await ouvrirLivreEvenement(ev.id);break;
+        case "prep":ouvrirFkPrep(ev.id);break;
         case "reservations": await openResa(ev.id,"liste");break;
         case "suivi": {
           await openCaisse(ev.id);
@@ -17025,5 +17052,6 @@ html.fkFlip .sheet-bg{top:var(--fkTop,0px)!important;bottom:auto!important;heigh
 .fk-home-card{border:1px solid var(--line);border-radius:16px;background:var(--card);padding:10px 12px;margin:9px 0}.fk-home-next{display:grid;gap:4px}.fk-home-next>b{font-size:18px}.fk-home-next>small,.fk-home-next>span{font-size:12px;color:var(--muted)}.fk-home-buttons,.fk-home-shortcuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:7px 0}.fk-home-buttons button,.fk-home-shortcuts button{min-width:0;background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:8px 3px;font-size:12px;font-weight:650;overflow-wrap:anywhere}.fk-home-shortcuts button span{display:block;font-size:19px;margin-bottom:3px}.fk-home-options{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}.fk-home-options label{display:flex;align-items:center;gap:5px;margin:0;font-size:13px}.fk-home-options input{width:auto}.fk-home-card details>summary{font-size:12px;color:var(--muted);cursor:pointer}.fk-resa-link{border:0;background:none;color:inherit;font:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:3px;padding:2px}.fk-resa-filters{display:flex;align-items:center;gap:8px;margin:8px 0}.fk-resa-filters label{margin:0}.fk-resa-filters select{flex:1;min-width:0}
 @media(max-width:420px){.fk-home-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
+<style>.fk-prep-row{display:flex;align-items:center;gap:12px;padding:12px 8px;border-bottom:1px solid var(--line);font-size:15px}.fk-prep-row input{width:20px;height:20px;flex:none}</style>
 </body>
 </html>
