@@ -4845,7 +4845,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         <small style="white-space:normal">${esc(n.message || "").replace(/\n/g, "<br>")}</small><br>
         <small class="hint">${esc(date)}</small>
         <div class="actions">
-          ${ouvrir ? `<button type="button" class="btn" data-notif-voir="${esc(n.id)}">👀 Ouvrir</button>` : ""}
+          ${ouvrir ? `<button type="button" class="btn" data-notif-voir="${esc(n.id)}" ${isResp() && n.type === "demande" && ev ? `data-demande-devis="${esc(ev.id)}"` : ""}>${isResp() && n.type === "devis" ? "📜 Voir le devis" : n.type === "demande" ? "Examiner la demande" : "👀 Ouvrir"}</button>` : ""}
           <button type="button" class="btn primary" data-notif-lu="${esc(n.id)}">${n.type === "demande" ? "✅ Vu" : "✅ Vu · retirer"}</button>
         </div></div>` };
     });
@@ -4861,6 +4861,14 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("clocheBody").innerHTML = notifSection +
       (R ? `<div class="sec">🎟️ Réservations d'événements (site)</div>` + R : "") +
       (!mesNotifs && !R ? `<p class="hint">🎉 Aucune notification en attente pour le moment.</p>` : "");
+    const demandes = [...$("clocheBody").querySelectorAll("[data-demande-devis]")];
+    if (!DEMO && demandes.length) {
+      sb.from("devis").select("evenement_id").in("evenement_id", [...new Set(demandes.map(b=>b.dataset.demandeDevis))]).not("envoye_le","is",null)
+        .then(({data})=>{
+          const envoyes = new Set((data || []).map(d=>String(d.evenement_id)));
+          for(const b of demandes) if(envoyes.has(b.dataset.demandeDevis)){b.textContent="📜 Voir le devis";b.dataset.ouvrirDevis="1";}
+        });
+    }
     $("clocheBg").classList.remove("hidden"); document.body.style.overflow = "hidden";
   }
   const closeCloche = () => { $("clocheBg").classList.add("hidden"); document.body.style.overflow = ""; };
@@ -4895,16 +4903,17 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const nt = ev.target.closest("[data-notif-lu],[data-notif-voir],[data-notif-tout]");
     if (nt) {
       const voir = nt.dataset.notifVoir;
+      const notification = voir && notificationsApp.find(x=>String(x.id)===String(voir));
       const ids = nt.hasAttribute("data-notif-tout") ? notificationsApp.filter(n => !n.lue_le && !notificationsVuesIci.has(String(n.id))).map(n => n.id) :
         [voir || nt.dataset.notifLu];
       try {
         nt.disabled = true;
         await marquerNotificationLue(ids);
         if (voir) {
-          const n = notificationsApp.find(x => String(x.id) === String(voir));
+          const n = notification;
           const evenement = events.find(x => String(x.id) === String(n?.evenement_id));
           closeCloche();
-          if (evenement && jeVoisEv(evenement)) { if (n?.type === "costume") openCostAssign(evenement); else openForm(evenement); }
+          if (evenement && jeVoisEv(evenement)) { if (n?.type === "costume") openCostAssign(evenement); else { openForm(evenement); if (isResp() && (n?.type === "devis" || nt.dataset.ouvrirDevis)) requestAnimationFrame(()=>window.FantasyFicheTabs?.select("finances","devisBox")); } }
           else if (n?.lien) {
             const lien = new URL(n.lien, location.href);
             if (lien.origin !== location.origin) throw new Error("Lien de notification non autorisé");
@@ -5459,7 +5468,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       && (!anticipationActive(ev) || ["reconfirmee","a_traiter"].includes(ev.anticipation.statut));
     box.classList.toggle("hidden", !ok); if (!ok) { renderEtapeFiche(ev); return; }
     let d = null;
-    if (!DEMO) { try { ({ data: d } = await sb.from("devis").select("envoye_le,accepte_le,reponse_client,reponse_motif,reponse_message,reponse_le,relance_le,relance_nombre").eq("evenement_id", ev.id).maybeSingle()); } catch (_) {} }
+    if (!DEMO) { try { ({ data: d } = await sb.from("devis").select("envoye_le,accepte_le,reponse_client,reponse_motif,reponse_message,reponse_le,relance_le,relance_nombre,echeance_relance,devis_reponses_externes(envoi,recue_le,note)").eq("evenement_id", ev.id).maybeSingle()); } catch (_) {} }
     if (editingId !== ev.id) return;
     renderEtapeFiche(ev,d);
     const f = (x) => new Date(x).toLocaleString("fr-BE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -5468,11 +5477,33 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       : d?.reponse_client === "modification" ? `💬 Modification demandée le ${f(d.reponse_le)}. ${esc(d.reponse_message || "")}`
       : d?.envoye_le ? `⏳ Envoyé le ${f(d.envoye_le)} · en attente de sa réponse${d.relance_nombre ? ` · ${d.relance_nombre} relance(s)` : ""}`
       : "Le client reçoit le détail du prix (formule + options), peut l'accepter, le refuser ou demander une modification.";
+    const contact = d?.devis_reponses_externes;
+    const enAttente = ev.statut === "en_attente" && d?.envoye_le && !d.accepte_le && !d.reponse_client;
+    const horsLien = enAttente && contact && Date.parse(contact.envoi) === Date.parse(d.envoye_le);
+    const dateLocale = x => new Date(x).toLocaleString("fr-BE",{timeZone:"Europe/Brussels",weekday:"long",day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"});
     const texteBouton = d?.reponse_client === "refuse" ? "📨 Envoyer une nouvelle proposition" : d?.reponse_client === "modification" ? "📨 Envoyer le devis modifié" : d?.envoye_le ? "🔁 Renvoyer le devis" : "📨 Enregistrer et envoyer le devis";
     box.innerHTML = `<div class="sec" style="margin-top:0">📨 Devis pour le client</div>
-      <p class="hint" style="margin:0 0 8px">${explication}</p>
+      <p class="hint" style="margin:0 0 8px">${horsLien ? "📞 Réponse reçue le "+dateLocale(contact.recue_le)+(contact.note ? " · "+esc(contact.note) : "") : explication}</p>
+      ${enAttente && d.echeance_relance ? `<p>Relancé le ${dateLocale(d.relance_le)}<br><b>Annulation prévue le ${dateLocale(d.echeance_relance)}</b></p>` : ""}
       ${["confirme","termine","annule"].includes(ev.statut) ? "" : `<button type="button" class="btn ${d?.envoye_le ? "ghost" : "primary"}" id="devisBtn" style="width:100%">${texteBouton}</button>`}`;
     if (editingId !== ev.id) return;
+    if(enAttente && !horsLien){
+      const bouton=document.createElement("button");
+      bouton.type="button"; bouton.className="btn ghost"; bouton.textContent="📞 Le client m’a répondu";
+      box.appendChild(bouton);
+      bouton.onclick=async()=>{
+        const note=prompt("Enregistrer la réponse et suspendre l’annulation automatique ? Tu peux ajouter une note (facultatif, 500 caractères).","");
+        if(note===null)return;
+        if(note.length>500){toast("La note est limitée à 500 caractères.");return;}
+        bouton.disabled=true;
+        try{
+          const {error}=await sb.rpc("noter_reponse_devis",{p_evenement:ev.id,p_envoi:d.envoye_le,p_note:note});
+          if(error)throw error;
+          toast("Réponse enregistrée · annulation suspendue");
+          if(editingId===ev.id)await renderDevis(ev);
+        }catch(err){toast(err.message);bouton.disabled=false;}
+      };
+    }
     if (d?.envoye_le && !d.accepte_le && !d.reponse_client && ev.statut === "en_attente" && ev.email) {
       const relancer = document.createElement("button");
       relancer.type = "button"; relancer.className = "btn primary"; relancer.textContent = "💌 Relancer le client";
