@@ -10024,7 +10024,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     (r.annulations || []).forEach(a => { const n = +a.n || 0; if (a.excuse) exc += n;
       else { const j = ev && a.le ? Math.round((parseISO(ev.date) - parseISO(a.le)) / 864e5) : 99; if (j >= 7) early += n; else late += n; } });
     const actives = Math.max(0, places - early - late - exc);
-    const du = actives * P + late * P + (early + exc) * ppp;          // l'acompte des places excusées part en avoir
+    // Une place annulée ne génère plus de solde à réclamer, quelle que soit la date d'annulation. Les acomptes reçus et les avoirs existants restent inchangés.
+    const du = actives * P + (places - actives) * ppp;
     const reste = Math.max(0, r2(du - acompte - (+r.avoir_utilise || 0) - (+r.paye_jour || 0)));
     const place = (r.placement || []).reduce((t, p) => t + (+p.n || 0), 0);
     return { P, brut, reduction, total, places, actives, early, late, exc, avoir: r2(exc * ppp), du: r2(du), reste, soldePlace: r2(Math.max(0, P - ppp)), place, aPlacer: Math.max(0, actives - place) };
@@ -11001,10 +11002,9 @@ ${url}
       ${avecPrenoms(resaEv) ? `<label for="rfKids">Prénoms des enfants (facultatif)</label><input id="rfKids" value="${esc(prenomsResa(r))}" />` : ""}
       <label for="rfNotes">Notes</label><input id="rfNotes" type="text" value="${esc(avecPrenoms(resaEv)?notesResa(r):r.notes || "")}" />
       ${!nv ? `<div class="sec">❌ Annulations</div>
-        ${(r.annulations || []).map((a, i) => { const j = Math.round((parseISO(resaEv.date) - parseISO(a.le)) / 864e5);
-          return `<div class="park-row">${a.n} place${a.n > 1 ? "s" : ""} le ${parseISO(a.le).toLocaleDateString("fr-BE")} · ${a.excuse ? `<span class="tag ok">excusé → avoir</span>` : j >= 7 ? `<span class="tag or">≥ 7 j : acompte perdu</span>` : `<span class="tag ko">< 7 j : solde dû</span>`}
+        ${(r.annulations || []).map((a, i) => { return `<div class="park-row">${a.n} place${a.n > 1 ? "s" : ""} le ${parseISO(a.le).toLocaleDateString("fr-BE")} · ${a.excuse ? `<span class="tag ok">excusé → avoir</span>` : `<span class="tag or">acompte conservé · aucun solde dû</span>`}
             <label class="chk" style="display:inline-flex;gap:4px"><input type="checkbox" data-rfexc="${i}" ${a.excuse ? "checked" : ""} /> excusé</label><button type="button" class="x" data-rfann="${i}">✕</button></div>`; }).join("")}
-        <div class="park-row">Annuler <input id="rfAnN" type="number" min="1" max="${c.actives}" value="${c.actives}" style="width:70px" /> place(s) le <input id="rfAnLe" type="date" value="${todayISO()}" /><button type="button" class="btn ghost" id="rfAnOk">❌ Annuler les places</button></div><p class="hint">Annuler toutes les places prévient la famille par e-mail.</p>
+        <div class="park-row">Annuler <input id="rfAnN" type="number" min="1" max="${c.actives}" value="${c.actives}" style="width:70px" /> place(s) le <input id="rfAnLe" type="date" value="${todayISO()}" /><button type="button" class="btn ghost" id="rfAnOk">❌ Annuler les places</button></div><p class="hint">Les places annulées ne génèrent plus de solde à réclamer. Annuler toutes les places prévient la famille par e-mail.</p>
         <p class="hint">À payer en tout : ${euro(c.du)} · reçu ${euro((+r.acompte_recu || 0) + (+r.paye_jour || 0))}${+r.avoir_utilise ? ` + avoir ${euro(+r.avoir_utilise)}` : ""} · <b>reste ${euro(c.reste)}</b>${c.avoir ? ` · avoir créé ${euro(c.avoir)}` : ""}</p>` : ""}
       <div id="rfErr" class="err"></div>
       ${!nv && resas.some(x => x.id !== r.id && ((r.groupe && x.groupe === r.groupe) || (cleNomFam(r).includes(" ") && cleNomFam(x) === cleNomFam(r)) || (contactFam(r) && contactFam(x) === contactFam(r))) && (cleNomFam(x) === cleNomFam(r) || (contactFam(r) && contactFam(x) === contactFam(r)))) ? `<button type="button" class="btn ghost" id="rfFusion" style="width:100%;margin:8px 0">🧩 Fusionner avec les autres réservations de cette famille (une seule ligne)</button>` : ""}
