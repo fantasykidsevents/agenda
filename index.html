@@ -8665,7 +8665,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("evtsBody").innerHTML = l.length ? l.map(e => {
       const fini = e.statut === "termine" || e.date < todayISO();
       return `<div class="mine-head" style="margin-bottom:10px"><b>${esc(e.titre || "Événement")}</b><br><small style="text-transform:capitalize">${esc(fmtLong(e.date))}${e.heure_debut ? " · " + hhmm(e.heure_debut) : ""}</small><br>${fini ? (()=>{const p=placesDispo(e);return p?`<span class="evt-places">🎟️ ${p.reservees}/${p.capacite} places réservées</span>`:`<span class="hint">🎟️ Réservations : actualisation…</span>`;})() : placesResume(e)}
-      ${fini ? grille(e, ["resa","livre","caisse","bilan","prep"]) + '<details><summary>Autres outils</summary>' + grille(e, ["tourn","der","borne","fiche","dup"]) + '</details>' : grille(e, Object.keys(outils))}</div>`;
+      ${fini ? grille(e, ["resa","livre","caisse","bilan","prep"]) + '<details><summary>Autres outils</summary>' + grille(e, ["montage","tourn","der","borne","fiche","dup"]) + '</details>' : grille(e, Object.keys(outils))}</div>`;
     }).join("")
       : `<p class="hint">${evtsPeriode==="passes"?"Aucun événement passé dans l’agenda.":"Aucun événement à venir dans l’agenda."}</p>`;
   }
@@ -15494,9 +15494,9 @@ ${url}
 `;
     const phase=ev.statut==="annule"?"annule":(ev.statut==="termine"||ev.date<todayISO())?"apres":ev.date===todayISO()?"jour":"avant";
     const ordres={
-      avant:["reservations","prep","fiche","equipe","deroule","caisse","accueil","tournante","suivi","rentabilite","livre","chat","notif"],
-      jour:["accueil","caisse","tournante","deroule","equipe","reservations","suivi","fiche","chat","notif","livre","rentabilite"],
-      apres:["rentabilite","prep","suivi","livre","fiche","reservations","caisse","equipe","deroule","accueil","tournante","chat","notif"],
+      avant:["reservations","montage","prep","fiche","equipe","deroule","caisse","accueil","tournante","suivi","rentabilite","livre","chat","notif"],
+      jour:["montage","accueil","caisse","tournante","deroule","equipe","reservations","suivi","fiche","chat","notif","livre","rentabilite"],
+      apres:["rentabilite","prep","montage","suivi","livre","fiche","reservations","caisse","equipe","deroule","accueil","tournante","chat","notif"],
       annule:["fiche","reservations","equipe","suivi","rentabilite","livre","caisse","accueil","tournante","deroule","chat","notif"]
     };
     const actions=zone.querySelector(".regie-actions"), bloc=actions?.closest(".regie-block"), grille=zone.querySelector(".regie-grid");
