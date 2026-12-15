@@ -10365,6 +10365,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const dates=[["J-14",d.relance_1_le],["J-5",d.relance_2_le],["Dernière relance manuelle",d.manuelle_le]].filter(x=>x[1]).map(([t,v])=>t+" · "+new Date(v).toLocaleDateString("fr-BE",{timeZone:"Europe/Brussels"})).join(" / ");
     return '<div class="panel" style="margin:12px 0"><h3>🎫 Badges enfants · '+etat+'</h3><div class="hint">'+dates+'</div>'+
       (L.map(x=>'<div class="gains-l"><span>'+esc(x.prenom)+' · '+x.age+' ans</span><b>Badge n° '+x.numero_badge+'</b></div>').join("")||'<p class="hint">Aucun enfant inscrit.</p>')+
+      (placesBadges(r)&&calcResa(r,resaEv).actives?'<button type="button" class="btn ghost" id="rfCopierBadges" style="width:100%;margin-top:8px">📋 Copier le lien badges</button>':'')+
       (placesBadges(r)&&calcResa(r,resaEv).actives&&r.email?'<button type="button" class="btn ghost" id="rfBadgesRenvoyer" style="width:100%;margin-top:8px">🎫 Renvoyer le lien badges</button>':'')+'</div>';
   }
   function panneauBadges(C){
@@ -11372,6 +11373,19 @@ ${url}
       ${!nv && resas.some(x => x.id !== r.id && ((r.groupe && x.groupe === r.groupe) || (cleNomFam(r).includes(" ") && cleNomFam(x) === cleNomFam(r)) || (contactFam(r) && contactFam(x) === contactFam(r))) && (cleNomFam(x) === cleNomFam(r) || (contactFam(r) && contactFam(x) === contactFam(r)))) ? `<button type="button" class="btn ghost" id="rfFusion" style="width:100%;margin:8px 0">🧩 Fusionner avec les autres réservations de cette famille (une seule ligne)</button>` : ""}
       <div class="actions">${!nv ? `<button type="button" class="btn danger" id="rfDel">Supprimer</button>` : ""}<button type="button" class="btn ghost" id="rfCancel">Annuler</button><button type="button" class="btn primary" id="rfSave">Enregistrer</button></div>`;
     $("resaFormBg").classList.remove("hidden");
+    if($("rfCopierBadges"))$("rfCopierBadges").onclick=async function(){
+      const btn=this;btn.disabled=true;
+      try{
+        const {data,error}=await sb.rpc("badges_copier",{p_res:r.id});
+        if(error)throw error;
+        if(!btn.isConnected)return;
+        if(!data)return alert("Lien indisponible. Vérifiez la validation de la réservation et l’ouverture des inscriptions.");
+        const lien="https://www.fantasykidsevents.be/inscription-kpop.html?j="+encodeURIComponent(data);
+        try{await navigator.clipboard.writeText(lien);toast("📋 Lien badges copié");}
+        catch{prompt("Copiez le lien personnel de cette famille",lien);}
+      }catch{alert("Impossible de récupérer le lien. Vérifiez votre connexion.");}
+      finally{btn.disabled=false;}
+    };
     if($("rfBadgesRenvoyer"))$("rfBadgesRenvoyer").onclick=()=>envoyerBadges(resaEv,r.id);
     if ($("rfSwap")) $("rfSwap").onclick = () => { const w = $("rfNom").value.trim().split(/\s+/); if (w.length > 1) $("rfNom").value = [...w.slice(1), w[0]].join(" "); };
     if(!nv && c.actives===0 && !DEMO && navigator.onLine){
