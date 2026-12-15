@@ -2007,7 +2007,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <span class="mood-copy"><b id="themeMoodTitle"></b><small id="themeMoodSubtitle"></small></span>
     </div>
     <div class="filters">
-      <input id="fSearch" type="search" placeholder="🔎 Rechercher" />
+      <input id="fSearch" type="search" placeholder="🔎 Rechercher une prestation" />
       <select id="fAnim"><option value="">Tous les animateurs</option></select>
       <select id="fStatut">
         <option value="">Tous les statuts</option>
@@ -2029,7 +2029,6 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <div id="magicAdminWelcome" class="magic-admin-welcome hidden" aria-label="Accueil Fantasy"></div>
       <div id="modeAccueil" class="mode-accueil hidden" aria-label="Mes prestations du jour"></div>
       <div id="centreControle" class="centre-controle hidden" aria-label="Mon centre de contrôle"></div>
-      <div id="anticipationsPanel" class="anticipations-panel hidden" aria-label="Suivi des demandes anticipées"></div>
       <div class="seg vue-seg"><label><input type="radio" name="vueAg" value="cal"><span>📅 Calendrier</span></label><label><input type="radio" name="vueAg" value="list"><span>📋 Liste</span></label></div>
       <div class="cal">
         <div class="cal-nav">
@@ -2044,6 +2043,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       </div>
       <div class="day-title" id="dayTitle"></div>
       <div id="dayList"></div>
+      <div id="anticipationsPanel" class="anticipations-panel hidden" aria-label="Suivi des demandes anticipées"></div>
     </section>
 
     <!-- Vue liste -->
@@ -2130,8 +2130,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <div id="ptRespBox" class="hidden"><div class="group-title">👑 En service maintenant</div><div class="mine-head"><div id="ptEnService"></div>
         <div class="actions" style="margin-top:10px;justify-content:flex-start"><button type="button" class="btn ghost" id="ptBorneBtn">📟 Ouvrir la borne</button><button type="button" class="btn ghost" id="ptChiffresBtn" aria-controls="ptChiffres" aria-expanded="false">📊 Heures & points de tous</button></div></div>
         <div id="ptChiffres" class="hidden"><label>Mois <input type="month" id="ptMois"></label><div id="ptRecap"></div></div></div>
-      <div class="group-title">🕘 Mes derniers pointages</div>
-      <div class="mine-head"><div id="mesPts"></div></div>
+      <details class="simple-group"><summary>🕘 Mes derniers pointages</summary><div class="mine-head"><div id="mesPts"></div></div></details>
     </section>
     <section id="viewChat" class="hidden">
       <input id="chatSearch" type="search" placeholder="🔎 Rechercher un message ou une conversation…" aria-label="Rechercher dans les chats" />
@@ -2149,6 +2148,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     <!-- Vue Chiffres (responsables) -->
     <section id="viewStats" class="hidden">
       <div class="fk-gestion-heading"><div><span class="fk-kicker">FANTASY KIDS EVENTS · ESPACE RESPONSABLE</span><h2>✨ Mon bureau</h2><p>Les bons outils, au bon endroit.</p></div><span class="fk-gestion-spark" aria-hidden="true">✦</span></div>
+<div class="fk-gestion-search"><label for="gRechercheOutil">Trouver un outil</label><input id="gRechercheOutil" type="search" placeholder="Rechercher : devis, caisse, costumes…" autocomplete="off"><p id="gRechercheVide" class="hint hidden" role="status">Aucun outil correspondant.</p></div>
 <div class="simple-groups" id="simpleGestion"><details class="simple-group"><summary>📋 À faire</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gTodoHome"><span>📋</span>Mes tâches à traiter</button><button type="button" class="evt-tile" id="gGardien"><span>🛡️</span>Contrôles à vérifier</button><button type="button" id="gDevis" class="evt-tile" >📜 Devis clients · Réponses et relances</button></div></details><details class="simple-group"><summary>🎭 Prestations</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gBilans"><span>📝</span>Bilans</button><button type="button" class="evt-tile" id="gIncidents"><span>⚠️</span>Incidents</button><button type="button" class="evt-tile hidden" id="fkTrash" style="grid-column:1/-1"><span>🗑️</span>Corbeille des demandes</button></div></details><details class="simple-group"><summary>🎪 Événements</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gEvts"><span>🎪</span>Événements</button><button type="button" id="gRegie" class="evt-tile" >🎛️ Régie des événements</button><button type="button" id="gPromo" class="evt-tile" >🎟️ Codes promo · Événements</button></div></details><details class="simple-group"><summary>👥 Équipe</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gEquipe"><span>👥</span>Équipe</button><button type="button" class="evt-tile" id="gInfos"><span>📣</span>Infos équipe</button><button type="button" class="evt-tile" id="gPolls"><span>🗳️</span>Sondages</button><button type="button" class="evt-tile" id="gHeures"><span>⏱️</span>Heures & points</button><button type="button" class="evt-tile" id="gIdeas"><span>💡</span>Boîte à idées</button></div></details><details class="simple-group"><summary>👤 Clients</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gClients"><span>👤</span>Clients</button><button type="button" class="evt-tile" id="gEmails"><span>📧</span>E-mails</button></div></details><details class="simple-group"><summary>💶 Finances</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gFin"><span>💶</span>Finances</button><button type="button" class="evt-tile" id="gPaies"><span>👛</span>Paiements équipe</button><button type="button" class="evt-tile" id="gExport"><span>📥</span>Export compta</button><a href="factures.html" class="evt-tile" >🧾 Factures & devis · Créer, consulter et imprimer</a></div></details><details class="simple-group"><summary>🛒 Caisse</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gCaissePresta"><span>💰</span>Caisse des prestations</button><button type="button" class="evt-tile" id="gCaisseLibre"><span>🛒</span>Caisse hors événement</button><button type="button" class="evt-tile" id="gComptageLibre"><span>💶</span>Dernier comptage hors événement</button></div></details><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="gStock"><span>🎨</span>Stock</button></div><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="gReserve"><span>🍫</span>Réserve bar &amp; buffet<b id="gReserveN" class="res-badge"></b></button></div><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="gCourses"><span>🛒</span>Liste de courses<b id="gCoursesN" class="res-badge" style="background:#8a3cf7"></b></button></div><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="costBtn"><span>👗</span>Costumes</button></div><details class="simple-group"><summary>📊 Statistiques</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gMagiqueMensuel"><span>✨</span>Bilan mensuel</button><button type="button" class="evt-tile" id="gRecap"><span>✨</span>Fantasy en chiffres</button></div></details><details class="simple-group"><summary>📖 Documentation</summary><div class="g-tiles"><button type="button" class="evt-tile" id="guideBtn"><span>📖</span>Guide</button><button type="button" class="evt-tile" id="gGrimoire"><span>📖✨</span>Grimoires des membres</button></div></details><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="gReglages"><span>⚙️</span>Réglages</button></div></div>
       <section id="gPromoPanel" class="panel hidden" aria-label="Codes promo">
         <div class="hc-head"><h3>🎟️ Codes promo</h3><div class="after-btns"><button type="button" class="sig" id="gPromoRefresh">Actualiser</button><button type="button" class="sig" id="gPromoClose">Fermer</button></div></div>
@@ -5044,7 +5044,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     box.innerHTML = `<div class="cc-head"><h2>📋 À faire <span class="cc-count ${totalActions ? "" : "ok"}">${totalActions ? totalActions + " à traiter" : "Aucune tâche détectée"}</span></h2><button type="button" class="cc-refresh" id="ccRefresh" title="Recharger les données de l'agenda">↻ Actualiser</button></div>
       <p class="cc-summary">Tes priorités au même endroit. Ouvre une action pour la traiter.</p>
       ${stockRappelHtml()}<div class="after-btns" style="margin-bottom:8px"><button type="button" class="sig" data-cc-tool="gDevis">📜 Devis et relances</button><button type="button" class="sig" data-cc-tool="gPaies">👛 Paiements équipe${paiements?" ("+paiements+")":""}</button><button type="button" class="sig" data-cc-tool="gGardien">🛡️ Contrôles</button></div>
-      ${actions.length ? `<div class="cc-items">${actions.slice(0,5).map(ligne).join("")}</div>${actions.length > 5 ? `<details class="cc-more"><summary>Voir les ${actions.length - 5} autres actions</summary><div class="cc-items" style="margin-top:9px">${actions.slice(5).map(ligne).join("")}</div></details>` : ""}` : `<div class="cc-empty"><p style="margin:9px 0 0">Aucune autre action détectée dans les prestations.</p></div>`}`;
+      ${actions.length ? `<div class="cc-items">${actions.slice(0,3).map(ligne).join("")}</div>${actions.length > 3 ? `<details class="cc-more"><summary>Voir les ${actions.length - 3} autres actions</summary><div class="cc-items" style="margin-top:9px">${actions.slice(3).map(ligne).join("")}</div></details>` : ""}` : `<div class="cc-empty"><p style="margin:9px 0 0">Aucune autre action détectée dans les prestations.</p></div>`}`;
   }
   $("centreControle").addEventListener("click", async ev => {
     const tool=ev.target.closest("[data-cc-tool]");if(tool){document.querySelector('.tab[data-view="stats"]').click();$(tool.dataset.ccTool)?.click();return;}
@@ -6462,6 +6462,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("viewPt").classList.toggle("hidden", view !== "pt");
     document.querySelector(".filters").classList.toggle("hidden", view === "mine" || view === "stats" || view === "chat" || view === "pt" || view === "regie");
     render();
+    if(ev.isTrusted)window.scrollTo({top:0,behavior:"auto"});
     if (view === "regie") actualiserRegie();
     if (view === "chat" && (currentUser || DEMO)) { chargerChatMuets(); chargerChatFavoris(); chargerChatGroupes(); }
   }));
@@ -8023,8 +8024,36 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   $("rgClose").onclick = closeRg; $("rgBg").addEventListener("click", (e) => { if (e.target.id === "rgBg") closeRg(); });
   $("gReglages").onclick = openRg;
   $("gTodoHome").onclick=()=>{document.querySelector('.tab[data-view="cal"]').click();$("centreControle").scrollIntoView({behavior:reduceMotion?"auto":"smooth",block:"start"});};
+  const gRechercheOutil=$("gRechercheOutil"), gMenu=$("simpleGestion");
+  const normaliserOutil=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+  let groupesAvantRecherche=null;
+  function filtrerOutils(){
+    const mots=normaliserOutil(gRechercheOutil.value).split(/\s+/).filter(Boolean);
+    const groupes=[...gMenu.children];
+    if(mots.length&&!groupesAvantRecherche)groupesAvantRecherche=new Set(groupes.filter(g=>g.open));
+    const correspond=(s)=>mots.every(m=>normaliserOutil(s).includes(m));
+    let n=0;
+    for(const g of groupes){
+      const titre=g.querySelector("summary")?.textContent||"";
+      let visibles=0;
+      for(const b of g.querySelectorAll(".evt-tile")){
+        const ok=!mots.length||correspond(titre+" "+b.textContent);
+        b.toggleAttribute("data-fk-outil-masque",!ok);
+        if(ok&&!b.classList.contains("hidden"))visibles++;
+      }
+      n+=visibles;
+      g.toggleAttribute("data-fk-outil-masque",!!mots.length&&!visibles);
+      if(g.tagName==="DETAILS"&&mots.length)g.open=visibles>0;
+    }
+    if(!mots.length&&groupesAvantRecherche){
+      const avant=groupesAvantRecherche;groupesAvantRecherche=null;
+      for(const g of groupes)if(g.tagName==="DETAILS")g.open=avant.has(g);
+    }
+    $("gRechercheVide").classList.toggle("hidden",!mots.length||n>0);
+  }
+  gRechercheOutil.addEventListener("input",filtrerOutils);
   $("simpleGestion").addEventListener("toggle",e=>{
-    if(e.target.matches(".simple-group")&&e.target.open)for(const d of $("simpleGestion").querySelectorAll(".simple-group[open]"))if(d!==e.target)d.open=false;
+    if(!gRechercheOutil.value.trim()&&e.target.matches(".simple-group")&&e.target.open)for(const d of $("simpleGestion").querySelectorAll(".simple-group[open]"))if(d!==e.target)d.open=false;
   },true);
   $("simpleGestion").addEventListener("click",e=>{
     const b=e.target.closest("button");if(!b)return;
@@ -15068,6 +15097,7 @@ ${url}
     }
     return L.find(e => String(e.id) === String(regieId));
   }
+  let regieDetailsOuverts = new Set(), regieDetailsId = null;
   function renderRegie() {
     if (view !== "regie") return;
     const zone = $("regieBody"), status = $("regieStatus"), selection = $("regieEvent");
@@ -15078,6 +15108,8 @@ ${url}
     if (ev) selection.value = String(ev.id);
     selection.disabled = !ev;
     if (!ev) { zone.innerHTML = `<div class="regie-block"><h3>🎪 Aucun événement</h3><p>Ajoute d'abord un événement dans l'agenda pour piloter son déroulement ici.</p></div>`; status.textContent = ""; return; }
+    if(regieDetailsId!==String(ev.id)){regieDetailsId=String(ev.id);regieDetailsOuverts.clear();}
+    else for(const d of zone.querySelectorAll("details[data-regie-detail]")){if(d.open)regieDetailsOuverts.add(d.dataset.regieDetail);else regieDetailsOuverts.delete(d.dataset.regieDetail);}
     const D = regieData?.id === String(ev.id) ? regieData : null;
     const frais = !navigator.onLine && !DEMO;
     status.textContent = `${regieEnCours ? "⏳ Actualisation… · " : ""}${D?.at ? "Dernière lecture : " + D.at.toLocaleTimeString("fr-BE", {hour:"2-digit",minute:"2-digit",second:"2-digit"}) : "Première lecture en cours"} · ${frais ? "📶 Hors ligne : données locales" : "🔄 Actualisation toutes les 30 secondes"}`;
@@ -15148,6 +15180,30 @@ ${url}
         ${listeProduits.length && dataOk(V) ? '<h4>Stock restant / initial</h4>'+listeProduits.map(p=>`<div class="regie-row"><span>${esc(p.nom)} · ${p.vendus} vendu(s)</span><b>${p.reste} / ${p.stock}</b></div>`).join("") : ""}
       </div>
 `;
+    const phase=ev.statut==="annule"?"annule":(ev.statut==="termine"||ev.date<todayISO())?"apres":ev.date===todayISO()?"jour":"avant";
+    const ordres={
+      avant:["reservations","fiche","equipe","deroule","caisse","accueil","tournante","suivi","rentabilite","livre","chat","notif"],
+      jour:["accueil","caisse","tournante","deroule","equipe","reservations","suivi","fiche","chat","notif","livre","rentabilite"],
+      apres:["rentabilite","suivi","livre","fiche","reservations","caisse","equipe","deroule","accueil","tournante","chat","notif"],
+      annule:["fiche","reservations","equipe","suivi","rentabilite","livre","caisse","accueil","tournante","deroule","chat","notif"]
+    };
+    const actions=zone.querySelector(".regie-actions"), bloc=actions?.closest(".regie-block"), grille=zone.querySelector(".regie-grid");
+    if(bloc&&grille){
+      const boutons=[...actions.children];
+      for(const cle of ordres[phase]){const b=boutons.find(x=>x.dataset.regieAction===cle);if(b)actions.appendChild(b);}
+      bloc.querySelector("h3").textContent=({avant:"Préparer l’événement",jour:"Piloter le jour J",apres:"Bilan et suivi",annule:"Événement annulé"})[phase];
+      zone.insertBefore(bloc,grille);
+    }
+    for(const [cle,titre] of [["equipe","👥 L'équipe sur place"],["stock","📦 Alerte stock & ventes"]]){
+      const section=[...zone.querySelectorAll(".regie-block")].find(x=>x.querySelector("h3")?.textContent===titre);
+      if(!section)continue;
+      const details=document.createElement("details");details.className="regie-block fk-regie-detail";details.dataset.regieDetail=cle;
+      const summary=document.createElement("summary");summary.textContent=titre+(cle==="equipe"?" · "+equipe.length+" mission(s)":manquants.length?" · "+manquants.length+" alerte(s)":"");
+      details.append(summary);section.querySelector("h3").remove();
+      while(section.firstChild)details.append(section.firstChild);
+      details.open=regieDetailsOuverts.has(cle)||(cle==="stock"&&manquants.length>0);
+      section.replaceWith(details);
+    }
   }
   async function actualiserRegie(manuel = false) {
     if (!isResp() || view !== "regie" || regieEnCours || (document.hidden && !manuel)) return;
@@ -16819,5 +16875,14 @@ html.fkFlip .sheet-bg{top:var(--fkTop,0px)!important;bottom:auto!important;heigh
  o?.addEventListener?.("change",apply);
  lock();
 })();</script>
+<style>
+.fk-gestion-search{margin:10px 0 14px}.fk-gestion-search label{display:block;font-weight:700;margin-bottom:5px}.fk-gestion-search input{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--txt)}
+#simpleGestion [data-fk-outil-masque]{display:none!important}
+#centreControle{scroll-margin-top:155px}.cc-summary{margin:4px 0 8px}
+#magicAdminWelcome .mag-admin-art{display:none}#magicAdminWelcome .mag-admin-text{max-width:none}#magicAdminWelcome{min-height:0;padding:12px 15px}#magicAdminWelcome h2{margin:4px 0}#magicAdminWelcome p{margin:4px 0}
+#viewRegie .regie-hero{padding:12px 16px;min-height:0}#viewRegie .regie-hero h2{margin:0}#viewRegie .regie-hero p{margin:5px 0 0}.fk-regie-detail summary{font-weight:750;cursor:pointer;padding:5px 0}.fk-regie-detail[open] summary{margin-bottom:10px}
+#caisseTabs label{min-width:0}#caisseTabs label span{white-space:normal;line-height:1.2}
+@media(max-width:560px){#app header .tabs{gap:2px;margin-top:8px}#app header .tab{min-width:0;font-size:11px;overflow-wrap:normal;padding:7px 1px 10px}#app header .tab i{font-size:18px}#app .filters{gap:6px}#app .filters #fSearch{flex-basis:100%}#app .filters select{min-width:0;font-size:13px}}
+</style>
 </body>
 </html>
