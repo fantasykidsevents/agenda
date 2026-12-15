@@ -3001,6 +3001,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     </div>
   </div>
 </div>
+<div id="fkDupBg" class="sheet-bg hidden"><div class="sheet" style="max-width:560px"><div class="grab"></div><h2>📋 Créer un événement depuis un modèle</h2><p id="fkDupSource" class="hint"></p><label for="fkDupTitre">Nom du nouvel événement</label><input id="fkDupTitre" type="text"><label for="fkDupDate">Date</label><input id="fkDupDate" type="date"><p class="hint">Reprend les tarifs, tables, réglages des produits et déroulé. Ne reprend ni réservations, ni ventes, ni pointages, ni équipe affectée, ni paiements, ni clôture.</p><p id="fkDupErr" class="err"></p><div class="actions"><button type="button" class="btn ghost" id="fkDupClose">Annuler</button><button type="button" class="btn primary" id="fkDupSave">Créer le nouvel événement</button></div></div></div>
 <div id="fkPrepBg" class="sheet-bg hidden"><div class="sheet" style="max-width:620px"><div class="grab"></div><h2 id="fkPrepTitre">Préparation</h2><div id="fkPrepBody"></div><div class="actions"><button type="button" class="btn primary" id="fkPrepClose">Fermer</button></div></div></div>
 <div id="livreBg" class="sheet-bg hidden"><div class="sheet" style="max-width:760px"><div class="grab"></div><h2 id="livreTitre">📖 Livre d’or</h2><div id="livreZone"></div><div class="actions"><button type="button" class="btn primary" id="livreClose">Fermer</button></div></div></div>
 <div id="tournBg" class="sheet-bg hidden"><div class="sheet"><div class="grab"></div><div id="tournBody"></div><div class="actions"><button type="button" class="btn ghost" id="tournReset">Remettre à zéro</button><button type="button" class="btn primary" id="tournClose">Fermer</button></div></div></div>
@@ -5024,6 +5025,35 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const ev=prochainsEventsFantasy().find(x=>String(x.id)===b.dataset.id);if(!ev)return;
     switch(b.dataset.homeEvent){case "resa":openResa(ev.id);break;case "prep":ouvrirFkPrep(ev.id);break;case "fiche":openForm(ev);setTimeout(()=>window.FantasyFicheTabs?.select("animation","addAnim"),100);break;case "bilan":openBilan(ev.id);break;case "regie":regieId=String(ev.id);regieData=null;document.querySelector('.tab[data-view="regie"]')?.click();break;}
   });
+  let fkDupEv=null;
+  function ouvrirFkDup(id){
+    if(!isResp())return;
+    fkDupEv=events.find(e=>String(e.id)===String(id)&&e.type_evenement==="evenement"&&!estHors(e)&&!estNM(e));
+    if(!fkDupEv)return;
+    $("fkDupSource").textContent="Modèle : "+(fkDupEv.titre||"Événement")+" · "+fmtLong(fkDupEv.date);
+    $("fkDupTitre").value=fkDupEv.titre||"";$("fkDupDate").value="";$("fkDupErr").textContent="";
+    $("fkDupBg").classList.remove("hidden");document.body.style.overflow="hidden";
+  }
+  function fermerFkDup(){if($("fkDupSave").disabled)return;fkDupEv=null;$("fkDupBg").classList.add("hidden");document.body.style.overflow="";}
+  $("fkDupClose").onclick=fermerFkDup;
+  $("fkDupBg").addEventListener("click",e=>{if(e.target.id==="fkDupBg")fermerFkDup();});
+  $("fkDupSave").onclick=async()=>{
+    if(!isResp()||!fkDupEv)return;
+    const ev=fkDupEv,titre=$("fkDupTitre").value.trim(),date=$("fkDupDate").value;
+    if(!titre||!date||date<todayISO()){$("fkDupErr").textContent="Indique un titre et une date à venir.";return;}
+    if(events.some(x=>x.type_evenement==="evenement"&&x.date===date&&normName(x.titre)===normName(titre))){$("fkDupErr").textContent="Un événement de ce nom existe déjà à cette date.";return;}
+    const source=cfgCaisse(ev),config={};
+    for(const [k,v] of Object.entries(source)){
+      if(!k.startsWith("_")&&v&&typeof v==="object"){config[k]={};for(const champ of ["off","prix","stock"])if(Object.hasOwn(v,champ))config[k][champ]=v[champ];}
+    }
+    if(Array.isArray(source._personnagesTicket))config._personnagesTicket=source._personnagesTicket.slice();
+    const der=derLire(ev),copie={type_evenement:"evenement",titre,date,statut:"en_attente",heure_debut:ev.heure_debut||null,heure_fin:ev.heure_fin||null,adresse:ev.adresse||null,theme_app:ev.theme_app||null,animateurs:"",paies:[],resa_prix:ev.resa_prix??null,resa_tables:capsDe(ev).slice(),caisse_config:config};
+    if(der)copie.deroule={etapes:(der.etapes||[]).map(x=>({h:x.h||"",t:x.t||""})),compris:der.compris||"",payant:der.payant||"",infos:der.infos||""};
+    $("fkDupSave").disabled=true;
+    try{await store.save(copie);$("fkDupSave").disabled=false;fermerFkDup();toast("🎪 Nouvel événement créé sans anciennes données");await reload();const n=events.find(x=>x.type_evenement==="evenement"&&x.date===date&&x.titre===titre);if(n)openForm(n);}
+    catch(err){$("fkDupErr").textContent="Création non confirmée : "+(err.message||err)+". Vérifie l’agenda avant de réessayer.";}
+    finally{$("fkDupSave").disabled=false;}
+  };
   let fkPrepEv=null;
   const fkPrepItems={avant:[["equipe","Équipe et horaires confirmés"],["costumes","Costumes et accessoires prêts"],["materiel","Matériel et stock vérifiés"],["tables","Réservations et tables vérifiées"],["deroule","Déroulé et consignes finalisés"],["impression","Documents, QR codes et tickets prêts"]],apres:[["caisse","Caisses et comptages vérifiés"],["depenses","Dépenses enregistrées"],["paies","Rémunérations vérifiées"],["reservations","Réservations et invitations vérifiées"],["retours","Avis et remerciements traités"]]};
   const fkPrepCle=ev=>"fk_prep_event:"+cleAccueilFantasy()+":"+ev.id;
@@ -8543,7 +8573,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const avenir=tous.filter(e=>e.statut!=="termine"&&e.date>=t).sort((a,b)=>a.date.localeCompare(b.date));
     const l=evtsPeriode==="passes"?passes:avenir;
     for(const b of $("evtsOnglets").querySelectorAll("[data-evts-periode]")){const p=b.dataset.evtsPeriode;b.setAttribute("aria-pressed",String(p===evtsPeriode));b.textContent=p==="passes"?`Événements passés (${passes.length})`:`À venir (${avenir.length})`;}
-    const outils = {"resa":["🎟️","Réservations"],"caisse":["🛒","Caisse"],"tourn":["🔄","Tournante"],"der":["📜","Déroulé"],"livre":["📖","Livre d’or"],"bilan":["📊","Bilan"],"prep":["📋","Vérifications"],"borne":["📟","Borne"],"fiche":["📝","Fiche"]};
+    const outils = {"resa":["🎟️","Réservations"],"caisse":["🛒","Caisse"],"tourn":["🔄","Tournante"],"der":["📜","Déroulé"],"livre":["📖","Livre d’or"],"bilan":["📊","Bilan"],"prep":["📋","Vérifications"],"borne":["📟","Borne"],"fiche":["📝","Fiche"],"dup":["📋","Dupliquer"]};
     const grille = (ev, noms) => '<div class="evt-tiles" style="margin-top:8px">' + noms.map(n => {
       const [icone, titre] = outils[n];
       return `<button type="button" class="evt-tile" data-qt="${n}" data-id="${esc(ev.id)}"><span>${icone}</span>${titre}</button>`;
@@ -8551,7 +8581,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("evtsBody").innerHTML = l.length ? l.map(e => {
       const fini = e.statut === "termine" || e.date < todayISO();
       return `<div class="mine-head" style="margin-bottom:10px"><b>${esc(e.titre || "Événement")}</b><br><small style="text-transform:capitalize">${esc(fmtLong(e.date))}${e.heure_debut ? " · " + hhmm(e.heure_debut) : ""}</small><br>${fini ? (()=>{const p=placesDispo(e);return p?`<span class="evt-places">🎟️ ${p.reservees}/${p.capacite} places réservées</span>`:`<span class="hint">🎟️ Réservations : actualisation…</span>`;})() : placesResume(e)}
-      ${fini ? grille(e, ["resa","livre","caisse","bilan","prep"]) + '<details><summary>Autres outils</summary>' + grille(e, ["tourn","der","borne","fiche"]) + '</details>' : grille(e, Object.keys(outils))}</div>`;
+      ${fini ? grille(e, ["resa","livre","caisse","bilan","prep"]) + '<details><summary>Autres outils</summary>' + grille(e, ["tourn","der","borne","fiche","dup"]) + '</details>' : grille(e, Object.keys(outils))}</div>`;
     }).join("")
       : `<p class="hint">${evtsPeriode==="passes"?"Aucun événement passé dans l’agenda.":"Aucun événement à venir dans l’agenda."}</p>`;
   }
@@ -8569,7 +8599,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   $("evtsClose").onclick = closeEvts; $("evtsBg").addEventListener("click", (e) => { if (e.target.id === "evtsBg") closeEvts(); });
   $("evtsBody").addEventListener("click", (e) => {
     const b = e.target.closest("[data-qt]"); if (!b) return; const id = b.dataset.id, ev = events.find(x => String(x.id) === id); closeEvts();
-    ({ prep:()=>ouvrirFkPrep(id), livre: () => ouvrirLivreEvenement(id), resa: () => openResa(id), caisse: () => openCaisse(id), tourn: () => openTournante(id), der: () => openDeroule(id), bilan: () => openBilan(id), borne: () => ouvrirBorne(ev), fiche: () => openForm(ev) })[b.dataset.qt]();
+    ({ dup:()=>ouvrirFkDup(id), prep:()=>ouvrirFkPrep(id), livre: () => ouvrirLivreEvenement(id), resa: () => openResa(id), caisse: () => openCaisse(id), tourn: () => openTournante(id), der: () => openDeroule(id), bilan: () => openBilan(id), borne: () => ouvrirBorne(ev), fiche: () => openForm(ev) })[b.dataset.qt]();
   });
   $("gEvts").onclick = openEvts;
   $("gRegie").onclick = () => document.querySelector('.tab[data-view="regie"]')?.click();
@@ -10183,7 +10213,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const ev=events.find(e=>String(e.id)===String(id)&&e.type_evenement==="evenement"&&!estNM(e));
     if(!ev)return;
     const lecture=++livreLecture;
-    livreEv=ev;livreResas=[];
+    livreEv=ev;livreResas=[];livreFiltreAvis="tous";livreAvisCourants=[];
     $("livreTitre").textContent="📖 Livre d’or · "+(ev.titre||"Événement");
     $("livreZone").innerHTML='<p class="hint">Chargement…</p>';
     $("livreBg").classList.remove("hidden");document.body.style.overflow="hidden";
@@ -10526,10 +10556,24 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const sujet = "Votre avis sur " + (livreEv.titre || "notre événement");
     location.href = "mailto:" + encodeURIComponent(adresse).replace("%40", "@") + "?subject=" + encodeURIComponent(sujet);
   });
+  let livreFiltreAvis="tous",livreAvisCourants=[];
+  const cleAvisTraites=ev=>"fk_avis_traites:"+cleAccueilFantasy()+":"+ev.id;
+  function avisTraites(ev){const L=lsJ(cleAvisTraites(ev),[]);return new Set(Array.isArray(L)?L:[]);}
+  function afficherAvisFiltres(){
+    if(!livreEv||!$("fkLivreAvisList"))return;
+    const T=avisTraites(livreEv);
+    const L=livreAvisCourants.filter(m=>livreFiltreAvis==="tous"||(livreFiltreAvis==="traites"?T.has(String(m.id)):!T.has(String(m.id))));
+    $("fkLivreAvisList").innerHTML=L.map(ligneAvis).join("")||'<p class="hint">Aucun avis dans ce filtre.</p>';
+    $("fkLivreAvisFiltre").value=livreFiltreAvis;
+    $("fkLivreAvisCompte").textContent=livreAvisCourants.filter(m=>!T.has(String(m.id))).length+" avis non traités";
+  }
+  $("livreZone").addEventListener("change",e=>{if(e.target.id==="fkLivreAvisFiltre"){livreFiltreAvis=e.target.value;afficherAvisFiltres();}});
+  $("livreZone").addEventListener("click",e=>{const b=e.target.closest("[data-avis-traite]");if(!b||!livreEv||!isResp())return;const id=b.dataset.avisTraite;if(!livreAvisCourants.some(m=>String(m.id)===id))return;const T=avisTraites(livreEv);if(T.has(id))T.delete(id);else T.add(id);lsS(cleAvisTraites(livreEv),[...T]);afficherAvisFiltres();});
   function ligneAvis(m){
     const notes=rubriquesAvis.filter(([k])=>m[k]!=null).map(([k,t])=>t+" "+Number(m[k])+"/5");
+    const traite=livreEv&&avisTraites(livreEv).has(String(m.id));
     return `<article style="border-top:1px solid #aa99bc;margin-top:12px;padding:12px 0;overflow-wrap:anywhere">
-      ${avisFaible(m)?'<b class="tag or">🟠 À examiner</b> ':""}<b>${esc(m.signature||"Anonyme")}</b> · <small>${new Date(m.cree).toLocaleString("fr-BE")}</small>
+      ${traite?'<b class="tag ok">✓ Traité</b> ':avisFaible(m)?'<b class="tag or">🟠 À examiner</b> ':""}<b>${esc(m.signature||"Anonyme")}</b> · <small>${new Date(m.cree).toLocaleString("fr-BE")}</small>
       <div>${notes.join(" · ")}</div>${m.retour?"Retour envisagé · "+esc(m.retour):""}
       ${m.precision_avis?`<div style="border-left:4px solid #ef902c;padding-left:9px;white-space:pre-wrap"><b>${esc(m.raisons?.join(", ")||"À améliorer")}</b><br>${esc(m.precision_avis)}</div>`:""}
       <div style="white-space:pre-wrap">${esc(m.mot)}</div>
@@ -10539,7 +10583,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
           <input type="email" required autocomplete="off" value="${esc(livreResas.find(r => r.id === m.reservation_id)?.email || "")}" placeholder="Adresse e-mail"></label>
           <p class="hint">Vérifiez le destinataire avant de rédiger votre réponse.</p>
           <button class="btn ghost" type="submit">Ouvrir le brouillon</button>
-        </form></details></article>`;
+        </form></details><button type="button" class="sig" data-avis-traite="${esc(m.id)}">${traite?"↩ Marquer non traité":"✓ Marquer traité"}</button></article>`;
   }
   async function panneauLivre(ev,action="lire"){
     const zone=$("livreZone");
@@ -10570,7 +10614,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         <button type="button" class="btn primary" id="merciLivre">💌 Préparer les remerciements</button>`:""}
         <button type="button" class="btn ghost" id="majLivre">Actualiser</button>
         <button type="button" class="btn ghost" id="etatLivre">${livre.ouvert?"Fermer le livre":"Rouvrir le livre"}</button></div>
-        ${mots.map(ligneAvis).join("")}`;
+        <div class="fk-resa-filters"><label for="fkLivreAvisFiltre">Avis</label><select id="fkLivreAvisFiltre"><option value="tous">Tous</option><option value="nontraites">Non traités</option><option value="traites">Traités</option></select></div><p class="hint"><b id="fkLivreAvisCompte"></b> · suivi personnel sur cet appareil.</p><div id="fkLivreAvisList"></div>`;
+      livreAvisCourants=mots||[];afficherAvisFiltres();
       $("majLivre").onclick=()=>panneauLivre(ev);
       $("etatLivre").onclick=async()=>{
         const {error}=await sb.from("livres_fantasy").update({ouvert:!livre.ouvert}).eq("evenement_id",ev.id);
