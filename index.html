@@ -2183,6 +2183,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
           <select id="devisFiltre" aria-label="Filtrer les devis" style="flex:1;min-width:160px"><option value="actifs">✨ À suivre</option><option value="tout">Tous les devis</option><option value="relance">⏰ À relancer</option><option value="modification">💬 Modifications</option><option value="refuse">❌ Refusés</option><option value="accepte">✅ Acceptés</option></select>
           <button type="button" class="btn ghost" id="devisActualiser">🔄 Actualiser</button>
         </div>
+        <input id="devisRecherche" type="search" placeholder="🔎 Nom du client, enfant, prestation…" autocomplete="off" aria-label="Rechercher un devis" style="width:100%;margin-bottom:8px">
         <div id="devisGestionBody" aria-live="polite">Ouvrez ce panneau pour consulter les devis.</div>
       </section>
       <section id="gBilansPanel" class="panel hidden" aria-label="Bilans des prestations">
@@ -2968,6 +2969,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <label><input type="radio" name="caisseTab" value="cloture" /><span>💶 Clôture</span></label>
       <label><input type="radio" name="caisseTab" value="produits" /><span>⚙️ Produits</span></label>
     </div>
+    <div id="caisseRechercheZone" class="hidden"><input type="search" id="caisseRecherche" placeholder="🔎 Trouver un produit" aria-label="Rechercher un produit" autocomplete="off"><small id="caisseRechercheVide" class="hint hidden" role="status">Aucun produit correspondant.</small></div>
     <div id="caisseBody"></div>
     <input id="caissePhotoFile" type="file" accept="image/*" style="display:none" aria-label="Choisir une photo de produit" />
     <div class="actions"><button type="button" class="btn ghost" id="caisseImp">🖨️ Imprimante</button><button type="button" class="btn primary" id="caisseClose">Fermer</button></div>
@@ -4164,9 +4166,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("grid").innerHTML = html;
     $("dayTitle").textContent = fmtLong(selDay);
     const dayEvs = byDay[selDay] || [];
-    const accesRapide=dayEvs.length?'<div class="mine-head" style="margin:8px 0 12px"><b>✨ '+dayEvs.length+' activité'+(dayEvs.length>1?'s':'')+' ce jour</b>'+dayEvs.map(e=>
-      '<div class="pay-row" style="margin-top:7px"><span class="who"><b>'+esc(e.titre||e.enfant||e.theme||"Prestation")+'</b><small>'+esc(e.heure_debut?hhmm(e.heure_debut):"Horaire à préciser")+' · '+esc(statutAffiche(e).label)+'</small></span><button type="button" class="sig" data-day-open="'+esc(e.id)+'">📋 Ouvrir</button></div>'
-      ).join("")+'</div>':"";
+    const accesRapide=dayEvs.length?'<p class="hint" style="margin:8px 0">'+dayEvs.length+' activité'+(dayEvs.length>1?'s':'')+' · Touchez une fiche pour l’ouvrir.</p>':"";
     $("dayList").innerHTML = dayEvs.length ? accesRapide + dayEvs.map(e => card(e, false)).join("")
       : `<div class="empty">🌙 Rien de prévu ce jour-là…<br>Un peu de magie à ajouter ?<br><br><button class="btn ghost" id="addHere" style="flex:none;padding:10px 16px">✨ Ajouter une animation</button></div>`;
   }
@@ -8256,10 +8256,12 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   }
   function afficherSuiviDevis() {
     const filtre = $("devisFiltre").value;
+    const mots = normaliserOutil($("devisRecherche").value).split(/\s+/).filter(Boolean);
     const lignes = devisClients.map(d => ({ d, ev: events.find(e => String(e.id) === String(d.evenement_id)) }))
       .map(x => ({ ...x, etat: statutDevisClient(x.d, x.ev) }))
       .filter(x => filtre === "tout" || filtre === "actifs" && ["attente", "rappel", "relance", "modification", "refuse"].includes(x.etat[0])
         || filtre === "relance" && ["rappel", "relance"].includes(x.etat[0]) || filtre === x.etat[0])
+      .filter(x=>{const t=normaliserOutil([x.ev?.parent,x.ev?.enfant,x.ev?.titre,x.ev?.theme,x.ev?.email,x.ev?.date].filter(Boolean).join(" "));return mots.every(m=>t.includes(m));})
       .sort((a,b) => (b.d.reponse_le || b.d.relance_le || b.d.envoye_le || "").localeCompare(a.d.reponse_le || a.d.relance_le || a.d.envoye_le || ""))
       .slice(0,100);
     const actifs = devisClients.filter(d => {
@@ -8278,7 +8280,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         <div class="dv-top"><div><b>${esc(nom)} · ${esc(titre)}</b><div class="dv-meta">📅 ${esc(date)}</div></div><span class="dv-status">${etat[1]}</span></div>
         <div class="dv-meta">📨 Envoyé : ${esc(dateDevis(d.envoye_le))}${d.relance_nombre ? ` · 🔔 ${d.relance_nombre} relance${d.relance_nombre>1?"s":""} (dernière : ${esc(dateDevis(d.relance_le))})` : ""}${d.reponse_le ? ` · Réponse : ${esc(dateDevis(d.reponse_le))}` : ""}</div>
         ${reponse ? `<p style="margin:7px 0;color:var(--txt)">💬 ${esc(reponse)}</p>` : ""}
-        <div class="dv-actions"><button type="button" class="sig" data-devis-ouvrir="${esc(d.evenement_id)}">📋 Voir la fiche</button>
+        <div class="dv-actions"><button type="button" class="sig" data-devis-ouvrir="${esc(d.evenement_id)}">📜 Voir le devis</button>
           ${estEnAttente && ev?.email ? `<button type="button" class="sig" data-devis-relancer="${esc(d.evenement_id)}">📨 Relancer le client</button>` : ""}</div>
         ${journal.length ? `<details><summary>🕘 Historique (${journal.length})</summary>${journal.map(j => `<div style="padding:5px 0">${esc(dateDevis(j.cree_le))} · ${esc(({envoi:"Devis envoyé",relance:"Relance envoyée",accepte:"Accepté",refuse:"Refusé",modification:"Modification demandée"})[j.action] || j.action)}${j.detail ? " · " + esc(j.detail) : ""}</div>`).join("")}</details>` : ""}
       </div>`;
@@ -8306,10 +8308,11 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   };
   $("gDevisClose").onclick = () => $("gDevisPanel").classList.add("hidden");
   $("devisFiltre").addEventListener("change", afficherSuiviDevis);
+  $("devisRecherche").addEventListener("input", afficherSuiviDevis);
   $("devisActualiser").onclick = () => chargerSuiviDevis().catch(err => toast("Erreur devis : " + (err.message || err)));
   $("devisGestionBody").addEventListener("click", async e => {
     const ouvrir=e.target.closest("[data-devis-ouvrir]");
-    if (ouvrir) { const ev=events.find(x=>String(x.id)===ouvrir.dataset.devisOuvrir); if(ev)openForm(ev); return; }
+    if (ouvrir) { const ev=events.find(x=>String(x.id)===ouvrir.dataset.devisOuvrir); if(ev){openForm(ev);requestAnimationFrame(()=>window.FantasyFicheTabs?.select("finances","devisBox"));} return; }
     const b=e.target.closest("[data-devis-relancer]");
     if (!b || !isResp()) return;
     const ev=events.find(x=>String(x.id)===b.dataset.devisRelancer);
@@ -11149,7 +11152,7 @@ ${url}
   const seuilBas = (p) => Math.max(3, Math.ceil((p.stock || 0) * 0.1));
   async function openCaisse(evId, onglet = "vente") {
     const ev = events.find(e => String(e.id) === String(evId)); if (!ev || !isResp()) return;
-    arreterSuiviCaisse(); cxEv = ev; caisseTab = onglet; panier = []; panierMode = "vente"; clotureMode = "vente"; caisseSuiviMaj = null;
+    arreterSuiviCaisse(); cxEv = ev; caisseTab = onglet; $("caisseRecherche").value=""; panier = []; panierMode = "vente"; clotureMode = "vente"; caisseSuiviMaj = null;
     document.querySelectorAll('input[name="caisseTab"]').forEach(x => x.checked = x.value === onglet);
     produits = await caisseStore.produits(); ventes = await caisseStore.ventes(ev.id);
     renderCaisse(); $("caisseBg").classList.remove("hidden"); document.body.style.overflow = "hidden";
@@ -11166,11 +11169,24 @@ ${url}
       }
       panier = []; panierMode = next;
     }
+    if(caisseTab!==next)$("caisseRecherche").value="";
     caisseTab = next; renderCaisse(); lancerSuiviCaisse();
   });
   const totPanier = () => r2(panier.reduce((t, l) => t + l.prix * l.qte, 0));
+  function filtrerProduitsCaisse(){
+    const zone=$("caisseRechercheZone"), champ=$("caisseRecherche");
+    const boutons=[...$("caisseBody").querySelectorAll(".caisse-grid [data-prod]")];
+    const visible=(caisseTab==="vente"||caisseTab==="tombola")&&(boutons.length>=8||!!champ.value.trim());
+    zone.classList.toggle("hidden",!visible);
+    const mots=visible?normaliserOutil(champ.value).split(/\s+/).filter(Boolean):[];
+    let n=0;
+    for(const b of boutons){const ok=mots.every(m=>normaliserOutil(b.textContent).includes(m));b.toggleAttribute("data-fk-produit-masque",!ok);if(ok)n++;}
+    $("caisseRechercheVide").classList.toggle("hidden",!visible||!mots.length||n>0);
+  }
+  $("caisseRecherche").addEventListener("input",filtrerProduitsCaisse);
   function renderCaisse() {
     const ev = cxEv; if (!ev) return; majBarreCaisse();
+    $("caisseRechercheZone").classList.add("hidden");
     const ok = (caisseTab === "vente" || caisseTab === "tombola") ? caisseVentes(caisseTab) : ventes.filter(v => !v.annulee);
     const tot = ok.reduce((t, v) => t + +v.total, 0), cash = ok.filter(v => v.mode === "cash").reduce((t, v) => t + +v.total, 0);
     $("caisseTitre").innerHTML = `${caisseTab === "tombola" ? "🎟️ Tombola" : "🛒 " + esc(ev.titre || "Caisse")} <small style="font-size:13px;color:var(--muted);font-weight:600">· ${ok.length} vente${ok.length > 1 ? "s" : ""} · ${euro(tot)} (💶 ${euro(cash)} · 💳 ${euro(r2(tot - cash))})</small>`;
@@ -11189,6 +11205,7 @@ ${url}
         ${panier.length ? `<button type="button" class="btn ghost" id="panierVider" style="width:100%;margin-top:6px">Vider le panier</button>` : ""}
 
         <img class="caisse-logo" src="logo.png" alt="Fantasy Kids Events"></div>`;
+    filtrerProduitsCaisse();
   }
   $("caisseBody").addEventListener("click", async (e) => {
     if (!cxEv) return;
@@ -16883,6 +16900,9 @@ html.fkFlip .sheet-bg{top:var(--fkTop,0px)!important;bottom:auto!important;heigh
 #viewRegie .regie-hero{padding:12px 16px;min-height:0}#viewRegie .regie-hero h2{margin:0}#viewRegie .regie-hero p{margin:5px 0 0}.fk-regie-detail summary{font-weight:750;cursor:pointer;padding:5px 0}.fk-regie-detail[open] summary{margin-bottom:10px}
 #caisseTabs label{min-width:0}#caisseTabs label span{white-space:normal;line-height:1.2}
 @media(max-width:560px){#app header .tabs{gap:2px;margin-top:8px}#app header .tab{min-width:0;font-size:11px;overflow-wrap:normal;padding:7px 1px 10px}#app header .tab i{font-size:18px}#app .filters{gap:6px}#app .filters #fSearch{flex-basis:100%}#app .filters select{min-width:0;font-size:13px}}
+</style>
+<style>
+#caisseRechercheZone{margin:4px 0 8px}#caisseRecherche{width:100%;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--txt)}#caisseBody [data-fk-produit-masque]{display:none!important}
 </style>
 </body>
 </html>
