@@ -5460,6 +5460,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     box.classList.toggle("hidden", !ok); if (!ok) { renderEtapeFiche(ev); return; }
     let d = null;
     if (!DEMO) { try { ({ data: d } = await sb.from("devis").select("envoye_le,accepte_le,reponse_client,reponse_motif,reponse_message,reponse_le,relance_le,relance_nombre").eq("evenement_id", ev.id).maybeSingle()); } catch (_) {} }
+    if (editingId !== ev.id) return;
     renderEtapeFiche(ev,d);
     const f = (x) => new Date(x).toLocaleString("fr-BE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
     const explication = d?.accepte_le ? `✅ Accepté par le client le ${f(d.accepte_le)}`
@@ -5471,6 +5472,22 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     box.innerHTML = `<div class="sec" style="margin-top:0">📨 Devis pour le client</div>
       <p class="hint" style="margin:0 0 8px">${explication}</p>
       ${["confirme","termine","annule"].includes(ev.statut) ? "" : `<button type="button" class="btn ${d?.envoye_le ? "ghost" : "primary"}" id="devisBtn" style="width:100%">${texteBouton}</button>`}`;
+    if (editingId !== ev.id) return;
+    if (d?.envoye_le && !d.accepte_le && !d.reponse_client && ev.statut === "en_attente" && ev.email) {
+      const relancer = document.createElement("button");
+      relancer.type = "button"; relancer.className = "btn primary"; relancer.textContent = "💌 Relancer le client";
+      box.appendChild(relancer);
+      relancer.onclick = async () => {
+        if (!confirm("Envoyer une relance du devis à " + ev.email + " ?")) return;
+        relancer.disabled = true;
+        try {
+          const {data,error} = await sb.functions.invoke("notifier",{body:{type:"DEVIS",evId:ev.id,relance:true}});
+          if (error || !data?.ok) throw error || new Error(data?.erreur || "Envoi non confirmé");
+          toast("Relance envoyée"); if(editingId === ev.id) await renderDevis(ev);
+        } catch(err) {toast("Relance impossible : " + err.message);}
+        finally {relancer.disabled = false;}
+      };
+    }
     if ($("devisBtn")) $("devisBtn").onclick = () => {
       if (!$("email").value.trim()) { $("formErr").textContent = "📧 Ajoute d'abord l'e-mail du parent."; $("email").focus(); return; }
       if (!$("personnages_client").value.trim()) { $("formErr").textContent = "🎭 Indique le ou les personnages choisis par le client avant d'envoyer le devis."; $("personnages_client").focus(); return; }
@@ -6490,7 +6507,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   });
   function estRoleCostume(p) { return !!p?.role && normName(p.role) !== "acc" && !ROLES_EVT.includes(p.role); }
   let picked = [];
-  const syncAnim = () => { $("animateurs").value = picked.map(p => p.nom + (p.role ? ` (${p.role})` : "")).join(", "); };
+  const syncAnim = () => { $("animateurs").value = picked.map(p => p.nom + (p.role ? ` (${p.role})` : "")).join(", "); $("animateurs").dispatchEvent(new Event("input",{bubbles:true})); };
   function renderChips() {   // appelé à l'ouverture du formulaire
     picked = parseTeam($("animateurs").value);
     swapIdx = null; $("addAnim").placeholder = "➕ Ajouter : tapez un prénom…";
@@ -16599,7 +16616,12 @@ function init() {
     const d=value("date"),time=[value("heure_debut"),value("heure_fin")].filter(Boolean).join(" – ");
     const status=document.getElementById("statut")?.selectedOptions?.[0]?.textContent||"";
     // Text-only : ne jamais injecter les valeurs client dans innerHTML.
-    resume.textContent=[name,d,time,status].filter(Boolean).join(" · ");
+    const dateLisible = d ? new Date(d+"T12:00:00").toLocaleDateString("fr-BE",{weekday:"long",day:"numeric",month:"long",year:"numeric"}) : "";
+    const lignes = [[name, status].filter(Boolean).join(" · "), [dateLisible,time].filter(Boolean).join(" · ")];
+    if(value("adresse")) lignes.push("📍 " + value("adresse"));
+    if(value("animateurs")) lignes.push("👥 " + value("animateurs"));
+    resume.style.whiteSpace="pre-line";
+    resume.textContent=lignes.filter(Boolean).join("\n");
   }
   // Indication explicite pour les prestations qui n'ont pas encore d'actions de fin.
   const suiviInfo=document.createElement("p");
@@ -16663,7 +16685,7 @@ function init() {
   });
   // Chaque ouverture de la fiche revient à l'essentiel.
   const observer=new MutationObserver(()=>{
-    if(!bg.classList.contains("hidden")){select("resume");requestAnimationFrame(summary)}
+    if(!bg.classList.contains("hidden")){select("resume");form.scrollTop=0;requestAnimationFrame(summary)}
   });
   observer.observe(bg,{attributes:true,attributeFilter:["class"]});
   select("resume");
