@@ -4603,9 +4603,10 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     </div>`;
   }
   function retourTenueOuvert(ev) {
-    return ev.type_evenement === "evenement" && (ev.statut === "termine" || (ev.statut === "confirme" && animationTerminee(ev)));
+    return ev.statut === "termine" || (ev.statut === "confirme" && animationTerminee(ev));
   }
-  function rolesRetourTenue(ev,prenom){return parseTeam(ev.animateurs).filter(p=>normName(p.nom)===normName(prenom)&&estRoleCostume(p));}
+  function piecesFantasyRetour(ev,prenom,type){return costAttributions.filter(a=>String(a.evenement_id)===String(ev.id)&&normName(a.membre)===normName(prenom)&&a.type===type&&a.costume_id).map(a=>({a,c:costumes.find(c=>String(c.id)===String(a.costume_id))})).filter(({c})=>c&&!persoDe(c)&&typeDe(c)===type);}
+  function rolesRetourTenue(ev,prenom){return piecesFantasyRetour(ev,prenom,"costume").map(({a})=>({nom:a.membre,role:a.personnage}));}
   async function ouvrirRetourTenue(ev) {
     if(!isResp()&&!rolesRetourTenue(ev,chatMe()).length)return;
     const dlg=document.createElement("dialog");
@@ -4621,12 +4622,12 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       const {data,error}=await sb.from("retours_tenues").select("*").eq("evenement_id",ev.id).order("membre");
       if(error) throw error;
       const moi=chatMe(), equipe=parseTeam(ev.animateurs), mesRoles=rolesRetourTenue(ev,moi);
-      const mien=data.find(r=>normName(r.membre)===normName(moi));
+      const mien=data.find(r=>normName(r.membre)===normName(moi)),perruqueFantasy=piecesFantasyRetour(ev,moi,"perruque").length>0;
       zone.innerHTML=""; msg.textContent="";
       if(mesRoles.length) {
         const form=document.createElement("form");
-        form.innerHTML=`<b>${esc(moi)} · ${esc(mesRoles.map(p=>p.role).filter(Boolean).join(", "))}</b><label>État du costume<select required name="costume">${options(costumesEtat)}</select></label><label>État de la perruque<select required name="perruque">${options(perruquesEtat)}</select></label><label>Précisions (pièce, tache, réparation…)<textarea name="note" maxlength="1000"></textarea></label><button class="btn primary">${mien?"Modifier mon retour":"Enregistrer mon retour"}</button>`;
-        if(mien) for(const k of ["costume","perruque","note"]) form.elements[k].value=mien[k];
+        form.innerHTML=`<b>${esc(moi)} · ${esc(mesRoles.map(p=>p.role).filter(Boolean).join(", "))}</b><label>État du costume Fantasy<select required name="costume">${options(costumesEtat)}</select></label>${perruqueFantasy?`<label>État de la perruque Fantasy<select required name="perruque">${options(perruquesEtat)}</select></label>`:`<input type="hidden" name="perruque" value="aucune">`}<label>Précisions (pièce, tache, réparation…)<textarea name="note" maxlength="1000"></textarea></label><button class="btn primary">${mien?"Modifier mon retour":"Enregistrer mon retour"}</button>`;
+        if(mien) for(const k of ["costume","perruque","note"]) if(k!=="perruque"||perruqueFantasy)form.elements[k].value=mien[k]||"";
         zone.appendChild(form);
         form.onsubmit=async e=>{
           e.preventDefault(); const b=form.querySelector("button"); b.disabled=true;
@@ -4706,7 +4707,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if(unanswered.length)rows.push(row("🗳️",unanswered.length+" sondage(s) à répondre",unanswered.map(p=>p.titre).join(" · "),'id="memberTodoPolls"'));
     if(unread.length)rows.push(row("📣",unread.length+" information(s) à lire",unread.map(i=>i.titre).join(" · "),'id="memberTodoInfos"'));
     const prenom=mePrenom(),limite=parseISO(todayISO());limite.setDate(limite.getDate()+14);
-    if(fresh&&Array.isArray(memberTodoRetours)&&!DEMO){const since=parseISO(todayISO());since.setDate(since.getDate()-20);for(const ev of events.filter(e=>e.date>=iso(since)&&retourTenueOuvert(e)&&rolesRetourTenue(e,prenom).length&&!memberTodoRetours.includes(String(e.id))).sort((a,b)=>b.date.localeCompare(a.date)))rows.push(row("👗","Retour de tenue · "+(ev.titre||"Événement"),fmtLong(ev.date)+ " · Costume et perruque à vérifier",'data-retour-tenue="'+esc(ev.id)+'"'));}
+    if(fresh&&Array.isArray(memberTodoRetours)&&!DEMO){const since=parseISO(todayISO());since.setDate(since.getDate()-20);for(const ev of events.filter(e=>e.date>=iso(since)&&retourTenueOuvert(e)&&rolesRetourTenue(e,prenom).length&&!memberTodoRetours.includes(String(e.id))).sort((a,b)=>b.date.localeCompare(a.date)))rows.push(row("👗","Retour de tenue · "+(ev.titre||"Événement"),fmtLong(ev.date)+ (piecesFantasyRetour(ev,prenom,"perruque").length?" · Costume et perruque Fantasy à vérifier":" · Costume Fantasy à vérifier"),'data-retour-tenue="'+esc(ev.id)+'"'));}
     for(const ev of futures.filter(e=>e.date<=iso(limite)&&!["montage","repetition"].includes(e.type_evenement))){
       const p=monRoleMission(ev,prenom);if(!p||!estRoleCostume(p))continue;
       const manque=["costume","perruque"].filter(type=>{const a=pieceAttribuee(ev,p,type);return a?etatDe(a)!=="ok":costDe(p.role,type).some(c=>utilisable(c,p.nom));});
@@ -9917,7 +9918,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("costAssignErr").textContent = "";
     $("costPhotoViewer").classList.add("hidden"); $("costPhotoViewer").innerHTML = "";
     renderCostAssign();
-    if(isResp() && retourTenueOuvert(ev)) $("costAssignTitle").insertAdjacentHTML("afterend", `<button type="button" class="btn ghost" id="voirRetoursJour" data-retour-tenue="${esc(ev.id)}">👗 Retours de l’équipe</button>`);
+    $("voirRetoursJour")?.remove();
+    if(isResp() && retourTenueOuvert(ev) && costAttributions.some(a=>String(a.evenement_id)===String(ev.id)&&rolesRetourTenue(ev,a.membre).length)) $("costAssignTitle").insertAdjacentHTML("afterend", `<button type="button" class="btn ghost" id="voirRetoursJour" data-retour-tenue="${esc(ev.id)}">👗 Retours de l’équipe</button>`);
     $("costAssignBg").classList.remove("hidden"); document.body.style.overflow = "hidden";
   }
   function closeCostAssign() { costAssignEv = null; $("costAssignBg").classList.add("hidden"); document.body.style.overflow = ""; render(); }
