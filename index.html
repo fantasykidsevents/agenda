@@ -8375,8 +8375,16 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   function openEvts() {
     const t = iso(new Date(Date.now() - 2 * 864e5));
     const l = events.filter(e => e.type_evenement === "evenement" && e.statut !== "annule" && !estHors(e) && !estNM(e) && e.date >= t).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 30);
-    const afficher = () => { $("evtsBody").innerHTML = l.length ? l.map(e => `<div class="mine-head" style="margin-bottom:10px"><b>${esc(e.titre || "Événement")}</b><br><small style="text-transform:capitalize">${esc(fmtLong(e.date))}${e.heure_debut ? " · " + hhmm(e.heure_debut) : ""}</small><br>${placesResume(e)}
-      <div class="evt-tiles" style="margin-top:8px"><button type="button" class="evt-tile" data-qt="resa" data-id="${esc(e.id)}"><span>🎟️</span>Réservations</button><button type="button" class="evt-tile" data-qt="caisse" data-id="${esc(e.id)}"><span>🛒</span>Caisse</button><button type="button" class="evt-tile" data-qt="tourn" data-id="${esc(e.id)}"><span>🔄</span>Tournante</button><button type="button" class="evt-tile" data-qt="der" data-id="${esc(e.id)}"><span>📜</span>Déroulé</button><button type="button" class="evt-tile" data-qt="livre" data-id="${esc(e.id)}"><span>📖</span>Livre d’or</button><button type="button" class="evt-tile" data-qt="bilan" data-id="${esc(e.id)}"><span>📊</span>Bilan</button><button type="button" class="evt-tile" data-qt="borne" data-id="${esc(e.id)}"><span>📟</span>Borne</button><button type="button" class="evt-tile" data-qt="fiche" data-id="${esc(e.id)}"><span>📝</span>Fiche</button></div></div>`).join("")
+    const outils = {"resa":["🎟️","Réservations"],"caisse":["🛒","Caisse"],"tourn":["🔄","Tournante"],"der":["📜","Déroulé"],"livre":["📖","Livre d’or"],"bilan":["📊","Bilan"],"borne":["📟","Borne"],"fiche":["📝","Fiche"]};
+    const grille = (ev, noms) => '<div class="evt-tiles" style="margin-top:8px">' + noms.map(n => {
+      const [icone, titre] = outils[n];
+      return `<button type="button" class="evt-tile" data-qt="${n}" data-id="${esc(ev.id)}"><span>${icone}</span>${titre}</button>`;
+    }).join("") + '</div>';
+    const afficher = () => { $("evtsBody").innerHTML = l.length ? l.map(e => {
+      const fini = e.statut === "termine" || e.date < todayISO();
+      return `<div class="mine-head" style="margin-bottom:10px"><b>${esc(e.titre || "Événement")}</b><br><small style="text-transform:capitalize">${esc(fmtLong(e.date))}${e.heure_debut ? " · " + hhmm(e.heure_debut) : ""}</small><br>${placesResume(e)}
+      ${fini ? grille(e, ["resa","livre","caisse","bilan"]) + '<details><summary>Autres outils</summary>' + grille(e, ["tourn","der","borne","fiche"]) + '</details>' : grille(e, Object.keys(outils))}</div>`;
+    }).join("")
       : `<p class="hint">Aucun événement à venir dans l'agenda.</p>`; };
     afficher();
     $("evtsBg").classList.remove("hidden"); document.body.style.overflow = "hidden";
@@ -15154,10 +15162,18 @@ ${url}
   document.addEventListener("visibilitychange", () => { if (!document.hidden && view === "regie" && isResp()) actualiserRegie(); });
   // ⏱️ Le pointage ne sert que pour les ÉVÉNEMENTS (pas les animations d'anniversaire)
   const estMontage = e => e.type_evenement === "repetition" && /\bmontage\b/i.test(e.titre || "");
+  function entreePointageOuverte(ev) {
+    if (!ev || ev.statut === "annule") return false;
+    const parties = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {timeZone:"Europe/Brussels",year:"numeric",month:"2-digit",day:"2-digit",weekday:"short",hour:"2-digit",hourCycle:"h23"}).formatToParts(new Date()).map(p => [p.type,p.value]));
+    if (ev.date !== parties.year+"-"+parties.month+"-"+parties.day) return false;
+    if (parties.weekday === "Sun") return +parties.hour >= 18 && (ev.type_evenement === "evenement" || (ev.type_evenement === "repetition" && /rangement|démontage/i.test(ev.titre)));
+    return estMontage(ev) && ((parties.weekday === "Fri" && +parties.hour >= 16) || (parties.weekday === "Sat" && +parties.hour >= 8));
+  }
   function evDuJourPour(nom) {
     const jour = events.filter(e => e.date === todayISO() && e.statut !== "annule");
     const inscrit = e => !nom || anims(e).some(a => normName(a) === normName(nom));
     return jour.find(e => e.type_evenement === "evenement" && inscrit(e))
+      || jour.find(e => e.type_evenement === "repetition" && /rangement|démontage/i.test(e.titre) && (!anims(e).length || inscrit(e)))
       || jour.find(e => estMontage(e) && (!anims(e).length || inscrit(e)));
   }
   function feteMagique(titre, sous) {
@@ -15203,7 +15219,7 @@ ${url}
     const ptsMois = pointages.filter(p => normName(p.prenom) === normName(moi) && p.debut.slice(0, 7) === mois).reduce((t, p) => t + pointsDe(p), 0);
     const nonPayes = du.filter(p => !p.paye_le).reduce((t, p) => t + pointsDe(p), 0), v = valeurPoint();
     box.innerHTML = `${ouvert ? `<div class="pt-etat on">🟢 En service depuis <b>${hTxt(ouvert.debut)}</b> · ${dureeTxt(msDe(ouvert))}</div>` : `<div class="pt-etat">⚪ Pas en service</div>`}
-      ${ouvert || ev ? `<button type="button" class="btn big-pt ${ouvert ? "fin" : ""}" id="ptMoiBtn">${ouvert ? "🌙 Terminer ma journée" : "✨ Commencer le travail"}</button>` : `<p class="hint" style="margin:8px 0 0;text-align:center">🎪 Pas d'événement prévu pour toi aujourd'hui.<br>Le pointage s'ouvre le jour d'un événement où tu es dans l'équipe.</p>`}
+      ${ouvert || entreePointageOuverte(ev) ? `<button type="button" class="btn big-pt ${ouvert ? "fin" : ""}" id="ptMoiBtn">${ouvert ? "🌙 Terminer ma journée" : "✨ Commencer le travail"}</button>` : `<p class="hint" style="margin:8px 0 0;text-align:center">Pointage fermé. Montage vendredi dès 16 h ou samedi dès 8 h. Rangement dimanche dès 18 h.</p>`}
       ${!ouvert && ev ? `<p class="hint" style="margin:6px 0 0;text-align:center">Pour : ${esc(ev.titre || "l'événement du jour")}</p>` : ""}
       <div class="pt-pts"><div><b>${ptsMois}</b><small>⭐ points ce mois</small></div><div><b>${nonPayes}</b><small>⭐ pas encore payés${v ? ` · ${euro(nonPayes * v)}` : ""}</small></div></div>
       <p class="hint" style="margin:6px 0 0">1 point par heure complète. L’heure entamée compte si tu es encore en service lorsque Jordan termine sa journée.</p>`;
@@ -15217,7 +15233,7 @@ ${url}
       catch (err) { toast("Erreur : " + (err.message || err)); b.disabled = false; }
     };
   }
-  setInterval(() => { if (view === "pt" && pointages.some(p => !p.fin)) renderPtVue(); if (!$("borneBg").classList.contains("hidden")) renderBorne(true); }, 30000);
+  setInterval(() => { if (view === "pt") { if (pointages.some(p => !p.fin)) renderPtVue(); else renderMonPointage(); } if (!$("borneBg").classList.contains("hidden")) renderBorne(true); }, 30000);
 
   // --- 📟 Mode borne (un appareil sur place, chacun pointe avec son PIN) ---
   let borneEv = null;
@@ -15230,13 +15246,15 @@ ${url}
   function renderBorne(leger) {
     const t = new Date(); $("borneHeure").textContent = `${pad(t.getHours())}:${pad(t.getMinutes())}`;
     $("borneTitre").textContent = borneEv ? (borneEv.titre || "Événement du jour") : "Pointage Fantasy";
-    if (leger) return;
+    const actif = entreePointageOuverte(borneEv);
+    if (leger && $("borneGrid").dataset.actif === String(actif)) return;
+    $("borneGrid").dataset.actif = String(actif);
     const noms = borneEv && anims(borneEv).length ? anims(borneEv) : members.map(m => m.prenom);
     const info = (n) => borneInfo.find(x => normName(x.prenom) === normName(n)) || {};
     const enService = noms.filter(n => info(n).en_service_depuis).length;
-    $("borneSous").textContent = `${enService} en service · touchez votre prénom`;
+    $("borneSous").textContent = `${enService} en service · ${actif ? "touchez votre prénom" : "entrées fermées"}`;
     $("borneGrid").innerHTML = [...noms].sort((a, b) => a.localeCompare(b, "fr")).map(n => { const i = info(n);
-      return `<button type="button" class="b-emp${i.en_service_depuis ? " in" : ""}" data-bn="${esc(n)}" style="--c:${couleurDe(n)}"><b>${esc(n)}</b>
+      return `<button type="button" class="b-emp${i.en_service_depuis ? " in" : ""}" ${!actif && !i.en_service_depuis ? "disabled" : ""} data-bn="${esc(n)}" style="--c:${couleurDe(n)}"><b>${esc(n)}</b>
         <small>${i.en_service_depuis ? `🟢 depuis ${hTxt(i.en_service_depuis)}` : "⚪ pas en service"}</small></button>`; }).join("");
   }
   $("borneGrid").addEventListener("click", (e) => {
@@ -15257,7 +15275,7 @@ ${url}
   $("pinAnnuler").onclick = () => $("pinBg").classList.add("hidden");
   async function validerBorne(nom, pin) {
     try {
-      const r = await ptStore.borne(nom, pin, borneEv && ((estMontage(borneEv) && !anims(borneEv).length) || anims(borneEv).some(a => normName(a) === normName(nom))) ? borneEv.id : null);
+      const r = await ptStore.borne(nom, pin, borneEv && ((!anims(borneEv).length && (estMontage(borneEv) || /rangement|démontage/i.test(borneEv.titre))) || anims(borneEv).some(a => normName(a) === normName(nom))) ? borneEv.id : null);
       $("pinBg").classList.add("hidden");
       if (r.action === "debut") { son("notif"); feteMagique("Que la magie commence ! ✨", `Bonne journée ${nom} · début à ${hTxt(r.debut)}`); }
       else { son("succes"); const ms = new Date(r.fin) - new Date(r.debut); feteMagique(`Merci ${nom} ! 🌙`, `Fin à ${hTxt(r.fin)} · ${dureeTxt(ms)} de magie`); }
