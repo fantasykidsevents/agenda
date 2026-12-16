@@ -5856,32 +5856,66 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   });
 
   // ---------- 🧮 Déplacements ----------
-  // Cache v2 : les anciens résultats sans précision avaient parfois pointé sur
-  // le centre d'une rue/ville. Stocker le libellé reconnu et vérifier le code postal.
-  const GEO_KEY = "fk_geo_cache_verified_v2";
+  // Cache v3 : privilégier la rue, le numéro et le code postal exacts.
+  const GEO_KEY = "fk_geo_cache_verified_v3";
   let geoCache={};try{geoCache=JSON.parse(localStorage.getItem(GEO_KEY)||"{}");}catch(e){}
   const sleep = ms => new Promise(r=>setTimeout(r,ms));
-  let lastGeo=0;
+  let lastGeo=0,geoQueue=Promise.resolve();
+  function geoNorm(s){return String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();}
+  function geoNumero(s){return String(s||"").toLowerCase().replace(/[\s-]+/g,"");}
+  function geoAdresse(adr){
+    const t=String(adr||"").trim();
+    const m=t.match(/(?:^|[\s,])(\d{4,5})(?=[\s,]|$)(.*)$/);
+    if(!m)return {cp:"",numero:"",rue:"",ville:""};
+    const cp=m[1],avant=t.slice(0,m.index).replace(/[,\s]+$/g,""),apres=m[2].replace(/^[,\s]+/g,"");
+    const fin=avant.match(/^(.*?)\s*,?\s+(\d{1,4}(?:\s?[a-zA-Z])?)$/);
+    const debut=avant.match(/^(\d{1,4}(?:[a-zA-Z])?)\s*,?\s+(.+)$/);
+    const numero=fin?fin[2]:debut?debut[1]:"",rue=fin?fin[1]:debut?debut[2]:avant;
+    const ville=apres.split(",")[0].trim();
+    return {cp,numero,rue:rue.trim(),ville};
+  }
+  function geoQualite(x,a){
+    const b=x.address||{},numero=geoNumero(b.house_number),cp=String(b.postcode||"").trim();
+    const rue=geoNorm(b.road||b.pedestrian||b.residential||b.footway||b.street||((x.addresstype==="road"||x.type==="residential")?x.name:""));
+    const attendu=geoNorm(a.rue),rueOK=!!attendu&&rue===attendu;
+    const numeroOK=!!a.numero&&numero===geoNumero(a.numero);
+    const cpOK=!!a.cp&&cp===a.cp;
+    const villeOK=!!a.ville&&[b.city,b.town,b.village,b.municipality,b.hamlet,b.suburb,b.city_district,b.county].some(v=>geoNorm(v)===geoNorm(a.ville));
+    const exact=(!a.rue||rueOK)&&(!a.numero||numeroOK)&&(!a.cp||cpOK);
+    const score=(rueOK?120:rue&&attendu?-100:0)+(cpOK?80:cp&&a.cp?-100:0)+(numeroOK?70:numero&&a.numero?-45:0)+(villeOK?15:0)+(exact?250:0);
+    return {exact,score,numeroOK,cpOK,rueOK,cp,numero};
+  }
+  function geoChoix(liste,a){
+    return liste.filter(x=>x.lat!=null&&x.lon!=null&&Number.isFinite(Number(x.lat))&&Number.isFinite(Number(x.lon))).map(x=>({x,q:geoQualite(x,a)})).sort((u,v)=>v.q.score-u.q.score)[0];
+  }
+  async function geoRecherche(params){
+    const job=geoQueue.then(async()=>{
+      const wait=1150-(Date.now()-lastGeo);if(wait>0)await sleep(wait);lastGeo=Date.now();
+      const p=new URLSearchParams({format:"json",addressdetails:"1",limit:"8",countrycodes:"be,fr,nl,lu",...params});
+      const r=await fetch("https://nominatim.openstreetmap.org/search?"+p,{headers:{"Accept-Language":"fr"}});
+      if(!r.ok)throw new Error("Recherche d'adresse indisponible ("+r.status+") : réessaie dans un instant.");
+      const j=await r.json();return Array.isArray(j)?j:[];
+    });
+    geoQueue=job.catch(()=>{});return job;
+  }
   async function geocode(adr){
-    const k=normName(adr);if(geoCache[k]?.lat!=null&&geoCache[k]?.lon!=null)return geoCache[k];
-    const wait=1150-(Date.now()-lastGeo);if(wait>0)await sleep(wait);lastGeo=Date.now();
-    const url="https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=3&countrycodes=be,fr,nl,lu&q="+encodeURIComponent(adr);
-    const r=await fetch(url,{headers:{"Accept-Language":"fr"}});
-    if(!r.ok)throw new Error("Recherche d'adresse indisponible ("+r.status+") : réessaie dans un instant.");
-    const liste=await r.json();if(!liste.length)throw new Error("adresse introuvable : "+adr);
-    const cp=String(adr).match(/\b\d{4,5}\b/)?.[0];
-    const juste=cp?liste.find(x=>String(x.address?.postcode||"").trim()===cp):null;
-    const choix=juste||liste[0];
-    const trouvé=String(choix.address?.postcode||"").trim();
-    const numeroSaisi=String(adr).match(/\b(\d{1,4}[a-zA-Z]?)\s*,?\s+\d{4,5}\b/)?.[1]||"";
-    const numeroTrouve=String(choix.address?.house_number||"").trim();
-    const precisionInsuffisante=!!(numeroSaisi&&(!numeroTrouve||numeroSaisi.toLowerCase()!==numeroTrouve.toLowerCase()));
-    const geo={
-      lat:Number(choix.lat),lon:Number(choix.lon),
-      label:String(choix.display_name||adr),
-      warning:!!(cp&&trouvé&&cp!==trouvé)||precisionInsuffisante,
-      saisie:adr
-    };
+    const k=geoNorm(adr),cache=geoCache[k];
+    if(cache?.lat!=null&&cache?.lon!=null&&Date.now()-(cache.cacheLe||0)<(cache.warning?300000:30*86400000))return cache;
+    const a=geoAdresse(adr);let liste=await geoRecherche({q:String(adr)}),choix=geoChoix(liste,a);
+    // Une deuxième recherche structurée peut retrouver un numéro absent des premiers résultats.
+    if(a.rue&&a.cp&&a.numero&&!choix?.q.exact){
+      try{
+        const p={street:a.numero+" "+a.rue,postalcode:a.cp};
+        if(a.ville)p.city=a.ville;
+        liste=liste.concat(await geoRecherche(p));choix=geoChoix(liste,a);
+      }catch(e){if(!choix)throw e;}
+    }
+    if(!choix)throw new Error("adresse introuvable : "+adr);
+    const {x,q}=choix,problemes=[];
+    if(a.numero&&!q.numeroOK)problemes.push(q.numero?"numéro différent ("+q.numero+")":"numéro "+a.numero+" non localisé");
+    if(a.cp&&!q.cpOK)problemes.push(q.cp?"code postal différent ("+q.cp+")":"code postal non confirmé");
+    if(a.rue&&!q.rueOK)problemes.push("rue non confirmée");
+    const geo={lat:Number(x.lat),lon:Number(x.lon),label:String(x.display_name||adr),warning:problemes.length>0,precision:problemes.join(" · "),saisie:adr,cacheLe:Date.now()};
     geoCache[k]=geo;try{localStorage.setItem(GEO_KEY,JSON.stringify(geoCache));}catch(e){}
     return geo;
   }
@@ -5937,7 +5971,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const F=await geocode(fantasy),C=await geocode(adrClient);
     const trajets=[],warnings=[];
     function avertir(label,g){
-      if(g.warning)warnings.push("⚠️ "+label+" : vérifie le résultat « "+g.label+" » (numéro ou code postal à vérifier).");
+      if(g.warning)warnings.push("⚠️ "+label+" : "+(g.precision||"adresse à vérifier")+" — résultat « "+g.label+" ». Distance estimée.");
     }
     avertir("Fantasy",F);avertir("Client",C);
     for(const p of picked){
