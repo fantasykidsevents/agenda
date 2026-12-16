@@ -5810,7 +5810,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       else {
         const msg = `Bonjour ! ✨ Pour préparer l'anniversaire magique${ev.enfant ? " de " + ev.enfant : ""}, pouvez-vous remplir cette petite fiche (3 minutes) ? ${lienFiche(f)}\nMerci ! L'équipe Fantasy Kids Events`;
         const tel = (ev.telephone || "").replace(/[^\d+]/g, "").replace(/^0/, "32").replace(/^\+/, "");
-        $("ficheActions").innerHTML = `${ev.email || $("email").value ? `<button type="button" class="sig photo" id="ficheMail">📨 ${f.envoyee_le ? "Renvoyer" : "Envoyer"} par e-mail</button>` : ""}
+        $("ficheActions").innerHTML = `${!f.recue_le && (ev.email || $("email").value) ? `<button type="button" class="sig photo" id="ficheMail">📨 ${f.envoyee_le ? "Relancer la fiche anniversaire" : "Envoyer la fiche seule"}</button>` : ""}
           <button type="button" class="sig photo" id="ficheCopy">📋 Copier le message + lien</button>
           <a class="sig enc" href="https://wa.me/${tel && tel.length > 8 ? tel : ""}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">💬 Envoyer par WhatsApp</a>
           <p class="hint" style="word-break:break-all;margin:2px 4px">${esc(lienFiche(f))}</p>`;
@@ -5843,10 +5843,11 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if (e.target.id === "ficheMail") {
       if (DEMO) { toast("📨 Dans la version en ligne, l'e-mail part tout de suite"); return; }
       const email = $("email").value.trim() || ev.email;
+      if(!confirm((ev.fiche?.envoyee_le?"Envoyer un rappel de la fiche anniversaire":"Envoyer uniquement la fiche anniversaire")+" à "+(ev.email||email)+" ? Aucun montant ne sera mentionné."))return;
       e.target.disabled = true;
       try { const { data, error } = await sb.functions.invoke("notifier", { body: { type: "FICHE", evId: ev.id, email } });
         if (error || !data?.ok) throw error || new Error(data?.erreur || "erreur");
-        toast(data.ficheEnvoi === "fiche envoyée" ? "📨 Fiche envoyée par e-mail !" : "⚠️ " + data.ficheEnvoi); await reload(); renderFiche(events.find(x => x.id === editingId)); }
+        toast(data.ficheEnvoi === "rappel envoyé" ? "📨 Rappel de la fiche envoyé !" : data.ficheEnvoi === "fiche envoyée" ? "📨 Fiche envoyée par e-mail !" : "⚠️ " + data.ficheEnvoi); await reload(); renderFiche(events.find(x => x.id === editingId)); }
       catch (err) { toast("Erreur : " + (err.message || err)); } finally { e.target.disabled = false; }
     }
     if (e.target.id === "ficheCopy") {
