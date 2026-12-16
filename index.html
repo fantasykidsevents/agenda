@@ -4146,7 +4146,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       ${attenteAttribuee ? `<div class="attente-note">⏳ Affectation provisoire · en attente de confirmation du client</div>` : ""}
       ${missing}
       ${canMode || canSignal || canEnc || canTat || canPhotos || canCost ? `<div class="ev-actions">
-        ${canCost ? `<button type="button" class="sig" data-cost-assign="${esc(e.id)}">👗 ${isResp() ? "Attribuer les tenues" : "Mes tenues"}</button>` : ""}
+        ${canCost ? (isResp() && tenuesAttribuees(e) ? `<button type="button" class="sig" style="color:#15803d" data-cost-assign="${esc(e.id)}" title="Modifier les attributions">✓ Tenues attribuées</button>` : `<button type="button" class="sig" data-cost-assign="${esc(e.id)}">👗 ${isResp() ? "Attribuer les tenues" : "Mes tenues"}</button>`) : ""}
         ${canMode ? `<button type="button" class="sig mode-inline" data-mode-open="${esc(e.id)}">✨ Mode prestation</button>` : `
           ${canPhotos ? `<button type="button" class="sig photo" data-photos="${esc(e.id)}">${e.email && e.email.includes("@") ? (e.photos_envoyees ? "📨 Renvoyer les photos" : "📨 Envoyer les photos") : e.photos_envoyees ? "↩️ Annuler la remise manuelle" : "📸 Confirmer la remise manuelle"}</button>` : ""}
           ${canTat ? `<button type="button" class="sig tat" data-tat-open="${esc(e.id)}">🦋 ${tatouagesACompleter(e) ? "Compter les tatouages" : "Voir les tatouages"}</button>` : ""}
@@ -5436,6 +5436,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("formTitle").textContent = ev ? (ev.type_evenement === "evenement" ? "Modifier l'événement" : ev.type_evenement === "montage" ? "Modifier le montage" : ev.type_evenement === "repetition" ? "Modifier la répétition" : ev.type_evenement === "contrat_pro" ? "Modifier le contrat pro" : "Modifier l'animation") : "Nouvelle animation";
     $("delBtn").classList.toggle("hidden", !ev);
     $("evChatBtn").classList.toggle("hidden", !ev || !jePeuxVoir(ev) || (ev.statut === "en_attente" && !isGest()));
+    $("evCostAssignBtn").textContent = ev && tenuesAttribuees(ev) ? "✓ Modifier les tenues attribuées" : "👗 Attribuer les tenues";
     $("evCostAssignBtn").classList.toggle("hidden", !ev || ["montage","repetition"].includes(ev.type_evenement) || !isResp() || !parseTeam(ev.animateurs).some(estRoleCostume));
     $("formErr").textContent = "";
     setTimeout(() => {
@@ -9692,6 +9693,17 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     return costAttributions.filter(a => String(a.costume_id) === String(c.id) && String(a.evenement_id) !== String(ev.id))
       .map(a => ({ a, autre: events.find(e => String(e.id) === String(a.evenement_id)) }))
       .filter(x => x.autre && !["montage","repetition"].includes(x.autre.type_evenement) && x.autre.statut !== "annule" && x.autre.date === ev.date && horairesSeChevauchent(ev, x.autre));
+  }
+  function tenuesAttribuees(e) {
+    if (!costAttributionsOK) return false;
+    const roles = parseTeam(e.animateurs).filter(estRoleCostume);
+    if (!roles.length) return false;
+    return roles.every(p => Object.keys(TYPES).every(type => {
+      const a = attributionPour(e, p, type);
+      if (type === "perruque" && demandePour(e, p, type)?.choix === "sans_perruque" && !a?.verrouille) return true;
+      if (!a && !costDe(p.role, type).some(c => utilisable(c, p.nom))) return type === "perruque";
+      return !!pieceAttribuee(e, p, type);
+    }));
   }
   function besoinsCostumes(e) {
     if (!costAttributionsOK || ["montage","repetition"].includes(e.type_evenement) || e.statut === "annule" || e.date < todayISO()) return [];
