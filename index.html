@@ -10787,12 +10787,12 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       </div>`).join("") || "Aucun mail envoyé pour cet événement.";
     } catch (err) { if (resaMailEventId === evId) zone.textContent = "Historique indisponible : " + (err.message || err); }
   }
-  const rubriquesAvis=[["note","Général"],["animations","Personnages et animations"],["accueil","Accueil et organisation"]];
+  const rubriquesAvis=[["note","Général"],["animations","Personnages et animations"],["accueil","Accueil et organisation"],["spectacle_ouverture","Spectacle d’ouverture"]];
   function avisFaible(m){return rubriquesAvis.some(([k])=>m[k]!=null && m[k]<=3)}
   function statsAvis(mots){
     const avis=mots.filter(m=>m.note!=null),retours=avis.filter(m=>m.retour);
     if(!avis.length)return '<p class="hint">Aucune note pour le moment.</p>';
-    const moyennes=rubriquesAvis.map(([k,t])=>{
+    const moyennes=rubriquesAvis.filter(([k])=>k!=="spectacle_ouverture"||livreEv?.date>="2026-12-17"||avis.some(m=>m[k]!=null)).map(([k,t])=>{
       const valeurs=avis.filter(m=>m[k]!=null);
       const moyenne=valeurs.length?(valeurs.reduce((s,m)=>s+m[k],0)/valeurs.length).toLocaleString("fr-BE",{maximumFractionDigits:2})+" / 5":"—";
       return `<div class="gains-l"><span>${t} (${valeurs.length})</span><b>${moyenne}</b></div>`;
@@ -10886,7 +10886,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         zone.querySelector("button").onclick=()=>panneauLivre(ev,"creer");return;
       }
       const url=lien(livre.jeton);
-      const {data:mots,error:err}=await sb.from("mots_fantasy").select("id,reservation_id,signature,mot,cree,note,animations,accueil,retour,raisons,precision_avis").eq("evenement_id",ev.id).order("cree",{ascending:false});
+      const {data:mots,error:err}=await sb.from("mots_fantasy").select("id,reservation_id,signature,mot,cree,note,animations,accueil,retour,raisons,precision_avis,spectacle_ouverture").eq("evenement_id",ev.id).order("cree",{ascending:false});
       if(err)throw err;
       if(!zone.isConnected||ev!==livreEv||lecture!==livreLecture)return;
       zone.innerHTML=`<div style="text-align:center"><h3>${livre.ouvert?"Livre ouvert":"Livre fermé"} · ${mots.length} contribution(s)</h3>${statsAvis(mots)}
