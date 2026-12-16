@@ -16,11 +16,15 @@
 <script src="familles.js?v=1"></script><script src="config.js"></script><script>
 const el=id=>document.getElementById(id),form=el("formulaire"),etat=el("etat"),cle=location.hash.slice(1);
 const categories=["Votre note globale *","Personnages et animations","Accueil et organisation"];
-el("notes").innerHTML=categories.map((c,i)=>`<fieldset><legend>${c}</legend><div class="etoiles">${[1,2,3,4,5].map(n=>`<label><input type="radio" name="n${i}" value="${n}" aria-label="${n} sur 5" ${i?"":"required"}><span aria-hidden="true">☆</span></label>`).join("")}${i?`<button hidden type="button" class="efface">Effacer</button>`:""}</div></fieldset>`).join("");
+function afficherCategories(){el("notes").innerHTML=categories.map((c,i)=>`<fieldset><legend>${c}</legend><div class="etoiles">${[1,2,3,4,5].map(n=>`<label><input type="radio" name="n${i}" value="${n}" aria-label="${n} sur 5" ${i?"":"required"}><span aria-hidden="true">☆</span></label>`).join("")}${i?`<button hidden type="button" class="efface">Effacer</button>`:""}</div></fieldset>`).join("");
+ document.querySelectorAll(".efface").forEach(b=>b.onclick=()=>{b.parentElement.querySelectorAll("input").forEach(x=>x.checked=false);afficher()});
+ afficher();
+}
 function choix(id,options,type){
  el(id).innerHTML=options.map(x=>`<label><input type="${type}" name="${id}" value="${x}"><span>${x}</span></label>`).join("");
 }
-choix("motifs",["Temps d’attente","Organisation","Accueil","Personnages","Animations et ateliers","Décoration","Nourriture et boissons","Rapport qualité-prix","Autre"],"checkbox");
+const optionsMotifs=["Temps d’attente","Organisation","Accueil","Personnages","Animations et ateliers","Décoration","Nourriture et boissons","Rapport qualité-prix","Autre"];
+choix("motifs",optionsMotifs,"checkbox");
 choix("retour",["Oui","Peut-être","Non"],"radio");
 const notes=()=>categories.map((_,i)=>Number(form.elements["n"+i].value)||null);
 function afficher(){
@@ -33,26 +37,25 @@ function afficher(){
 }
 el("signature").oninput=()=>el("signature").setCustomValidity("");
 form.onchange=afficher;
-document.querySelectorAll(".efface").forEach(b=>b.onclick=()=>{b.parentElement.querySelectorAll("input").forEach(x=>x.checked=false);afficher()});
-afficher();
+afficherCategories();
 async function appel(nom,params={}){
  if(!/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(cle))return null;
  const r=await fetch(APP_CONFIG.SUPABASE_URL+"/rest/v1/rpc/"+nom,{method:"POST",headers:{apikey:APP_CONFIG.SUPABASE_ANON_KEY,"Content-Type":"application/json"},body:JSON.stringify({cle,...params})});
  if(!r.ok)throw Error();return r.json();
 }
 const ferme="Ce livre est fermé ou le lien est incomplet.";
-appel("livre_fantasy").then(t=>{if(!t){etat.textContent=ferme;return}habillage(t);el("titre").textContent=t;etat.textContent="";form.hidden=false}).catch(()=>etat.textContent="Impossible d’ouvrir le livre. Vérifiez votre connexion et rechargez la page.");
+appel("livre_fantasy_info").then(info=>{if(!info){etat.textContent=ferme;return}if(info.spectacle){categories.push("Spectacle d’ouverture");optionsMotifs.splice(4,0,"Spectacle d’ouverture");choix("motifs",optionsMotifs,"checkbox");afficherCategories()}habillage(info.titre);el("titre").textContent=info.titre;etat.textContent="";form.hidden=false}).catch(()=>etat.textContent="Impossible d’ouvrir le livre. Vérifiez votre connexion et rechargez la page.");
 let envoi;
 form.onsubmit=async e=>{
  e.preventDefault();const b=form.querySelector("[type=submit]");
  if(b.disabled)return;
  if(!/\p{L}/u.test(el("signature").value)){el("signature").setCustomValidity("Merci d’indiquer votre nom.");el("signature").reportValidity();return}
- afficher();const [generale,animation,organisation]=notes(),data=new FormData(form),precision_mot=el("raison").hidden?"":el("detail").value.trim();
+ afficher();const [generale,animation,organisation,spectacle=null]=notes(),data=new FormData(form),precision_mot=el("raison").hidden?"":el("detail").value.trim();
  if(!el("raison").hidden&&precision_mot.replace(/\s/g,"").length<2){etat.textContent="Précisez ce qui vous a déplu en quelques mots.";el("detail").focus();return}
  b.disabled=true;etat.textContent="Envoi…";
  try{
   envoi ||= crypto.randomUUID();
-  const ok=await appel("avis_fantasy",{envoi,generale,animation,organisation,revenir:data.get("retour"),motifs:data.getAll("motifs"),precision_mot,texte:el("mot").value.trim(),auteur:el("signature").value.trim()});
+  const ok=await appel("avis_fantasy_v2",{envoi,generale,animation,organisation,spectacle,revenir:data.get("retour"),motifs:data.getAll("motifs"),precision_mot,texte:el("mot").value.trim(),auteur:el("signature").value.trim()});
   form.hidden=true;el("suite").hidden=!ok;etat.textContent=ok?"Merci pour votre avis ! 💜 Toute l’équipe vous remercie pour votre présence.":ferme;
  }catch{etat.textContent="Envoi impossible. Votre texte est conservé ici, réessayez dans un instant.";b.disabled=false}
 };
