@@ -3201,6 +3201,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     <p class="hint" style="margin-top:0">Quand quelque chose baisse, touchez <b>🟠 Bientôt vide</b> ou <b>🔴 Vide</b> : les responsables sont prévenus. Une fois racheté : <b>✅ OK</b>.</p>
     <div id="stockSignals"></div><div id="stockCourses"></div>
     <details id="stockMagnets" style="border:1px solid var(--violet,#a78bfa);border-radius:14px;padding:12px;margin:12px 0"><summary style="cursor:pointer;font-weight:800" id="stockMagnetSummary">🧲 Magnets</summary><div id="stockMagnetList"></div></details>
+    <details id="stockPochoirs" style="border:1px solid var(--violet,#a78bfa);border-radius:14px;padding:12px;margin:12px 0"><summary style="cursor:pointer;font-weight:800" id="stockPochoirSummary">✨ Pochoirs de tatouage pailleté</summary><div id="stockPochoirList"></div></details>
     <div id="stockList"></div>
     <div id="stockAdd" class="resp-only" style="margin-top:12px">
       <div class="row" style="align-items:center">
@@ -13793,7 +13794,7 @@ ${url}
   const MAGNET_MODELES=["Rumi","Mira","Zoey","Derpy","Mickey","Minnie","Mickey arc-en-ciel","Raiponce","Anna","Elsa"];
   let magnetBusy=false;
   const isGlueMagnet=x=>x.categorie!=="magnet"&&String(x.nom||"").trim().toLowerCase()==="magnets à coller";
-  const stockHasQty=x=>x.categorie==="magnet"||isGlueMagnet(x);
+  const stockHasQty=x=>["magnet","pochoir"].includes(x.categorie)||isGlueMagnet(x);
   const stockLowThreshold=x=>isGlueMagnet(x)?50:10;
   const stockQtyState=(x,q)=>q===0?"vide":q<=stockLowThreshold(x)?"bas":"ok";
   const STOCK_EMOJIS=["📦","🎨","✨","🎈","💎","💄","🧴","🫧","🪄","👑","🎭","🎤","📷","🎁","🍬","🧸","🧵","🪡","🛠️","🔋","🧹","🧼","🧪","✂️","🎀","🪞","🧦","🎟️","🍭","🧷","🧺","🩰","💇","🌸","🪅","🎶"];
@@ -13823,21 +13824,22 @@ ${url}
       if(DEMO)return this._d(a=>a.map(x=>x.id===item.id?{...x,...o}:x));
       if(!stockHasQty(item))throw new Error("Article non comptabilisé");
       let q=sb.from("stock").update(o).eq("id",item.id);
-      q=item.categorie==="magnet"?q.eq("categorie","magnet"):q.eq("nom",item.nom);
+      q=["magnet","pochoir"].includes(item.categorie)?q.eq("categorie",item.categorie):q.eq("nom",item.nom);
       q=item.quantite==null?q.is("quantite",null):q.eq("quantite",item.quantite);
       const {data,error}=await q.select("id");if(error)throw error;
       if(!data?.length)throw new Error("Stock modifié par une autre personne. Réessaie.");
     },
-    async addMagnet(nom){
-      const o={emoji:"🧲",nom,categorie:"magnet",quantite:null,etat:"ok",ordre:999};
-      if(DEMO)return this._d(a=>[...a,{id:"magnet-"+Date.now(),...o}]);
+    async addMagnet(nom,categorie="magnet"){
+      if(!["magnet","pochoir"].includes(categorie))throw Error("Catégorie invalide");
+      const o={emoji:categorie==="pochoir"?"✨":"🧲",nom,categorie,quantite:null,etat:"ok",ordre:999};
+      if(DEMO)return this._d(a=>[...a,{id:categorie+"-"+Date.now(),...o}]);
       const {error}=await sb.from("stock").insert(o);if(error)throw error;
     },
     async remove(id) { if (DEMO) return this._d(a => a.filter(x => x.id !== id));
       const { error } = await sb.from("stock").delete().eq("id", id); if (error) throw error; },
   };
   async function stockReload() { try { stock = (await stockStore.list()).map(x=>stockHasQty(x)&&x.quantite!=null?{...x,etat:stockQtyState(x,x.quantite)}:x); } catch (e) { console.error(e); stock = []; } }
-  const stockAAcheter = () => stock.filter(x => x.etat && x.etat !== "ok" && (x.categorie !== "magnet" || x.quantite != null));
+  const stockAAcheter = () => stock.filter(x => x.etat && x.etat !== "ok" && (!["magnet","pochoir"].includes(x.categorie) || x.quantite != null));
   const MAGNET_RAPPEL_JOURS=14;
   const magnetMots=s=>normName(String(s||"")).replace(/[^a-z0-9]+/g," ").trim();
   const magnetMention=(texte,nom)=>(" "+magnetMots(texte)+" ").includes(" "+magnetMots(nom)+" ");
@@ -13870,14 +13872,14 @@ ${url}
   function animationsMagnet(x,jours=MAGNET_RAPPEL_JOURS){
     if(!stockHasQty(x))return [];
     const debut=todayISO(), d=parseISO(debut);d.setDate(d.getDate()+jours);const fin=iso(d);
-    return events.filter(e=>e.statut==="confirme"&&e.type_evenement==="animation"&&e.date>=debut&&e.date<=fin&&!estNM(e)&&magnetAtelier(e)&&(isGlueMagnet(x)||magnetConcerne(x,e))).sort((a,b)=>a.date.localeCompare(b.date));
+    return events.filter(e=>e.statut==="confirme"&&e.type_evenement==="animation"&&e.date>=debut&&e.date<=fin&&!estNM(e)&&(x.categorie==="pochoir"?tatouagesDemandes(e):magnetAtelier(e)&&(isGlueMagnet(x)||magnetConcerne(x,e)))).sort((a,b)=>a.date.localeCompare(b.date));
   }
   function stockARappeler(){
     return stockAAcheter().filter(x=>!stockHasQty(x)||animationsMagnet(x).length>0);
   }
   function magnetBesoinTxt(x){
     const a=animationsMagnet(x);
-    return a.length?"📅 "+a.length+" animation"+(a.length>1?"s":"")+" confirmée"+(a.length>1?"s":"")+" · prochaine le "+fmtLong(a[0].date):"";
+    return a.length?"📅 "+a.length+" animation"+(a.length>1?"s":"")+" confirmée"+(a.length>1?"s":"")+(x.categorie==="pochoir"?" avec tatouages":"")+" · prochaine le "+fmtLong(a[0].date):"";
   }
   let stockModeRappel=false;
   function stockEtatDetail(x){
@@ -13922,6 +13924,12 @@ ${url}
     const known=items.filter(x=>x.quantite!=null), unknown=items.length-known.length;
     $("stockMagnetSummary").textContent="🧲 Magnets · "+items.length+" modèles"+(known.length?" · "+known.reduce((s,x)=>s+x.quantite,0)+" comptés":"")+(unknown?" · "+unknown+" à compter":"");
     $("stockMagnetList").innerHTML='<p class="hint">Matériel d’animation · Touchez la quantité pour saisir le stock réel. Stock faible à 10 pièces ou moins. Rappel selon les animations confirmées avec atelier créatif dans les 14 jours (hors Flash et Rising Star).</p>'+items.map(x=>`<div class="stk-row"><span class="tx"><b>${esc(x.nom)}</b><small>${x.quantite==null?"À compter":x.quantite===0?"🔴 Vide":x.quantite<=stockLowThreshold(x)?"🟠 Stock faible":"✅ Disponible"}</small>${magnetBesoinTxt(x)?`<small style="color:var(--violet-d)">${esc(magnetBesoinTxt(x))}</small>`:""}</span><span class="et"><button type="button" data-magnet-id="${esc(x.id)}" data-magnet-action="minus" aria-label="Retirer un magnet ${esc(x.nom)}" ${x.quantite==null||x.quantite===0?"disabled":""}>−</button><button type="button" class="on" data-magnet-id="${esc(x.id)}" data-magnet-action="set" aria-label="Modifier la quantité de ${esc(x.nom)}">${x.quantite==null?"À saisir":x.quantite}</button><button type="button" data-magnet-id="${esc(x.id)}" data-magnet-action="plus" aria-label="Ajouter un magnet ${esc(x.nom)}" ${x.quantite==null?"disabled":""}>+</button></span>${isResp()?`<button type="button" class="x" data-stk-rm="${esc(x.id)}" aria-label="Retirer le modèle">✕</button>`:""}</div>`).join("")+(isResp()?'<button type="button" class="btn ghost" id="stockMagnetAdd" style="width:100%;margin-top:8px">➕ Ajouter un modèle</button>':"");
+  }
+  function renderPochoirs(){
+    const items=stock.filter(x=>x.categorie==="pochoir").sort((a,b)=>(a.ordre??999)-(b.ordre??999)||a.nom.localeCompare(b.nom,"fr"));
+    const known=items.filter(x=>x.quantite!=null), unknown=items.length-known.length;
+    $("stockPochoirSummary").textContent="✨ Pochoirs de tatouage pailleté · "+items.length+" modèles"+(known.length?" · "+known.reduce((s,x)=>s+x.quantite,0)+" comptés":"")+(unknown?" · "+unknown+" à compter":"");
+    $("stockPochoirList").innerHTML='<p class="hint">Touchez la quantité pour saisir le stock réel de chaque motif. Stock faible à 10 pièces ou moins. Rappel si une animation avec tatouages pailletés est confirmée dans les 14 jours.</p>'+items.map(x=>`<div class="stk-row"><span class="tx"><b>${esc(x.nom)}</b><small>${x.quantite==null?"À compter":x.quantite===0?"🔴 Vide":x.quantite<=stockLowThreshold(x)?"🟠 Stock faible":"✅ Disponible"}</small>${magnetBesoinTxt(x)?`<small style="color:var(--violet-d)">${esc(magnetBesoinTxt(x))}</small>`:""}</span><span class="et"><button type="button" data-magnet-id="${esc(x.id)}" data-magnet-action="minus" aria-label="Retirer un pochoir ${esc(x.nom)}" ${x.quantite==null||x.quantite===0?"disabled":""}>−</button><button type="button" class="on" data-magnet-id="${esc(x.id)}" data-magnet-action="set" aria-label="Modifier la quantité de ${esc(x.nom)}">${x.quantite==null?"À saisir":x.quantite}</button><button type="button" data-magnet-id="${esc(x.id)}" data-magnet-action="plus" aria-label="Ajouter un pochoir ${esc(x.nom)}" ${x.quantite==null?"disabled":""}>+</button></span>${isResp()?`<button type="button" class="x" data-stk-rm="${esc(x.id)}" aria-label="Retirer le modèle">✕</button>`:""}</div>`).join("")+(isResp()?'<button type="button" class="btn ghost" id="stockPochoirAdd" style="width:100%;margin-top:8px">➕ Ajouter un motif</button>':"");
   }
   // 🍫 Réserve bar & buffet : quantités + dates de péremption (à part de la caisse)
   const RES_CATS = { bar: "🥤 Bar", sirop: "🍹 Sirops (gratuits)", buffet: "🍬 Buffet", autre: "📦 Autre" };
@@ -14233,12 +14241,12 @@ ${url}
   setTimeout(async () => { if (typeof isGest === "function" && isGest()) { courses = await crsStore.list(); majBadgeCourses(); } }, 3000);
 
   function renderStock() {
-    renderMagnets();
+    renderMagnets();renderPochoirs();
     const aa = stockAAcheter().sort((a,b)=>Number(stockHasQty(b)&&animationsMagnet(b).length>0)-Number(stockHasQty(a)&&animationsMagnet(a).length>0));
     const rappels=stockARappeler();
     $("stockCourses").innerHTML = stockModeRappel&&isResp()?'<div class="courses"><b>⚠️ Matériel à réapprovisionner pour les animations</b><div style="display:grid;gap:7px;margin:8px 0">'+(rappels.length?stockRappelLignes(rappels):'<p class="hint">✅ Aucun rappel de stock actuellement.</p>')+'</div><div class="after-btns"><button type="button" class="sig photo" id="stockShowAll">Voir toute la liste de courses</button></div></div>':isResp() && aa.length ? `<div class="courses"><b>🛒 Liste de courses (${aa.length})</b><br>${aa.map(x => `${x.etat === "vide" ? "🔴" : "🟠"} ${esc(x.nom)}${besoinTxt(x) ? ` <small>(${esc(besoinTxt(x).replace(/^\S+ /, ""))})</small>` : ""}`).join("<br>")}
       <div class="after-btns" style="margin-top:8px"><button type="button" class="sig photo" id="stockCopy">📋 Copier / envoyer la liste</button></div></div>` : "";
-    const tri = stock.filter(x=>x.categorie!=="magnet").sort((a, b) => ({ vide: 0, bas: 1, ok: 2 }[a.etat] ?? 2) - ({ vide: 0, bas: 1, ok: 2 }[b.etat] ?? 2) || (a.ordre ?? 0) - (b.ordre ?? 0));
+    const tri = stock.filter(x=>!["magnet","pochoir"].includes(x.categorie)).sort((a, b) => ({ vide: 0, bas: 1, ok: 2 }[a.etat] ?? 2) - ({ vide: 0, bas: 1, ok: 2 }[b.etat] ?? 2) || (a.ordre ?? 0) - (b.ordre ?? 0));
     $("stockList").innerHTML = tri.map(x => `<div class="stk-row">${isResp() ? `<button type="button" class="stock-icon-edit" data-stk-icon="${esc(x.id)}" aria-label="Changer l’icône de ${esc(x.nom)}" title="Changer l’icône">${esc(x.emoji || "📦")} ✏️</button>` : `<span class="em">${esc(x.emoji || "📦")}</span>`}<span class="tx"><b>${esc(x.nom)}</b>${isGlueMagnet(x)?`<small>${x.quantite==null?("À compter"+(x.etat==="bas"?" · 🟠 Bientôt vide":x.etat==="vide"?" · 🔴 Vide":"")):x.quantite===0?"🔴 Vide":x.quantite<=stockLowThreshold(x)?"🟠 Stock faible":"✅ Disponible"}</small>`:""}${besoinTxt(x) ? `<small style="color:var(--violet-d)">${esc(besoinTxt(x))}</small>` : ""}${x.etat !== "ok" && x.maj_par ? `<small>signalé par ${esc(x.maj_par)}${x.maj_le ? " · " + new Date(x.maj_le).toLocaleDateString("fr-BE", { day: "numeric", month: "short" }) : ""}</small>` : ""}</span>
       <span class="et">${isGlueMagnet(x)?`<button type="button" data-magnet-id="${esc(x.id)}" data-magnet-action="minus" aria-label="Retirer une pièce" ${x.quantite==null||x.quantite===0?"disabled":""}>−</button><button type="button" class="on" data-magnet-id="${esc(x.id)}" data-magnet-action="set" aria-label="Modifier le nombre de pièces">${x.quantite==null?"À saisir":x.quantite+" pièce"+(x.quantite===1?"":"s")}</button><button type="button" data-magnet-id="${esc(x.id)}" data-magnet-action="plus" aria-label="Ajouter une pièce" ${x.quantite==null?"disabled":""}>+</button>`:ETATS_STOCK.map(([k, t]) => `<button type="button" class="${(x.etat || "ok") === k ? "on" : ""}" data-stk="${esc(x.id)}" data-et="${k}">${t}</button>`).join("")}</span>
       ${isResp() ? `<button type="button" class="x" data-stk-rm="${esc(x.id)}" aria-label="Retirer">✕</button>` : ""}${stockEditingEmoji===String(x.id)?`<div class="stock-icon-picker">${boutonsIcones(x.id)}<div style="display:flex;gap:6px;width:100%;align-items:center"><input type="text" data-stk-custom-input maxlength="8" placeholder="Autre emoji…" style="flex:1;min-width:90px" /><button type="button" data-stk-custom-save="${esc(x.id)}" style="font-size:13px;font-weight:800;min-width:100px">💾 Enregistrer</button></div></div>`:""}</div>`).join("") || `<p class="hint">Aucun article.</p>`;
@@ -14312,15 +14320,16 @@ ${url}
       }else{if(n==null)return;n+=mb.dataset.magnetAction==="plus"?1:-1;}
       if(n<0)return;
       magnetBusy=true;mb.disabled=true;
-      try{await stockStore.magnetQty(item,n);toast("🧲 Stock enregistré");}
+      try{await stockStore.magnetQty(item,n);toast("✅ Stock enregistré");}
       catch(err){toast("Erreur : "+(err.message||err));}
       finally{await stockReload();renderStock();render();magnetBusy=false;}
       return;
     }
-    if(e.target.id==="stockMagnetAdd"&&isResp()){
-      const nom=(prompt("Nom du nouveau modèle de magnet")||"").trim();if(!nom)return;
-      if(stock.some(x=>x.categorie==="magnet"&&x.nom.toLowerCase()===nom.toLowerCase())){toast("Ce modèle existe déjà.");return;}
-      try{await stockStore.addMagnet(nom);await stockReload();renderStock();toast("🧲 Modèle ajouté");}catch(err){toast("Erreur : "+(err.message||err));}
+    if(["stockMagnetAdd","stockPochoirAdd"].includes(e.target.id)&&isResp()){
+      const categorie=e.target.id==="stockPochoirAdd"?"pochoir":"magnet";
+      const nom=(prompt(categorie==="pochoir"?"Nom du nouveau motif de tatouage":"Nom du nouveau modèle de magnet")||"").trim();if(!nom)return;
+      if(stock.some(x=>x.categorie===categorie&&normName(x.nom)===normName(nom))){toast("Ce modèle existe déjà.");return;}
+      try{await stockStore.addMagnet(nom,categorie);await stockReload();renderStock();toast("✅ Modèle ajouté");}catch(err){toast("Erreur : "+(err.message||err));}
       return;
     }
     if(e.target.id==="stockChooseEmoji"){
