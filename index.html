@@ -13888,13 +13888,13 @@ ${url}
     return a.map(x=>{
       const evs=stockHasQty(x)?animationsMagnet(x):[];
       const details=evs.length?evs.map(e=>'<small>📅 '+esc(fmtLong(e.date))+' · '+esc(e.titre||e.theme||"Animation")+'</small>').join(""):(besoinTxt(x)?'<small>'+esc(besoinTxt(x))+'</small>':"");
-      return '<div class="alert-cible" style="cursor:default"><span><b>'+esc(x.nom)+'</b><small>'+esc(stockEtatDetail(x))+'</small>'+details+'</span></div>';
+      return '<button type="button" class="alert-cible" data-stock-quick="'+esc(x.id)+'" aria-label="Modifier le stock : '+esc(x.nom)+'"><span><b>'+esc(x.nom)+'</b><small>'+esc(stockEtatDetail(x))+'</small>'+details+'</span><span class="fleche" aria-hidden="true">✏️</span></button>';
     }).join("");
   }
   function stockRappelHtml(){
     const a=stockARappeler();
     if(!a.length)return "";
-    return '<details class="alert-group"><summary class="alert-bar gold">🛒 '+a.length+' consommable'+(a.length>1?"s":"")+' à réapprovisionner<span class="alert-voir">Afficher ce qui manque</span></summary><div class="alert-cibles">'+stockRappelLignes(a)+'<button type="button" class="btn ghost" data-stock-open>🧲 Ouvrir le stock</button></div></details>';
+    return '<details class="alert-group" data-stock-alert><summary class="alert-bar gold">🛒 '+a.length+' consommable'+(a.length>1?"s":"")+' à réapprovisionner<span class="alert-voir">Afficher ce qui manque</span></summary><div class="alert-cibles">'+stockRappelLignes(a)+'<button type="button" class="btn ghost" data-stock-open>🧲 Ouvrir le stock</button></div></details>';
   }
   // Besoins des 14 prochains jours : anniversaires (animations client) et nombre d'enfants (fiche anniversaire)
   function besoinsAnnifs(jours = 14) {
@@ -14373,7 +14373,38 @@ ${url}
     const nom = $("stockNom").value.trim(); if (!nom) { toast("Indiquez le nom de l'article"); return; }
     try { await stockStore.add($("stockEm").value.trim(), nom); $("stockNom").value = ""; $("stockEm").value = "📦"; $("stockEmojiPaletteAdd").classList.add("hidden"); await stockReload(); renderStock(); toast("➕ Ajouté"); } catch (err) { toast("Erreur : " + (err.message || err)); }
   };
-  document.addEventListener("click", (e) => { if (e.target.closest("[data-stock-open]")) { e.stopPropagation(); openStock(true); } }, true);
+  // Modification rapide depuis les rappels, sans ouvrir la gestion du stock.
+  function ouvrirStockRapide(id){
+    if(!isResp()||document.getElementById("stockQuickDialog"))return;
+    const item=stock.find(x=>String(x.id)===String(id));if(!item)return;
+    const compte=stockHasQty(item),dlg=document.createElement("dialog");
+    dlg.id="stockQuickDialog";dlg.style.cssText="border:1px solid var(--line,#e9dcf5);border-radius:20px;width:min(92vw,420px);max-height:85vh;padding:20px;box-sizing:border-box;background:var(--card,#fff);color:var(--text,#30223f);box-shadow:0 12px 50px #0003";
+    dlg.innerHTML='<h2 style="margin:0 0 6px">'+esc(item.emoji||"📦")+' '+esc(item.nom)+'</h2><p class="hint">'+esc(stockEtatDetail(item))+'</p>'+
+      (compte?'<label for="stockQuickQty">Quantité réelle en stock</label><div style="display:flex;align-items:center;gap:8px"><button type="button" class="btn ghost" data-quick-d="-1" aria-label="Retirer une pièce">−</button><input id="stockQuickQty" type="number" min="0" max="2147483647" step="1" inputmode="numeric" value="'+(item.quantite==null?"":item.quantite)+'" style="flex:1;min-width:0;text-align:center;font-size:22px;font-weight:800"><button type="button" class="btn ghost" data-quick-d="1" aria-label="Ajouter une pièce">+</button></div><p class="hint" id="stockQuickState"></p>':'<label>État du stock</label><div style="display:grid;gap:8px">'+ETATS_STOCK.map(([k,t])=>'<label class="chk" style="padding:10px;border:1px solid var(--line,#e9dcf5);border-radius:12px;display:flex;gap:8px;align-items:center"><input type="radio" name="stockQuickEtat" value="'+k+'" '+(item.etat===k?"checked":"")+'>'+esc(t)+'</label>').join("")+'</div>')+
+      '<p class="err" id="stockQuickErr" role="alert"></p><div class="actions"><button type="button" class="btn ghost" id="stockQuickCancel">Annuler</button><button type="button" class="btn primary" id="stockQuickSave">💾 Enregistrer</button></div>';
+    document.body.appendChild(dlg);
+    let occupe=false;const qty=dlg.querySelector("#stockQuickQty"),save=dlg.querySelector("#stockQuickSave"),err=dlg.querySelector("#stockQuickErr");
+    const maj=()=>{if(!qty)return;const q=qty.valueAsNumber,ok=Number.isSafeInteger(q)&&q>=0&&q<=2147483647;dlg.querySelector("#stockQuickState").textContent=ok?({ok:"✅ Disponible",bas:"🟠 Stock faible",vide:"🔴 Stock vide"}[stockQtyState(item,q)]):"Indique la quantité réelle.";save.disabled=!ok||occupe;};
+    if(qty){qty.addEventListener("input",maj);dlg.querySelectorAll("[data-quick-d]").forEach(b=>b.onclick=()=>{const q=qty.valueAsNumber;qty.value=String(Math.max(0,Math.min(2147483647,(Number.isSafeInteger(q)?q:0)+Number(b.dataset.quickD))));maj();});maj();}
+    dlg.querySelector("#stockQuickCancel").onclick=()=>{if(!occupe)dlg.close();};
+    dlg.addEventListener("cancel",e=>{if(occupe)e.preventDefault();});
+    dlg.addEventListener("close",()=>dlg.remove(),{once:true});
+    save.onclick=async()=>{
+      if(occupe||!isResp())return;
+      const valeur=compte?qty.valueAsNumber:dlg.querySelector('input[name="stockQuickEtat"]:checked')?.value;
+      if(compte?(!Number.isSafeInteger(valeur)||valeur<0||valeur>2147483647):!ETATS_STOCK.some(([k])=>k===valeur)){err.textContent="Choisis une valeur valide.";return;}
+      occupe=true;save.disabled=true;dlg.querySelectorAll("input,button").forEach(b=>b.disabled=true);err.textContent="";
+      try{
+        if(compte)await stockStore.magnetQty(item,valeur);else await stockStore.etat(item.id,valeur);
+        const garde=[...document.querySelectorAll("[data-stock-alert]")].some(d=>d.open);
+        await stockReload();if(!$("stockBg").classList.contains("hidden"))renderStock();render();
+        if(garde)document.querySelectorAll("[data-stock-alert]").forEach(d=>d.open=true);
+        dlg.close();toast("✅ Stock de "+item.nom+" mis à jour");
+      }catch(e){err.textContent=e.message||"Impossible d’enregistrer le stock.";dlg.querySelectorAll("input,button").forEach(b=>b.disabled=false);occupe=false;maj();}
+    };
+    dlg.showModal();
+  }
+  document.addEventListener("click", (e) => { const rapide=e.target.closest("[data-stock-quick]"); if(rapide){e.preventDefault();e.stopPropagation();ouvrirStockRapide(rapide.dataset.stockQuick);return;} if (e.target.closest("[data-stock-open]")) { e.stopPropagation(); openStock(true); } }, true);
 
   // ================= 💶 Mes gains (chacun voit seulement les siens) =================
   let mesPaies = [], gY = now.getFullYear(), gM = now.getMonth();
