@@ -2427,15 +2427,15 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     <div class="sec">Statut<span class="anniv-only" style="display:inline"> & solde</span></div>
     <div class="anniv-only"><label for="solde">💶 Solde à encaisser le jour J (€) <small class="hint" style="display:inline">— visible par l'équipe</small></label>
     <input id="solde" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Calculé : prix − acompte" /></div>
-    <div class="resp-only anniv-only">
+    <div class="resp-only" id="siteDateOptions">
       <label>🌐 Date sur le site (« Dates prises »)</label>
       <div class="seg" id="siteSeg">
-        <label><input type="radio" name="site_affichage" value="auto" checked><span>Auto</span></label>
+        <label><input type="radio" name="site_affichage" value="auto" checked><span id="siteAutoLabel">Auto 🟠</span></label>
         <label><input type="radio" name="site_affichage" value="partiel"><span>🟠</span></label>
         <label><input type="radio" name="site_affichage" value="complet"><span>🔴</span></label>
         <label><input type="radio" name="site_affichage" value="cache"><span>Masquer</span></label>
       </div>
-      <p class="hint" style="margin-top:4px">Auto : 🟠 tant que l'animation est en attente, 🔴 complet dès qu'elle est confirmée. 🟠 = garder la date « selon les personnages » même confirmée.</p>
+      <p class="hint" id="siteAffichageHint" style="margin-top:4px">Auto : 🟠 « selon les personnages », même après confirmation. 🔴 uniquement sur choix manuel.</p>
       <input type="hidden" id="site_affichage" />
     </div>
     <label for="statut">Statut</label>
@@ -7537,8 +7537,17 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   });
 
   // ---------- 🎪 Événement (beaucoup de personnel) ----------
+  function afficherRegleDateSite(){
+    const type=$("type_evenement").value,rouge=["evenement","spectacle"].includes(type),orange=["animation","repetition","contrat_pro"].includes(type);
+    const champs=[...document.querySelectorAll('input[name="site_affichage"]')];
+    if(rouge)$("site_affichage").value="complet";
+    $("siteAutoLabel").textContent=rouge?"Auto 🔴":orange?"Auto 🟠":"Auto";
+    $("siteAffichageHint").textContent=rouge?"🔴 Événements et spectacles : date toujours complète sur le site. Une annulation libère la date si aucune autre prestation ne la bloque.":orange?"Auto : 🟠 selon les personnages, même après confirmation. 🔴 seulement si tu le choisis. Masquer reste disponible.":"Auto : couleur selon le statut du montage.";
+    champs.forEach(r=>{r.checked=r.value===$("site_affichage").value;r.disabled=rouge;});
+  }
   function appliquerType() {
     const type = $("type_evenement").value, evt = estEvt(), repete = type === "repetition", pro = type === "contrat_pro";
+    afficherRegleDateSite();
     document.querySelectorAll('input[name="typeEv"]').forEach(r => r.checked = r.value === type);
     $("teamLabel").textContent = type === "montage" ? "👥 Équipe du montage" : repete ? "👥 Équipe de la répétition" : pro ? "👥 Équipe du contrat pro" : evt ? "👥 Équipe de l'événement" : "Animateur(s)";
     $("teamPresetBox").classList.toggle("hidden",!(evt&&isGest()));
@@ -7560,7 +7569,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if (!editingId && (repete || type === "montage") && $("statut").value === "en_attente") $("statut").value = "confirme";
     $("evCostAssignBtn").classList.toggle("hidden", !editingId || !isResp() || repete || type === "montage" || !parseTeam((events.find(x=>x.id===editingId)||{}).animateurs).some(estRoleCostume));
   }
-  $("typeSeg").addEventListener("change", (e) => { $("type_evenement").value = e.target.value; appliquerType(); renderPicked(); });
+  $("typeSeg").addEventListener("change", (e) => { const avant=$("type_evenement").value; $("type_evenement").value = e.target.value; if(["evenement","spectacle"].includes(avant)&&!["evenement","spectacle"].includes(e.target.value))$("site_affichage").value="auto"; appliquerType(); renderPicked(); });
   $("proDevisBtn").onclick = () => { if (editingId) location.href = "factures.html?mode=devis&event=" + encodeURIComponent(editingId); };
   $("evtDup").onclick = async () => {
     const ev = events.find(x => x.id === editingId); if (!ev) return;
