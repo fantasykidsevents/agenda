@@ -2017,6 +2017,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         <option value="termine">Terminé</option>
         <option value="annule">Annulé</option>
         <option value="refuse">❌ Demandes refusées</option>
+        <option value="sans_reponse">⌛ Sans réponse</option>
       </select>
     </div>
 
@@ -2182,9 +2183,9 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
           <h3 style="margin:0">📜 Suivi des devis clients</h3>
           <button type="button" class="sig" id="gDevisClose">✕ Fermer</button>
         </div>
-        <p class="hint">Réponses des clients, dates d'envoi et relances. Un devis sans réponse n'est jamais annulé automatiquement.</p>
+        <p class="hint">Réponses des clients, dates d'envoi et relances. Nouveaux devis : relance automatique après 72 h, puis clôture après 72 h sans réponse. Si le client répond par mail ou téléphone, enregistre sa réponse dans la fiche.</p>
         <div class="actions" style="margin:9px 0;justify-content:flex-start">
-          <select id="devisFiltre" aria-label="Filtrer les devis" style="flex:1;min-width:160px"><option value="actifs">✨ À suivre</option><option value="tout">Tous les devis</option><option value="relance">⏰ À relancer</option><option value="modification">💬 Modifications</option><option value="refuse">❌ Refusés</option><option value="accepte">✅ Acceptés</option></select>
+          <select id="devisFiltre" aria-label="Filtrer les devis" style="flex:1;min-width:160px"><option value="actifs">✨ À suivre</option><option value="tout">Tous les devis</option><option value="relance">⏰ À relancer</option><option value="modification">💬 Modifications</option><option value="refuse">❌ Refusés</option><option value="accepte">✅ Acceptés</option><option value="sans_reponse">⌛ Sans réponse</option></select>
           <button type="button" class="btn ghost" id="devisActualiser">🔄 Actualiser</button>
         </div>
         <input id="devisRecherche" type="search" placeholder="🔎 Nom du client, enfant, prestation…" autocomplete="off" aria-label="Rechercher un devis" style="width:100%;margin-bottom:8px">
@@ -2449,6 +2450,12 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <option value="annule">❌ Annulé</option>
     </select>
     <div id="anticipationFiche" class="anticipation-note hidden" aria-live="polite"></div>
+    <div id="suiviClientZone" class="hidden" style="margin:12px 0;border:1px solid #e0d0ee;border-radius:14px;padding:12px">
+      <b>💬 Suivi de la réponse client</b>
+      <p class="hint" id="suiviClientInfo"></p>
+      <div id="suiviClientActions" class="after-btns"></div>
+      <details id="suiviClientHistorique" class="hidden"><summary>Historique du suivi</summary><div id="suiviClientHistoriqueRows"></div></details>
+    </div>
     <div id="refusAnimationZone" class="hidden" style="margin:12px 0">
       <div id="refusAnimationInfo" class="hint"></div>
       <button type="button" class="btn danger" id="refusAnimationOuvrir" style="width:100%">❌ Refuser la demande</button>
@@ -3440,7 +3447,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   const anticipationActive = (ev) => !!(ev?.anticipation && ev.statut === "en_attente" && ev.anticipation.statut !== "cloturee");
   const anticipationNonBloquante = (ev) => anticipationActive(ev);
   const demandeRefusee = ev => ev?.statut==="annule" && !!ev.refus_animation;
-  const statutAffiche = (ev) => demandeRefusee(ev) ? {label:"Refusée",color:"var(--annule)"} : anticipationActive(ev) ? STATUTS_ANTICIPATION[ev.anticipation.statut] || STATUTS.en_attente : STATUTS[ev.statut] || STATUTS.en_attente;
+  const demandeSansReponse=ev=>ev?.statut==="annule"&&ev.suivi_client?.etat==="cloture";
+  const statutAffiche = (ev) => demandeSansReponse(ev)?{label:"Sans réponse",color:"#8e7da7"}:demandeRefusee(ev) ? {label:"Refusée",color:"var(--annule)"} : anticipationActive(ev) ? STATUTS_ANTICIPATION[ev.anticipation.statut] || STATUTS.en_attente : STATUTS[ev.statut] || STATUTS.en_attente;
   const personnageAnticipe = (ev) => String(ev?.options?.personnages_client || String(ev?.notes||"").match(/Personnage souhaité\s*:\s*([^\n]+)/i)?.[1] || "À préciser").trim();
   const prochaineRelanceAnticipee = (d) => {
     if(!d || d.statut!=="anticipee")return "—";
@@ -4079,7 +4087,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const a = $("fAnim").value, s = $("fStatut").value;
     return events.filter(e => jeVoisEv(e) && !(e.titre === "Ventes hors événement" && e.date === "2000-01-01") &&
       (!a || anims(e).includes(a)) &&
-      (s==="refuse" ? isResp() && demandeRefusee(e) : !demandeRefusee(e) && (!s || (s === "anticipations" ? anticipationActive(e) : e.statut === s && !anticipationActive(e)))) &&
+      (s==="sans_reponse" ? isResp()&&demandeSansReponse(e) : !demandeSansReponse(e)&&(s==="refuse" ? isResp() && demandeRefusee(e) : !demandeRefusee(e) && (!s || (s === "anticipations" ? anticipationActive(e) : e.statut === s && !anticipationActive(e))))) &&
       (!q || [e.titre,e.enfant,e.theme,e.adresse,e.parent,e.animateurs,e.notes,e.telephone].join(" ").toLowerCase().includes(q))
     ).sort((x,y) => (x.date + (x.heure_debut||"")).localeCompare(y.date + (y.heure_debut||"")));
   }
@@ -4214,7 +4222,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <div class="stat"><b>${upcoming.filter(e=>e.date<=in30).length}</b><span>dans 30 jours</span></div>
       <div class="stat"><b>${upcoming.filter(e=>e.statut==="confirme").length}</b><span>confirmées</span></div>`;
     const bar = "";
-    const list = $("showPast").checked || ["anticipations","refuse"].includes($("fStatut").value) ? all : all.filter(e => e.date >= t);
+    const list = $("showPast").checked || ["anticipations","refuse","sans_reponse"].includes($("fStatut").value) ? all : all.filter(e => e.date >= t);
     if (!list.length) { $("list").innerHTML = bar + `<div class="empty">🌙 Aucune animation à afficher.</div>`; return; }
     let html = bar, lastMonth = "";
     list.forEach(e => {
@@ -5477,6 +5485,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       else el.value = v ?? "";
     });
     preparerRefusAnimation(ev);
+    preparerSuiviClient(ev);
     $("proClientNom").value = ev?.parent || "";
     $("proClientTva").value = ev?.client_tva || "";
     if (!ev) $("date").value = date || selDay || todayISO();
@@ -5695,7 +5704,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       desc=ev.anticipation.statut==="anticipee" ? "Le client sera recontacté automatiquement à l'ouverture des réservations. Aucun devis ni disponibilité confirmés." : "Demande conservée en historique, sans relance.";
       action="";cible="";
     }
-    else if(ev.statut==="annule"){titre=demandeRefusee(ev)?"❌ Demande refusée":"❌ Animation annulée";desc=demandeRefusee(ev)?"Demande conservée dans l’historique.":"Aucune action demandée.";action="";cible="";}
+    else if(ev.statut==="annule"){titre=demandeSansReponse(ev)?"⌛ Demande clôturée sans réponse":demandeRefusee(ev)?"❌ Demande refusée":"❌ Animation annulée";desc=demandeSansReponse(ev)||demandeRefusee(ev)?"Demande conservée dans l’historique.":"Aucune action demandée.";action="";cible="";}
     else if(ev.statut==="en_attente"){
       if(!ev.email){titre="📧 Coordonnées du client";desc="Ajoute l'adresse e-mail du client pour pouvoir lui envoyer son devis.";action="Ajouter l'e-mail";cible="email";}
       else if(!(Number(ev.prix)>0)){titre="💶 Préparer le prix";desc="Vérifie le prix total, les options et les déplacements.";action="Vérifier les montants";cible="prix";}
@@ -5731,7 +5740,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       && (!anticipationActive(ev) || ["reconfirmee","a_traiter"].includes(ev.anticipation.statut));
     box.classList.toggle("hidden", !ok); if (!ok) { renderEtapeFiche(ev); return; }
     let d = null;
-    if (!DEMO) { try { ({ data: d } = await sb.from("devis").select("envoye_le,accepte_le,reponse_client,reponse_motif,reponse_message,reponse_le,relance_le,relance_nombre,echeance_relance,devis_reponses_externes(envoi,recue_le,note)").eq("evenement_id", ev.id).maybeSingle()); } catch (_) {} }
+    if (!DEMO) { try { ({ data: d } = await sb.from("devis").select("envoye_le,accepte_le,reponse_client,reponse_motif,reponse_message,reponse_le,relance_le,relance_nombre,echeance_relance,auto_suivi,auto_relance_etat,devis_reponses_externes(envoi,recue_le,note)").eq("evenement_id", ev.id).maybeSingle()); } catch (_) {} }
     if (editingId !== ev.id) return;
     renderEtapeFiche(ev,d);
     const f = (x) => new Date(x).toLocaleString("fr-BE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -5747,6 +5756,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const texteBouton = d?.reponse_client === "refuse" ? "📨 Envoyer une nouvelle proposition" : d?.reponse_client === "modification" ? "📨 Envoyer le devis modifié" : d?.envoye_le ? "🔁 Renvoyer le devis" : "📨 Enregistrer et envoyer le devis";
     box.innerHTML = `<div class="sec" style="margin-top:0">📨 Devis pour le client</div>
       <p class="hint" style="margin:0 0 8px">${horsLien ? "📞 Réponse reçue le "+dateLocale(contact.recue_le)+(contact.note ? " · "+esc(contact.note) : "") : explication}</p>
+      ${enAttente && !horsLien && d.auto_suivi && !d.relance_le ? `<p class="hint">${d.auto_relance_etat==="echec"?"⚠️ Relance automatique à vérifier dans Gmail":d.auto_relance_etat==="envoi"?"Relance automatique en cours":"Relance automatique prévue le "+dateLocale(new Date(Date.parse(d.envoye_le)+72*3600000))}</p>` : ""}
       ${enAttente && d.echeance_relance ? `<p>Relancé le ${dateLocale(d.relance_le)}<br><b>Annulation prévue le ${dateLocale(d.echeance_relance)}</b></p>` : ""}
       ${["confirme","termine","annule"].includes(ev.statut) ? "" : `<button type="button" class="btn ${d?.envoye_le ? "ghost" : "primary"}" id="devisBtn" style="width:100%">${texteBouton}</button>`}`;
     if (editingId !== ev.id) return;
@@ -6754,7 +6764,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("refusAnimationOuvrir").classList.toggle("hidden",!(possible||retry));
     $("refusAnimationOuvrir").textContent=retry?"📨 Réessayer le mail de refus":"❌ Refuser la demande";
     $("refusAnimationInfo").textContent=refus?"❌ Demande refusée · "+ev.refus_animation.motif+" · "+({accepte:"Mail accepté par Gmail",echec:"Échec d’envoi : vérifier Gmail avant de réessayer",envoi:"Envoi à vérifier dans Gmail",sans_email:"Client à prévenir manuellement"}[ev.refus_animation.mail]||""):"";
-    $("statut").querySelector('[value="annule"]').textContent=refus?"❌ Refusée":"❌ Annulé";
+    $("statut").querySelector('[value="annule"]').textContent=demandeSansReponse(ev)?"⌛ Sans réponse":refus?"❌ Refusée":"❌ Annulé";
     if(!(possible||retry))return;
     $("refusAnimationMotif").value=ev.refus_animation?.motif||"Équipe indisponible";
     $("refusAnimationMessage").value=messageRefusAnimation(ev,$("refusAnimationMotif").value);
@@ -6784,6 +6794,48 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     }catch(e){err.textContent="⚠️ "+(e.message||e)+". Actualise la fiche et vérifie Gmail avant de réessayer.";}
     finally{b.disabled=false;}
   };
+  function preparerSuiviClient(ev){
+    const s=ev?.suivi_client||{},ferme=demandeSansReponse(ev),possible=ev?.type_evenement==="animation"&&ev.statut==="en_attente";
+    $("suiviClientZone").classList.toggle("hidden",!isResp()||!(possible||ferme));
+    const actions=$("suiviClientActions");actions.replaceChildren();
+    const hist=$("suiviClientHistoriqueRows");hist.replaceChildren();
+    $("suiviClientHistorique").classList.toggle("hidden",!s.historique?.length);
+    const date=x=>x?new Date(x).toLocaleString("fr-BE",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"";
+    const labels={question:"Attente d’une réponse",relance_question:"Relance envoyée",echec_question:"Échec de la relance",reponse:"Réponse reçue",cloture_auto:"Clôture automatique",cloture_manuelle:"Clôture manuelle",rouvert:"Demande rouverte",mail_accepte:"Mail de clôture accepté par Gmail",mail_echec:"Échec du mail de clôture",nouveau_devis:"Nouveau devis"};
+    for(const h of s.historique||[]){const p=document.createElement("p");p.className="hint";p.textContent=date(h.date)+" · "+(labels[h.action]||h.action);hist.appendChild(p);}
+    if(!(possible||ferme))return;
+    const q=["question","relance_question","envoi_question","echec_question"].includes(s.etat);
+    $("suiviClientInfo").textContent=ferme?"Clôturée le "+date(s.cloture)+" · "+({attente:"Mail de clôture en attente",envoi:"Envoi à vérifier",accepte:"Mail accepté par Gmail",echec:"Échec du mail : prévenir le client",sans_email:"Client à prévenir manuellement"}[s.mail]||"")
+      :s.etat==="question"?"Question envoyée · relance prévue le "+date(new Date(Date.parse(s.debut)+72*3600000))
+      :s.etat==="relance_question"?"Relance envoyée · clôture prévue le "+date(new Date(Date.parse(s.relance)+72*3600000))
+      :s.etat==="envoi_question"?"Relance en cours : vérifier Gmail si nécessaire."
+      :s.etat==="echec_question"?"Échec de la relance : aucune clôture automatique."
+      :s.etat==="reponse"?"Réponse reçue · suivi arrêté."
+      :"Pour un devis, la relance se fait automatiquement. Pour une question envoyée par mail, active le suivi ici. Si le client répond directement par mail ou téléphone, indique-le dans la fiche.";
+    function bouton(label,action,style="ghost"){
+      const b=document.createElement("button");b.type="button";b.className="btn "+style;b.textContent=label;actions.appendChild(b);
+      b.onclick=async()=>{
+        let note="";
+        if(action==="question"){note=prompt("As-tu déjà envoyé ta question au client ? Indique éventuellement son sujet (facultatif).","");if(note===null)return;if(!confirm("Activer la relance dans 72 h puis la clôture 72 h après ? Pense à signaler toute réponse reçue par mail ou téléphone."))return;}
+        if(action==="cloture_manuelle"&&!confirm("Clôturer cette demande pour absence de réponse et envoyer un mail de clôture ?"))return;
+        if(action==="rouvrir"&&!confirm("Rouvrir la demande en attente ? Vérifie les disponibilités avant de renvoyer un devis."))return;
+        if(DEMO){toast("Indisponible en démonstration");return;}
+        b.disabled=true;
+        try{
+          const {data,error}=await sb.functions.invoke("notifier",{body:{type:"SUIVI_CLIENT",evId:ev.id,action,note}});
+          if(error||!data?.ok)throw Error(data?.erreur||error?.message||"Action non confirmée");
+          closeForm();await reload();
+          const fresh=events.find(e=>String(e.id)===String(ev.id));
+          if(fresh)openForm(fresh);
+          toast(action==="cloture_manuelle"?"Demande clôturée · mail mis en attente":action==="rouvrir"?"Demande rouverte":action==="reponse"?"Réponse enregistrée · suivi arrêté":"Suivi activé");
+        }catch(e){toast(e.message||"Action impossible");}finally{b.disabled=false;}
+      };
+    }
+    if(ferme){if(s.mail!=="envoi")bouton("↩ Rouvrir la demande","rouvrir");return;}
+    if(q){if(s.etat!=="envoi_question")bouton("✓ Le client m’a répondu","reponse");}
+    else bouton("⏳ En attente d’une réponse client","question");
+    if(s.etat!=="envoi_question")bouton("⌛ Clôturer sans réponse","cloture_manuelle","danger");
+  }
   $("cancelBtn").addEventListener("click", closeForm);
   $("evCostAssignBtn").addEventListener("click", () => { const ev = events.find(x => String(x.id) === String(editingId)); if (ev) { closeForm(); openCostAssign(ev); } });
   $("sheetBg").addEventListener("click", (e) => { if (e.target.id === "sheetBg") closeForm(); });
@@ -8596,6 +8648,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   let devisClients = [], devisJournal = [];
   const dateDevis = (x) => x ? new Date(x).toLocaleString("fr-BE", {day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"}) : "—";
   function statutDevisClient(d, ev) {
+    if(demandeSansReponse(ev))return ["sans_reponse","⌛ Sans réponse"];
     if (d.accepte_le || ["confirme", "termine"].includes(ev?.statut)) return ["accepte", "✅ Accepté"];
     if (d.reponse_client === "refuse") return ["refuse", "❌ Refusé"];
     if (d.reponse_client === "modification") return ["modification", "💬 Modification demandée"];
