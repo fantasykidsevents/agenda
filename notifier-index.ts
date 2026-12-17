@@ -2234,6 +2234,43 @@ Deno.serve(async (req) => {
   try {
     const p = await req.json();
 
+    if(p.type==="ECHANGES_CLIENT"){
+      if(!await responsableDepuisRequete(req))return json({ok:false,erreur:"Réservé aux responsables"},403);
+      const {data:ev,error:errEv}=await sb.from("evenements").select("id,email,statut,type_evenement,suivi_client").eq("id",String(p.evId||"")).maybeSingle();
+      if(errEv)throw errEv;
+      if(!ev||ev.type_evenement!=="animation")return json({ok:false,erreur:"Animation introuvable"},404);
+      const table=()=>sb.from("echanges_clients_animation");
+      if(p.action==="liste"){
+        const {data,error}=await table().select("id,direction,sujet,message,email,cree_le,statut").eq("evenement_id",ev.id).order("cree_le",{ascending:false}).limit(150);
+        if(error)throw error;
+        return json({ok:true,messages:(data||[]).reverse()});
+      }
+      if(!["envoyer","reponse"].includes(p.action))return json({ok:false,erreur:"Action invalide"},400);
+      const sujet=String(p.sujet||"").trim(),message=String(p.message||"").trim(),id=String(p.id||"");
+      if(!sujet||sujet.length>180||!message||message.length>12000||!(/^[a-f0-9-]{36}$/i.test(id)))return json({ok:false,erreur:"Objet et message requis"},400);
+      const email=String(ev.email||"").trim(),sortant=p.action==="envoyer";
+      if(sortant&&(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||ev.statut==="annule"))return json({ok:false,erreur:"Adresse valide et animation non clôturée requises"},400);
+      const {error:insert}=await table().insert({id,evenement_id:ev.id,direction:sortant?"sortant":"entrant",sujet,message,email:email||null,statut:sortant?"envoi":"manuel"});
+      if(insert){
+        if(insert.code==="23505")return json({ok:false,erreur:"Message déjà enregistré : actualisez avant de réessayer"},409);
+        throw insert;
+      }
+      if(!sortant){
+        let suivi=false;
+        if(ev.statut==="en_attente"){
+          try{suivi=await suiviClientAction(ev.id,"reponse");}catch(e){console.error("Suivi réponse",e);}
+        }
+        return json({ok:true,statut:"manuel",suivi});
+      }
+      try{await envoyerEmail(email,sujet,message.split(/\n\s*\n/).map(t=>"<p>"+esc(t).replace(/\n/g,"<br>")+"</p>").join(""),message,[],{canal:"client"});}
+      catch(e){await table().update({statut:"echec"}).eq("id",id);return json({ok:true,statut:"echec",suivi:false});}
+      const {error:maj}=await table().update({statut:"accepte"}).eq("id",id);
+      let suivi=false;
+      if(p.suivi===true&&ev.statut==="en_attente"){
+        try{suivi=await suiviClientAction(ev.id,"question",sujet);}catch(e){console.error("Activation suivi",e);}
+      }
+      return json({ok:true,statut:maj?"envoi":"accepte",suivi});
+    }
     if(p.type==="SUIVI_CLIENT"){
       if(!await responsableDepuisRequete(req))return json({ok:false,erreur:"Réservé aux responsables"},403);
       if(!["question","reponse","cloture_manuelle","rouvrir"].includes(p.action))return json({ok:false,erreur:"Action invalide"},400);
