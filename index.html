@@ -5777,7 +5777,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         }catch(err){toast(err.message);bouton.disabled=false;}
       };
     }
-    if (d?.envoye_le && !d.accepte_le && !d.reponse_client && ev.statut === "en_attente" && ev.email) {
+    if (d?.envoye_le && !d.accepte_le && !d.reponse_client && !horsLien && !["question","relance_question","envoi_question","echec_question"].includes(ev.suivi_client?.etat) && ev.statut === "en_attente" && ev.email) {
       const relancer = document.createElement("button");
       relancer.type = "button"; relancer.className = "btn primary"; relancer.textContent = "💌 Relancer le client";
       box.appendChild(relancer);
@@ -6671,6 +6671,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         && Number(kmCalc.client) > 0 && kmAjouteDansPrix === null
         && !confirm("Les déplacements ont été calculés mais PAS ajoutés au montant du contrat.\n\nOK = enregistrer sans ces frais.\nAnnuler = revenir cliquer sur « Ajouter au montant du contrat ».")) return;
     const orig = events.find(x => x.id === editingId) || {};
+    if(demandeSansReponse(orig)&&ev.statut!=="annule"){$("formErr").textContent="Utilise « Rouvrir la demande » pour réinitialiser le suivi et le devis.";return;}
     ev.deplacement_client = kmCalc ? kmCalc.client : (orig.deplacement_client ?? null);
     ev.km_detail = kmCalc ? kmCalc.detail : (orig.km_detail ?? null);
     if (ev.type_evenement === "contrat_pro" && kmCalc?.detail?.mode === "evt") {
@@ -8649,6 +8650,9 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   const dateDevis = (x) => x ? new Date(x).toLocaleString("fr-BE", {day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit"}) : "—";
   function statutDevisClient(d, ev) {
     if(demandeSansReponse(ev))return ["sans_reponse","⌛ Sans réponse"];
+    if(ev?.statut==="annule")return ["annule","❌ Animation annulée"];
+    if(d.devis_reponses_externes&&Date.parse(d.devis_reponses_externes.envoi)===Date.parse(d.envoye_le)&&!d.accepte_le&&!d.reponse_client)return ["reponse_externe","📞 Réponse reçue"];
+    if(["question","relance_question","envoi_question","echec_question"].includes(ev?.suivi_client?.etat))return ["question","💬 Question en cours"];
     if (d.accepte_le || ["confirme", "termine"].includes(ev?.statut)) return ["accepte", "✅ Accepté"];
     if (d.reponse_client === "refuse") return ["refuse", "❌ Refusé"];
     if (d.reponse_client === "modification") return ["modification", "💬 Modification demandée"];
@@ -8697,7 +8701,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("devisGestionBody").textContent = "✨ Chargement des réponses clients…";
     if (DEMO) { devisClients = []; devisJournal = []; afficherSuiviDevis(); return; }
     const {data,error}=await sb.from("devis")
-      .select("evenement_id,envoye_le,accepte_le,reponse_client,reponse_motif,reponse_message,reponse_le,relance_le,relance_nombre")
+      .select("evenement_id,envoye_le,accepte_le,reponse_client,reponse_motif,reponse_message,reponse_le,relance_le,relance_nombre,devis_reponses_externes(envoi,recue_le,note)")
       .not("envoye_le","is",null).order("envoye_le",{ascending:false}).limit(1000);
     if (error) { $("devisGestionBody").textContent = "⚠️ Suivi indisponible : activer le script supabase_suivi_devis_clients.sql dans Supabase. " + error.message; return; }
     devisClients = data || [];
