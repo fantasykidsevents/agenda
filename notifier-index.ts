@@ -1090,7 +1090,7 @@ const OPTIONS_PRIX = { hors_zone: ["🚗 Forfait hors zone", 25], enfant: ["👧
   perso_flash: ["🎭 Personnage supplémentaire · Flash (30 min)", 40], perso_magic: ["🎭 Personnage supplémentaire · Magic (1 h)", 65],
   perso_fantastic: ["🎭 Personnage supplémentaire · Fantastic (1 h 30)", 80], perso_celebration: ["🎭 Personnage supplémentaire · Célébration (2 h)", 90],
   mascotte: ["🐭 Mascotte surprise (30 min)", 100], perso_30: ["🎤 Personnage supplémentaire · 30 min", 40], perso_1h: ["🎤 Personnage supplémentaire · 1 h", 45] };
-async function envoyerDevis(ev, { relance = false } = {}) {
+async function envoyerDevis(ev, { relance = false, automatique = false } = {}) {
   if (!ev.email || !APP_URL) return "pas d'e-mail";
   let { data: d } = await sb.from("devis").select("*").eq("evenement_id", ev.id).maybeSingle();
   if (!d) { const r = await sb.from("devis").insert({ evenement_id: ev.id, token: jeton() }).select().single(); if (r.error) throw r.error; d = r.data; }
@@ -1099,17 +1099,27 @@ async function envoyerDevis(ev, { relance = false } = {}) {
   if (["confirme", "termine", "annule"].includes(ev.statut) || d.accepte_le)
     return "la prestation n'attend plus de devis";
   if (relance && (d.reponse_client || !d.envoye_le)) return "ce devis n'est pas en attente de réponse";
+  if(d.auto_relance_etat==="envoi"&&!automatique)return "Une relance automatique est en cours";
+  if(ev.suivi_client?.etat==="envoi_question")return "Une relance de question est en cours";
+  if(relance){
+    const {data:ext,error:errExt}=await sb.from("devis_reponses_externes").select("envoi").eq("evenement_id",ev.id).maybeSingle();
+    if(errExt)throw errExt;
+    if(ext&&Date.parse(ext.envoi)===Date.parse(d.envoye_le))return "Une réponse hors lien a été enregistrée";
+    if(["question","relance_question","echec_question"].includes(ev.suivi_client?.etat))return "Une question au client est déjà suivie";
+  }
   const pv = await lirePrive(ev.id), prix = +(pv.prix || 0), acompte = +(pv.acompte || 0);
   const optionsFacturees = Object.entries(ev.options || {}).reduce((t,[k,n]) => t + (k === "tatouage" ? 0 : (OPTIONS_PRIX[k]?.[1] || 0) * (+n || 0)),0);
   const kmInclus = pv.km_detail?.fraisInclusPrix === true || (pv.km_detail?.fraisInclusPrix == null && String(pv.notes_privees || "").includes("Déplacement client : "));
   const deplacement = kmInclus ? Math.max(0, +(pv.deplacement_client || 0)) : 0;
   const formule = Math.max(0,Math.round((prix-optionsFacturees-deplacement)*100)/100);
   const lien = `${APP_URL}/devis.html?t=${d.token}`, enfant = ev.enfant ? ` de ${ev.enfant}` : "";
+  const rappelDelai = "Sans réponse via le lien du devis dans les 3 jours (72 heures) suivant cette relance, votre demande d’animation sera automatiquement annulée et le créneau sera libéré.";
   const lignesOpt = Object.entries(ev.options || {}).filter(([, n]) => +n > 0).map(([k, n]) => { const o = OPTIONS_PRIX[k]; return o ? `<tr><td style="padding:3px 0">${esc(o[0])}${+n > 1 ? ` × ${n}` : ""}</td><td style="text-align:right;padding:3px 0">${k === "tatouage" ? `${euros0(o[1])} / enfant` : euros0(o[1] * n)}</td></tr>` : ""; }).join("");
   const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1f1735">${BANDE}
     <h2 style="margin:18px 0 6px">${relance ? "💌 Petit rappel concernant votre devis" : "📜 Votre devis magique est prêt !"}</h2>
     ${bonjour(ev.parent)}
     <p style="font-size:16px">${relance ? "Nous nous permettons de revenir vers vous car nous n'avons pas encore reçu votre réponse à notre devis 💜 Il vous suffit de choisir l'option qui vous convient, même si vous ne souhaitez plus réserver." : `Merci pour votre demande 💖 Voici le détail de l'animation que nous avons préparée${ev.enfant ? ` pour <b>${esc(ev.enfant)}</b>` : ""}. Prenez le temps de tout regarder ✨`}</p>
+    ${relance ? `<p><strong>${rappelDelai}</strong></p>` : ""}
     ${recapAnim(ev)}
     <table style="width:100%;font-size:15px;border-collapse:collapse;background:#f8f2ff;border-radius:12px;padding:10px">
       <tr><td style="padding:3px 0">✨ ${esc(ev.theme || "Animation")} · formule</td><td style="text-align:right;padding:3px 0">${euros0(formule)}</td></tr>${lignesOpt}
@@ -1126,11 +1136,11 @@ async function envoyerDevis(ev, { relance = false } = {}) {
   const detailTexte = [`Formule ${ev.theme || "Animation"} : ${euros0(formule)}`, ...(personnagesChoisis(ev) ? [`Personnage(s) choisi(s) : ${personnagesChoisis(ev)}`] : []), ...Object.entries(ev.options || {}).filter(([k,n]) => +n>0 && OPTIONS_PRIX[k]).map(([k,n]) => `${OPTIONS_PRIX[k][0]}${+n>1 ? " × "+n : ""} : ${k === "tatouage" ? euros0(OPTIONS_PRIX[k][1])+" / enfant (payé sur place)" : euros0(OPTIONS_PRIX[k][1]*n)}`), ...(deplacement ? [`Frais de déplacement : ${euros0(deplacement)}`] : [])].join("\n");
   const introTexte = relance ? `Petit rappel : nous n'avons pas encore reçu de réponse à votre devis pour l'animation${enfant} prévue ${quand(ev)}.`
     : `Voici votre devis pour l'animation${enfant} : ${quand(ev)}.`;
-  const texte = `Bonjour,\n\n${introTexte}\n\n${detailTexte}\nTotal : ${euros0(prix)}${acompte ? `\nAcompte : ${euros0(acompte)}` : ""}\n\nPour l'accepter, le refuser ou demander une modification :\n${lien}\n\nÀ très bientôt !\nL'équipe Fantasy Kids Events`;
+  const texte = `Bonjour,\n\n${introTexte}${relance ? "\n\n" + rappelDelai : ""}\n\n${detailTexte}\nTotal : ${euros0(prix)}${acompte ? `\nAcompte : ${euros0(acompte)}` : ""}\n\nPour l'accepter, le refuser ou demander une modification :\n${lien}\n\nÀ très bientôt !\nL'équipe Fantasy Kids Events`;
   await envoyerEmail(ev.email, `${relance ? "💌 Rappel de votre devis" : "📜 Votre devis Fantasy Kids Events"}${enfant}`, html, texte, [],
     { canal: "client" });
   const horodatage = new Date().toISOString();
-  const changements: Record<string, unknown> = { envoye_le: horodatage };
+  const changements: Record<string, unknown> = { envoye_le: relance ? d.envoye_le : horodatage, auto_suivi:true, auto_relance_etat:relance?"accepte":null, echeance_relance: relance ? new Date(Date.parse(horodatage) + 72 * 3600000).toISOString() : null };
   if (relance) {
     changements.relance_le = horodatage;
     changements.relance_nombre = (Number(d.relance_nombre) || 0) + 1;
@@ -1146,7 +1156,13 @@ async function envoyerDevis(ev, { relance = false } = {}) {
     detail: `Envoyé à ${ev.email}`,
   });
   if (errJournal) console.error("Historique devis", errJournal.message);
-  if (!relance) await classerRappels(ev.id, "devis");
+  if (!relance) {
+    await classerRappels(ev.id, "devis");
+    if(ev.suivi_client && ev.suivi_client.etat!=="cloture"){
+      const s=ev.suivi_client;
+      await sb.from("evenements").update({suivi_client:{etat:"devis",mode:"devis",historique:[...(s.historique||[]),{action:"nouveau_devis",date:horodatage}]}}).eq("id",ev.id).eq("statut","en_attente");
+    }
+  }
   return "devis envoyé";
 }
 
@@ -2159,11 +2175,71 @@ async function envoyerPhotosDepuisApp(req: Request, p: any) {
   return json({ok:true,mailAccepte:true,destinataire:ev.email,expediteur:getMailer()?.adresse || "",statut:"accepte_par_gmail"});
 }
 
+async function suiviClientAction(id:string,action:string,note=""){
+  const {data,error}=await sb.rpc("suivi_client_action",{p_id:id,p_action:action,p_note:note});
+  if(error)throw error;
+  return !!data?.ok;
+}
+async function envoyerSuiviClient(ev,cloture:boolean){
+  const email=String(ev.email||"").trim();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new Error("Adresse client invalide");
+  const texte=cloture
+    ? "Bonjour,\n\nN’ayant pas reçu de réponse concernant votre demande d’animation du "+quand(ev)+", nous avons clôturé votre demande. Le créneau est à nouveau disponible.\n\nSi vous souhaitez toujours organiser cette animation, vous pouvez nous recontacter afin que nous vérifiions les disponibilités.\n\nL’équipe Fantasy Kids Events"
+    : "Bonjour,\n\nNous revenons vers vous concernant notre dernier message au sujet de votre demande d’animation du "+quand(ev)+". Nous sommes toujours en attente de votre réponse.\n\nSans retour de votre part dans les 3 jours (72 heures), nous clôturerons votre demande et libérerons le créneau.\n\nMerci pour votre retour.\n\nL’équipe Fantasy Kids Events";
+  await envoyerEmail(email,cloture?"Clôture de votre demande d’animation":"Petit rappel concernant votre demande d’animation",texte.split("\n\n").map(t=>"<p>"+esc(t)+"</p>").join(""),texte,[],{canal:"client"});
+}
+async function traiterSuivisClients(){
+  const resultats=[];
+  const limite=new Date(Date.now()-72*3600000).toISOString();
+  const {data:devis,error:errD}=await sb.from("devis").select("evenement_id").eq("auto_suivi",true).is("auto_relance_etat",null).is("relance_le",null).is("reponse_client",null).is("accepte_le",null).lte("envoye_le",limite).limit(30);
+  if(errD)throw errD;
+  for(const d of devis||[]){
+    const {data:ev}=await sb.from("evenements").select("*").eq("id",d.evenement_id).maybeSingle();
+    if(!ev||ev.date<aujourdhuiBelgique()||!ev.email||!await suiviClientAction(ev.id,"relance_devis"))continue;
+    try{
+      const r=await envoyerDevis(ev,{relance:true,automatique:true});
+      if(r!=="devis envoyé")throw new Error(r);
+      resultats.push({suivi:ev.id,action:"relance_devis"});
+    }catch(err){
+      await sb.from("devis").update({auto_relance_etat:"echec"}).eq("evenement_id",ev.id).eq("auto_relance_etat","envoi");
+      console.error("Relance devis à vérifier",ev.id,err);
+    }
+  }
+  const {data:questions,error:errQ}=await sb.from("evenements").select("*").eq("type_evenement","animation").eq("statut","en_attente").eq("suivi_client->>etat","question").gte("date",aujourdhuiBelgique()).lte("suivi_client->>debut",limite).limit(30);
+  if(errQ)throw errQ;
+  for(const ev of questions||[]){
+    if(!await suiviClientAction(ev.id,"relance_question"))continue;
+    const {data:fresh}=await sb.from("evenements").select("*").eq("id",ev.id).single();
+    if(!fresh||fresh.statut!=="en_attente"||fresh.suivi_client?.etat!=="envoi_question")continue;
+    const s=fresh.suivi_client, date=new Date().toISOString();
+    let etat="relance_question";
+    try{await envoyerSuiviClient(fresh,false);}catch(err){etat="echec_question";console.error("Relance question à vérifier",ev.id,err);}
+    await sb.from("evenements").update({suivi_client:{...s,etat,relance:date,historique:[...(s.historique||[]),{action:etat,date}]}}).eq("id",ev.id).eq("suivi_client->>etat","envoi_question");
+    resultats.push({suivi:ev.id,action:etat});
+  }
+  const {data:fermes,error:errF}=await sb.from("evenements").select("*").eq("statut","annule").eq("suivi_client->>etat","cloture").eq("suivi_client->>mail","attente").limit(30);
+  if(errF)throw errF;
+  for(const ev of fermes||[]){
+    if(!await suiviClientAction(ev.id,"mail_cloture"))continue;
+    const s=ev.suivi_client,date=new Date().toISOString();let mail="accepte";
+    try{await envoyerSuiviClient(ev,true);}catch(err){mail="echec";console.error("Mail clôture à vérifier",ev.id,err);}
+    await sb.from("evenements").update({suivi_client:{...s,mail,historique:[...(s.historique||[]),{action:"mail_"+mail,date}]}}).eq("id",ev.id).eq("suivi_client->>mail","envoi");
+    resultats.push({suivi:ev.id,action:"mail_"+mail});
+  }
+  return resultats;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
     const p = await req.json();
 
+    if(p.type==="SUIVI_CLIENT"){
+      if(!await responsableDepuisRequete(req))return json({ok:false,erreur:"Réservé aux responsables"},403);
+      if(!["question","reponse","cloture_manuelle","rouvrir"].includes(p.action))return json({ok:false,erreur:"Action invalide"},400);
+      const ok=await suiviClientAction(String(p.evId||""),p.action,String(p.note||"").slice(0,500));
+      return json({ok,erreur:ok?undefined:"Action impossible : vérifiez le statut, l’acompte et le suivi en cours."});
+    }
     if (p.type === "REFUS_ANIMATION") {
       if (!await responsableDepuisRequete(req)) return json({ok:false,erreur:"Réservé aux responsables"},403);
       const motif=String(p.motif||"").trim(), message=String(p.message||"").trim();
@@ -2582,6 +2658,7 @@ Deno.serve(async (req) => {
       const { data: equipe } = await sb.from("equipe").select("prenom,email,responsable");
       const parNom = new Map((equipe || []).map((m) => [norm(m.prenom), m]));
       const resultats = [];
+      if ((req.headers.get("Authorization")||"")==="Bearer "+env("SUPABASE_SERVICE_ROLE_KEY")) { try { resultats.push(...await traiterSuivisClients()); } catch(e) { console.error("Suivis clients automatiques",e); } }
       // 💌 Le parcours 3 mois / J+7 / J+14 s'exécute côté serveur, même
       // lorsque l'agenda est fermé. La cloche des réponses est créée en SQL.
       try { resultats.push(...(await traiterAnticipations(equipe))); }
