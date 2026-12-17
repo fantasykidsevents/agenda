@@ -734,6 +734,11 @@ async function assurerFiche(evId) {
 const BANDE = `<div style="height:6px;border-radius:3px;background:linear-gradient(90deg,#00b4ff,#a020ff,#d63fd0,#ff7f7f)"></div>`;
 const SIGNATURE = `<p style="font-size:15px">Une question ? Répondez simplement à ce mail, on est là pour vous 💜</p>
     <p style="font-size:15px">Avec toute notre magie ✨<br><b>L'équipe Fantasy Kids Events</b><br><span style="color:#8a80a6;font-size:13px">Là où les rêves d'enfants prennent vie 🏰</span></p>`;
+function habillageMailClient(titre:string,message:string){
+  const logo=(APP_URL||"https://fantasykidsevents.github.io/agenda")+"/logo.png";
+  const paragraphes=String(message||"").trim().split(/\n\s*\n/).map(t=>'<p style="font-size:16px;line-height:1.65;margin:0 0 17px;color:#332744">'+esc(t).replace(/\n/g,"<br>")+"</p>").join("");
+  return '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f6f1fb;font-family:Arial,sans-serif"><tr><td align="center" style="padding:18px 8px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:540px;background:#ffffff;border:1px solid #e6d9f3;border-radius:16px;overflow:hidden"><tr><td style="height:6px;background:#a020ff;background-image:linear-gradient(90deg,#00b4ff,#a020ff,#d63fd0,#ff7f9f);font-size:1px">&nbsp;</td></tr><tr><td align="center" style="padding:25px 20px 20px;background:#fbf8ff"><img src="'+esc(logo)+'" width="170" alt="Fantasy Kids Events" style="display:block;width:170px;max-width:85%;height:auto;margin:0 auto 15px"><p style="margin:0 0 8px;color:#8a48b3;font-size:12px;letter-spacing:1.4px;font-weight:bold;text-transform:uppercase">Fantasy Kids Events</p><h1 style="font-size:24px;line-height:1.3;color:#4e2576;margin:0;font-weight:bold">'+esc(titre)+'</h1></td></tr><tr><td style="padding:25px 22px 10px">'+paragraphes+'</td></tr><tr><td align="center" style="background:#f8f2ff;border-top:1px solid #e9dcf4;padding:18px 15px"><p style="font-size:13px;color:#71469b;margin:0 0 7px">✦ Là où les rêves d’enfants prennent vie ✦</p><a href="https://www.fantasykidsevents.be" style="font-size:13px;color:#643496;text-decoration:underline">www.fantasykidsevents.be</a></td></tr></table></td></tr></table>';
+}
 const bonjour = (nom) => `<p style="font-size:16px">Bonjour${nom ? " " + esc(String(nom).replace(/\s*\(.*\)\s*$/, "")) : ""},</p>`;
 const boite = (couleur, fond, html) => `<div style="border:2px solid ${couleur};border-radius:14px;padding:12px 16px;margin:14px 0;background:${fond}">${html}</div>`;
 function blocVirement(montant, comm, titre) {
@@ -2186,7 +2191,7 @@ async function envoyerSuiviClient(ev,cloture:boolean){
   const texte=cloture
     ? "Bonjour,\n\nN’ayant pas reçu de réponse concernant votre demande d’animation du "+quand(ev)+", nous avons clôturé votre demande. Le créneau est à nouveau disponible.\n\nSi vous souhaitez toujours organiser cette animation, vous pouvez nous recontacter afin que nous vérifiions les disponibilités.\n\nL’équipe Fantasy Kids Events"
     : "Bonjour,\n\nNous revenons vers vous concernant notre dernier message au sujet de votre demande d’animation du "+quand(ev)+". Nous sommes toujours en attente de votre réponse.\n\nSans retour de votre part dans les 3 jours (72 heures), nous clôturerons votre demande et libérerons le créneau.\n\nMerci pour votre retour.\n\nL’équipe Fantasy Kids Events";
-  await envoyerEmail(email,cloture?"Clôture de votre demande d’animation":"Petit rappel concernant votre demande d’animation",texte.split("\n\n").map(t=>"<p>"+esc(t)+"</p>").join(""),texte,[],{canal:"client"});
+  await envoyerEmail(email,cloture?"Clôture de votre demande d’animation":"Petit rappel concernant votre demande d’animation",habillageMailClient(cloture?"Clôture de votre demande":"Nous attendons votre retour",texte),texte,[],{canal:"client"});
 }
 async function traiterSuivisClients(){
   const resultats=[];
@@ -2262,7 +2267,7 @@ Deno.serve(async (req) => {
         }
         return json({ok:true,statut:"manuel",suivi});
       }
-      try{await envoyerEmail(email,sujet,message.split(/\n\s*\n/).map(t=>"<p>"+esc(t).replace(/\n/g,"<br>")+"</p>").join(""),message,[],{canal:"client"});}
+      try{await envoyerEmail(email,sujet,habillageMailClient(sujet,message),message,[],{canal:"client"});}
       catch(e){await table().update({statut:"echec"}).eq("id",id);return json({ok:true,statut:"echec",suivi:false});}
       const {error:maj}=await table().update({statut:"accepte"}).eq("id",id);
       let suivi=false;
@@ -2296,7 +2301,7 @@ Deno.serve(async (req) => {
       if(!modif?.length)return json({ok:false,erreur:"Demande déjà traitée."},409);
       if(!avecMail)return json({ok:true,mail:"sans_email"});
       try {
-        await envoyerEmail(email,"Votre demande d’animation · Fantasy Kids Events",message.split(/\n\s*\n/).map(t=>"<p>"+esc(t).replace(/\n/g,"<br>")+"</p>").join(""),message,[],{canal:"client"});
+        await envoyerEmail(email,"Votre demande d’animation · Fantasy Kids Events",habillageMailClient("Votre demande d’animation",message),message,[],{canal:"client"});
       }catch(err){
         await sb.from("evenements").update({refus_animation:{...meta,mail:"echec"}}).eq("id",e.id).eq("refus_animation->>mail","envoi");
         return json({ok:true,mail:"echec"});
