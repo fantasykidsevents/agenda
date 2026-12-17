@@ -2164,6 +2164,34 @@ Deno.serve(async (req) => {
   try {
     const p = await req.json();
 
+    if (p.type === "REFUS_ANIMATION") {
+      if (!await responsableDepuisRequete(req)) return json({ok:false,erreur:"Réservé aux responsables"},403);
+      const motif=String(p.motif||"").trim(), message=String(p.message||"").trim();
+      if (!["Équipe indisponible","Personnage indisponible","Créneau indisponible","Autre"].includes(motif)||!message||message.length>3000)
+        return json({ok:false,erreur:"Motif et message valides requis"},400);
+      const {data:e,error:err}=await sb.from("evenements").select("id,statut,type_evenement,email,refus_animation").eq("id",p.evId).maybeSingle();
+      if(err)throw err;
+      if(!e||e.type_evenement!=="animation"||!(e.statut==="en_attente"||e.statut==="annule"&&e.refus_animation?.mail==="echec"&&p.relance===true))
+        return json({ok:false,erreur:"Cette demande n’est plus en attente ou a déjà été refusée."},409);
+      const email=String(e.email||"").trim(), avecMail=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+      if(!avecMail&&p.sansMail!==true)return json({ok:false,erreur:"Adresse e-mail manquante ou invalide."},400);
+      const meta={motif,date:e.refus_animation?.date||new Date().toISOString(),mail:avecMail?"envoi":"sans_email"};
+      let q=sb.from("evenements").update({statut:"annule",refus_animation:meta}).eq("id",e.id).eq("statut",e.statut);
+      if(e.statut==="annule")q=q.eq("refus_animation->>mail","echec");
+      const {data:modif,error:maj}=await q.select("id");
+      if(maj)throw maj;
+      if(!modif?.length)return json({ok:false,erreur:"Demande déjà traitée."},409);
+      if(!avecMail)return json({ok:true,mail:"sans_email"});
+      try {
+        await envoyerEmail(email,"Votre demande d’animation · Fantasy Kids Events",message.split(/\n\s*\n/).map(t=>"<p>"+esc(t).replace(/\n/g,"<br>")+"</p>").join(""),message,[],{canal:"client"});
+      }catch(err){
+        await sb.from("evenements").update({refus_animation:{...meta,mail:"echec"}}).eq("id",e.id).eq("refus_animation->>mail","envoi");
+        return json({ok:true,mail:"echec"});
+      }
+      const {error:fin}=await sb.from("evenements").update({refus_animation:{...meta,mail:"accepte"}}).eq("id",e.id).eq("refus_animation->>mail","envoi");
+      return json({ok:true,mail:fin?"envoi":"accepte"});
+    }
+
     if (p.type === "PHOTOS_CLIENT_SEND") return await envoyerPhotosDepuisApp(req, p);
 
     if (["MAILING_EVENEMENT_PREVIEW", "MAILING_EVENEMENT_SEND", "MAILING_EVENEMENT_HISTORY"].includes(p.type))
