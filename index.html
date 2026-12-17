@@ -2016,6 +2016,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         <option value="confirme">Confirmé</option>
         <option value="termine">Terminé</option>
         <option value="annule">Annulé</option>
+        <option value="refuse">❌ Demandes refusées</option>
       </select>
     </div>
 
@@ -2448,6 +2449,21 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <option value="annule">❌ Annulé</option>
     </select>
     <div id="anticipationFiche" class="anticipation-note hidden" aria-live="polite"></div>
+    <div id="refusAnimationZone" class="hidden" style="margin:12px 0">
+      <div id="refusAnimationInfo" class="hint"></div>
+      <button type="button" class="btn danger" id="refusAnimationOuvrir" style="width:100%">❌ Refuser la demande</button>
+      <div id="refusAnimationForm" class="hidden" style="border:1px solid #e8c1c1;border-radius:14px;padding:12px;margin-top:8px">
+        <label for="refusAnimationMotif">Motif du refus</label>
+        <select id="refusAnimationMotif"><option>Équipe indisponible</option><option>Personnage indisponible</option><option>Créneau indisponible</option><option>Autre</option></select>
+        <p id="refusAnimationDest" class="hint"></p>
+        <label for="refusAnimationMessage">Message au client (modifiable)</label>
+        <textarea id="refusAnimationMessage" rows="7" maxlength="3000"></textarea>
+        <p class="hint">La demande restera dans l’historique et ne bloquera plus le créneau.</p>
+        <button type="button" class="btn danger" id="refusAnimationValider" style="width:100%">Confirmer le refus et envoyer le mail</button>
+        <button type="button" class="btn ghost" id="refusAnimationRetour" style="width:100%;margin-top:8px">Retour</button>
+        <p id="refusAnimationErreur" class="err" role="status"></p>
+      </div>
+    </div>
 
     <details class="fold fold-auto anniv-only">
     <summary class="sec">🎒 Matériel (JBL, à prévoir, manquant)</summary>
@@ -3423,7 +3439,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   const jourAnticipation = (date,n) => { if(!date)return "";const d=new Date(date+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10); };
   const anticipationActive = (ev) => !!(ev?.anticipation && ev.statut === "en_attente" && ev.anticipation.statut !== "cloturee");
   const anticipationNonBloquante = (ev) => anticipationActive(ev);
-  const statutAffiche = (ev) => anticipationActive(ev) ? STATUTS_ANTICIPATION[ev.anticipation.statut] || STATUTS.en_attente : STATUTS[ev.statut] || STATUTS.en_attente;
+  const demandeRefusee = ev => ev?.statut==="annule" && !!ev.refus_animation;
+  const statutAffiche = (ev) => demandeRefusee(ev) ? {label:"Refusée",color:"var(--annule)"} : anticipationActive(ev) ? STATUTS_ANTICIPATION[ev.anticipation.statut] || STATUTS.en_attente : STATUTS[ev.statut] || STATUTS.en_attente;
   const personnageAnticipe = (ev) => String(ev?.options?.personnages_client || String(ev?.notes||"").match(/Personnage souhaité\s*:\s*([^\n]+)/i)?.[1] || "À préciser").trim();
   const prochaineRelanceAnticipee = (d) => {
     if(!d || d.statut!=="anticipee")return "—";
@@ -4062,7 +4079,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const a = $("fAnim").value, s = $("fStatut").value;
     return events.filter(e => jeVoisEv(e) && !(e.titre === "Ventes hors événement" && e.date === "2000-01-01") &&
       (!a || anims(e).includes(a)) &&
-      (!s || (s === "anticipations" ? anticipationActive(e) : e.statut === s && !anticipationActive(e))) &&
+      (s==="refuse" ? isResp() && demandeRefusee(e) : !demandeRefusee(e) && (!s || (s === "anticipations" ? anticipationActive(e) : e.statut === s && !anticipationActive(e)))) &&
       (!q || [e.titre,e.enfant,e.theme,e.adresse,e.parent,e.animateurs,e.notes,e.telephone].join(" ").toLowerCase().includes(q))
     ).sort((x,y) => (x.date + (x.heure_debut||"")).localeCompare(y.date + (y.heure_debut||"")));
   }
@@ -4197,7 +4214,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <div class="stat"><b>${upcoming.filter(e=>e.date<=in30).length}</b><span>dans 30 jours</span></div>
       <div class="stat"><b>${upcoming.filter(e=>e.statut==="confirme").length}</b><span>confirmées</span></div>`;
     const bar = "";
-    const list = $("showPast").checked || $("fStatut").value === "anticipations" ? all : all.filter(e => e.date >= t);
+    const list = $("showPast").checked || ["anticipations","refuse"].includes($("fStatut").value) ? all : all.filter(e => e.date >= t);
     if (!list.length) { $("list").innerHTML = bar + `<div class="empty">🌙 Aucune animation à afficher.</div>`; return; }
     let html = bar, lastMonth = "";
     list.forEach(e => {
@@ -5459,6 +5476,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       else if (k.startsWith("heure") && v) el.value = v.slice(0,5);
       else el.value = v ?? "";
     });
+    preparerRefusAnimation(ev);
     $("proClientNom").value = ev?.parent || "";
     $("proClientTva").value = ev?.client_tva || "";
     if (!ev) $("date").value = date || selDay || todayISO();
@@ -5677,7 +5695,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       desc=ev.anticipation.statut==="anticipee" ? "Le client sera recontacté automatiquement à l'ouverture des réservations. Aucun devis ni disponibilité confirmés." : "Demande conservée en historique, sans relance.";
       action="";cible="";
     }
-    else if(ev.statut==="annule"){titre="❌ Animation annulée";desc="Aucune action demandée.";action="";cible="";}
+    else if(ev.statut==="annule"){titre=demandeRefusee(ev)?"❌ Demande refusée":"❌ Animation annulée";desc=demandeRefusee(ev)?"Demande conservée dans l’historique.":"Aucune action demandée.";action="";cible="";}
     else if(ev.statut==="en_attente"){
       if(!ev.email){titre="📧 Coordonnées du client";desc="Ajoute l'adresse e-mail du client pour pouvoir lui envoyer son devis.";action="Ajouter l'e-mail";cible="email";}
       else if(!(Number(ev.prix)>0)){titre="💶 Préparer le prix";desc="Vérifie le prix total, les options et les déplacements.";action="Vérifier les montants";cible="prix";}
@@ -6724,6 +6742,48 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     try { await store.remove(editingId); closeForm(); toast("Événement supprimé"); await reload(); }
     catch (err) { $("formErr").textContent = "Erreur : " + (err.message || err); }
   });
+  const motifsRefusAnimation={"Équipe indisponible":"notre équipe n’est malheureusement pas disponible à la date demandée.","Personnage indisponible":"le personnage souhaité n’est malheureusement pas disponible à la date demandée.","Créneau indisponible":"nous ne sommes malheureusement pas disponibles sur le créneau demandé.","Autre":"nous ne pourrons malheureusement pas donner suite à votre demande."};
+  function messageRefusAnimation(ev,motif){
+    return "Bonjour,\n\nMerci d’avoir pensé à Fantasy Kids Events pour votre animation du "+fmtLong(ev.date)+".\n\nAprès vérification, "+motifsRefusAnimation[motif]+"\n\nNous espérons avoir l’occasion de partager un moment magique avec vous une prochaine fois.\n\nL’équipe Fantasy Kids Events";
+  }
+  function preparerRefusAnimation(ev){
+    const refus=demandeRefusee(ev), possible=!!(ev&&ev.type_evenement==="animation"&&ev.statut==="en_attente"), retry=refus&&ev.refus_animation.mail==="echec";
+    $("refusAnimationZone").classList.toggle("hidden",!isResp()||!(possible||refus));
+    $("refusAnimationForm").classList.add("hidden");
+    $("refusAnimationErreur").textContent="";
+    $("refusAnimationOuvrir").classList.toggle("hidden",!(possible||retry));
+    $("refusAnimationOuvrir").textContent=retry?"📨 Réessayer le mail de refus":"❌ Refuser la demande";
+    $("refusAnimationInfo").textContent=refus?"❌ Demande refusée · "+ev.refus_animation.motif+" · "+({accepte:"Mail accepté par Gmail",echec:"Échec d’envoi : vérifier Gmail avant de réessayer",envoi:"Envoi à vérifier dans Gmail",sans_email:"Client à prévenir manuellement"}[ev.refus_animation.mail]||""):"";
+    $("statut").querySelector('[value="annule"]').textContent=refus?"❌ Refusée":"❌ Annulé";
+    if(!(possible||retry))return;
+    $("refusAnimationMotif").value=ev.refus_animation?.motif||"Équipe indisponible";
+    $("refusAnimationMessage").value=messageRefusAnimation(ev,$("refusAnimationMotif").value);
+    const mail=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(ev.email||"").trim());
+    $("refusAnimationDest").textContent=mail?"Destinataire : "+ev.email:"Aucun e-mail valide enregistré : le client devra être prévenu manuellement.";
+    $("refusAnimationValider").textContent=mail?"Confirmer le refus et envoyer le mail":"Confirmer le refus sans mail";
+  }
+  $("refusAnimationOuvrir").onclick=()=>{$("refusAnimationForm").classList.remove("hidden");$("refusAnimationOuvrir").classList.add("hidden");};
+  $("refusAnimationRetour").onclick=()=>{const ev=events.find(e=>String(e.id)===String(editingId));preparerRefusAnimation(ev);};
+  $("refusAnimationMotif").onchange=()=>{const ev=events.find(e=>String(e.id)===String(editingId));if(ev)$("refusAnimationMessage").value=messageRefusAnimation(ev,$("refusAnimationMotif").value);};
+  $("refusAnimationValider").onclick=async()=>{
+    const ev=events.find(e=>String(e.id)===String(editingId)),b=$("refusAnimationValider"),err=$("refusAnimationErreur");
+    if(!ev||!isResp()||b.disabled)return;
+    const message=$("refusAnimationMessage").value.trim(),motif=$("refusAnimationMotif").value;
+    if(!message){err.textContent="Le message ne peut pas être vide.";return;}
+    if(DEMO){err.textContent="Action indisponible en démonstration.";return;}
+    const mail=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(ev.email||"").trim()),relance=demandeRefusee(ev);
+    if(!confirm(relance?"Vérifie d’abord les éléments envoyés dans Gmail pour éviter un doublon. Réessayer ?":mail?"Refuser cette demande et envoyer le mail à "+ev.email+" ?":"Refuser sans mail ? Tu devras prévenir le client."))return;
+    b.disabled=true;err.textContent="Enregistrement…";
+    try{
+      const {data,error}=await sb.functions.invoke("notifier",{body:{type:"REFUS_ANIMATION",evId:ev.id,motif,message,sansMail:!mail,relance}});
+      if(error||!data?.ok)throw Error(data?.erreur||error?.message||"Refus non confirmé");
+      closeForm();await reload();
+      if(data.mail==="accepte")toast("✅ Demande refusée · mail accepté par Gmail");
+      else if(data.mail==="sans_email")toast("Demande refusée · client à prévenir manuellement");
+      else {toast("Demande refusée · envoi du mail à vérifier");const fresh=events.find(e=>String(e.id)===String(ev.id));if(fresh)openForm(fresh);}
+    }catch(e){err.textContent="⚠️ "+(e.message||e)+". Actualise la fiche et vérifie Gmail avant de réessayer.";}
+    finally{b.disabled=false;}
+  };
   $("cancelBtn").addEventListener("click", closeForm);
   $("evCostAssignBtn").addEventListener("click", () => { const ev = events.find(x => String(x.id) === String(editingId)); if (ev) { closeForm(); openCostAssign(ev); } });
   $("sheetBg").addEventListener("click", (e) => { if (e.target.id === "sheetBg") closeForm(); });
