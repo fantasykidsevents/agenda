@@ -2456,6 +2456,22 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <div id="suiviClientActions" class="after-btns"></div>
       <details id="suiviClientHistorique" class="hidden"><summary>Historique du suivi</summary><div id="suiviClientHistoriqueRows"></div></details>
     </div>
+    <section id="echangesClientZone" class="hidden" style="margin:12px 0">
+      <h3>📩 Échanges avec le client</h3><p class="hint" id="echangesClientDest"></p>
+      <div class="after-btns"><button type="button" class="sig" id="echangesClientRefresh">↻ Actualiser</button><a id="echangesClientGmail" target="_blank" rel="noopener noreferrer" class="sig">Voir dans Gmail</a></div>
+      <p class="hint">Les réponses reçues dans Gmail ne sont pas encore importées automatiquement. Enregistre-les ici pour arrêter le suivi d’une question.</p>
+      <div id="echangesClientHistorique" style="max-height:360px;overflow:auto;display:grid;gap:8px;margin:12px 0"></div>
+      <div style="border:1px solid #e0d0ee;border-radius:14px;padding:12px">
+        <label for="echangesClientMode">Action</label><select id="echangesClientMode"><option value="envoyer">Envoyer un mail</option><option value="reponse">Enregistrer une réponse reçue</option></select>
+        <div id="echangesClientModeles"><label for="echangesClientModele">Modèle (facultatif)</label><select id="echangesClientModele"><option value="">Message libre</option><option value="personnage">Personnage souhaité</option><option value="horaire">Horaire et adresse</option><option value="precision">Informations complémentaires</option></select></div>
+        <label for="echangesClientSujet">Objet</label><input id="echangesClientSujet" maxlength="180">
+        <label for="echangesClientMessage">Message</label><textarea id="echangesClientMessage" rows="7" maxlength="12000" placeholder="Écris ton message…"></textarea>
+        <label id="echangesClientSuiviLabel" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="echangesClientSuivi" style="width:auto"> Activer le suivi automatique : relance après 72 h, puis clôture après 72 h supplémentaires sans réponse enregistrée.</label>
+        <p id="echangesClientAlerte" class="hint"></p>
+        <button type="button" id="echangesClientEnvoyer" class="btn primary" style="width:100%">📨 Envoyer par mail</button>
+        <p id="echangesClientErreur" class="err" role="status"></p>
+      </div>
+    </section>
     <div id="refusAnimationZone" class="hidden" style="margin:12px 0">
       <div id="refusAnimationInfo" class="hint"></div>
       <button type="button" class="btn danger" id="refusAnimationOuvrir" style="width:100%">❌ Refuser la demande</button>
@@ -5264,7 +5280,10 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         if (["reconfirmee","a_traiter"].includes(e.anticipation.statut))
           ajouter(e,"💜",e.anticipation.statut==="reconfirmee" ? "Intérêt reconfirmé · "+titre : "Demande anticipée à traiter · "+titre,
             date+" · Vérifier la disponibilité avant le devis",0);
-      } else if (estClient(e) && e.statut === "en_attente") ajouter(e, "📨", "Demande à traiter · " + titre, date + " · Confirmer ou mettre en attente depuis la fiche", 0);
+      } else if (estClient(e) && e.statut === "en_attente") {
+        if(["question","relance_question","envoi_question","echec_question"].includes(e.suivi_client?.etat)) ajouter(e,"📩","Réponse client attendue · "+titre,date+" · Vérifier les échanges Gmail avant la clôture",1);
+        else ajouter(e, "📨", "Demande à traiter · " + titre, date + " · Confirmer ou mettre en attente depuis la fiche", 0);
+      }
       if (e.type_evenement === "animation" && e.statut === "confirme" && !anims(e).length) ajouter(e, "🎭", "Équipe à attribuer · " + titre, date + " · Aucun membre affecté", 0);
       if (estClient(e) && e.statut === "confirme" && +e.acompte > 0 && !e.acompte_paye) ajouter(e, "💶", "Acompte à vérifier · " + titre, date + " · " + euro(e.acompte), 1);
       if (estClient(e) && e.statut === "confirme" && e.date <= limiteFiche && !(e.fiche && e.fiche.recue_le)) ajouter(e, "📝", "Fiche client à vérifier · " + titre, date + " · À contrôler avant l'animation", 1);
@@ -5293,7 +5312,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   $("centreControle").addEventListener("click", async ev => {
     const tool=ev.target.closest("[data-cc-tool]");if(tool){document.querySelector('.tab[data-view="stats"]').click();$(tool.dataset.ccTool)?.click();return;}
     const b = ev.target.closest("[data-cc-event]");
-    if (b) { const e = events.find(x => String(x.id) === b.dataset.ccEvent); if (!e) { toast("Cette fiche n'est plus disponible."); return; } if(b.dataset.ccCible==="resa"){openResa(e.id);return;} openForm(e);const label=b.querySelector("b")?.textContent||"";const target=label.startsWith("Photos")?["suivi","fPhotosLien"]:label.startsWith("Bilan")?["suivi","afterBox"]:label.startsWith("Acompte")?["finances","acompte_paye"]:label.startsWith("Équipe")?["animation","addAnim"]:label.startsWith("Matériel")?["animation","materiel_manquant"]:label.startsWith("Fiche client")?["client","ficheBox"]:null;if(target)setTimeout(()=>window.FantasyFicheTabs?.select(...target),100);return; }
+    if (b) { const e = events.find(x => String(x.id) === b.dataset.ccEvent); if (!e) { toast("Cette fiche n'est plus disponible."); return; } if(b.dataset.ccCible==="resa"){openResa(e.id);return;} openForm(e);const label=b.querySelector("b")?.textContent||"";const target=label.startsWith("Réponse client attendue")?["echanges","echangesClientZone"]:label.startsWith("Photos")?["suivi","fPhotosLien"]:label.startsWith("Bilan")?["suivi","afterBox"]:label.startsWith("Acompte")?["finances","acompte_paye"]:label.startsWith("Équipe")?["animation","addAnim"]:label.startsWith("Matériel")?["animation","materiel_manquant"]:label.startsWith("Fiche client")?["client","ficheBox"]:null;if(target)setTimeout(()=>window.FantasyFicheTabs?.select(...target),100);return; }
     if (ev.target.closest("#ccRefresh")) {
       const btn = $("ccRefresh"); if (btn) { btn.disabled = true; btn.textContent = "Actualisation…"; }
       try { await reload(); toast("🧭 Centre de contrôle actualisé"); }
@@ -5486,6 +5505,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     });
     preparerRefusAnimation(ev);
     preparerSuiviClient(ev);
+    preparerEchangesClient(ev);
     $("proClientNom").value = ev?.parent || "";
     $("proClientTva").value = ev?.client_tva || "";
     if (!ev) $("date").value = date || selDay || todayISO();
@@ -6793,6 +6813,84 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       else if(data.mail==="sans_email")toast("Demande refusée · client à prévenir manuellement");
       else {toast("Demande refusée · envoi du mail à vérifier");const fresh=events.find(e=>String(e.id)===String(ev.id));if(fresh)openForm(fresh);}
     }catch(e){err.textContent="⚠️ "+(e.message||e)+". Actualise la fiche et vérifie Gmail avant de réessayer.";}
+    finally{b.disabled=false;}
+  };
+  let echangesClientEv=null,echangesClientLecture=0;
+  function preparerEchangesClient(ev){
+    const visible=!!(isResp()&&ev?.type_evenement==="animation"&&ev.id);
+    echangesClientEv=visible?ev:null;
+    ++echangesClientLecture;
+    $("echangesClientZone").classList.toggle("hidden",!visible);
+    const onglet=document.querySelector('[data-fiche-tab="echanges"]');if(onglet)onglet.classList.toggle("hidden",!visible);
+    $("echangesClientHistorique").replaceChildren();
+    $("echangesClientErreur").textContent="";
+    if(!visible)return;
+    const email=String(ev.email||"").trim(),mail=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    $("echangesClientDest").textContent=mail?"Destinataire : "+email:"Aucune adresse valide enregistrée. Ajoute-la dans Client puis enregistre la fiche.";
+    $("echangesClientGmail").classList.toggle("hidden",!mail);
+    $("echangesClientGmail").href="https://mail.google.com/mail/u/0/#search/"+encodeURIComponent("{from:"+email+" to:"+email+"}");
+    $("echangesClientMode").value=mail&&ev.statut!=="annule"?"envoyer":"reponse";
+    $("echangesClientMode").querySelector('[value="envoyer"]').disabled=!mail||ev.statut==="annule";
+    $("echangesClientModele").value="";
+    $("echangesClientSujet").value="Votre demande d’animation · Fantasy Kids Events";
+    $("echangesClientMessage").value="";
+    $("echangesClientSuivi").checked=false;
+    modeEchangesClient();
+  }
+  function modeEchangesClient(){
+    const ev=echangesClientEv,sortant=$("echangesClientMode").value==="envoyer",attente=sortant&&ev?.statut==="en_attente";
+    $("echangesClientModeles").classList.toggle("hidden",!sortant);
+    $("echangesClientSuiviLabel").classList.toggle("hidden",!attente);
+    $("echangesClientAlerte").textContent=attente?"Si tu actives le suivi, pense à enregistrer toute réponse Gmail ou téléphonique avant l’échéance.":"";
+    $("echangesClientEnvoyer").textContent=sortant?"📨 Envoyer par mail":"✓ Enregistrer la réponse";
+    if(!attente)$("echangesClientSuivi").checked=false;
+  }
+  async function chargerEchangesClient(){
+    const ev=echangesClientEv,zone=$("echangesClientHistorique"),lecture=++echangesClientLecture;
+    if(!ev||!isResp())return;
+    zone.textContent="Chargement des échanges…";
+    if(DEMO){zone.textContent="Historique indisponible en démonstration.";return;}
+    try{
+      const {data,error}=await sb.functions.invoke("notifier",{body:{type:"ECHANGES_CLIENT",evId:ev.id,action:"liste"}});
+      if(error||!data?.ok)throw Error(data?.erreur||error?.message||"Historique indisponible");
+      if(lecture!==echangesClientLecture||echangesClientEv!==ev)return;
+      zone.replaceChildren();
+      if(!data.messages.length){zone.textContent="Aucun échange enregistré dans l’application.";return;}
+      for(const m of data.messages){
+        const art=document.createElement("article");art.style.cssText="border:1px solid #e0d0ee;border-radius:12px;padding:10px;overflow-wrap:anywhere;"+(m.direction==="sortant"?"background:#f7f3ff":"");
+        const meta=document.createElement("small");meta.className="hint";meta.textContent=(m.direction==="sortant"?"Fantasy Kids Events":"Client · réponse enregistrée")+" · "+new Date(m.cree_le).toLocaleString("fr-BE");
+        const sujet=document.createElement("b");sujet.style.display="block";sujet.textContent=m.sujet;
+        const body=document.createElement("p");body.style.whiteSpace="pre-wrap";body.textContent=m.message;
+        const statut=document.createElement("small");statut.textContent=({accepte:"✓ Mail accepté par Gmail",echec:"⚠️ Échec d’envoi · vérifier Gmail",envoi:"Envoi à vérifier dans Gmail",manuel:"✓ Réponse enregistrée"}[m.statut]||m.statut);
+        art.append(meta,sujet,body,statut);zone.append(art);
+      }
+      zone.scrollTop=zone.scrollHeight;
+    }catch(e){if(lecture===echangesClientLecture)zone.textContent=e.message||"Historique indisponible.";}
+  }
+  $("echangesClientRefresh").onclick=chargerEchangesClient;
+  $("echangesClientMode").onchange=modeEchangesClient;
+  $("echangesClientModele").onchange=()=>{
+    const k=$("echangesClientModele").value;if(!k||!echangesClientEv)return;
+    const msg={personnage:"Pourriez-vous nous préciser quel personnage vous souhaiteriez pour l’animation ?",horaire:"Pourriez-vous nous confirmer l’heure souhaitée ainsi que l’adresse exacte de l’animation ?",precision:"Pourriez-vous nous apporter quelques précisions concernant votre demande ?"};
+    $("echangesClientMessage").value="Bonjour,\n\n"+msg[k]+"\n\nMerci pour votre retour !\n\nL’équipe Fantasy Kids Events";
+  };
+  $("echangesClientEnvoyer").onclick=async()=>{
+    const ev=echangesClientEv,b=$("echangesClientEnvoyer"),err=$("echangesClientErreur");if(!ev||!isResp()||b.disabled)return;
+    const action=$("echangesClientMode").value,sujet=$("echangesClientSujet").value.trim(),message=$("echangesClientMessage").value.trim(),suivi=$("echangesClientSuivi").checked;
+    if(!sujet||!message){err.textContent="Indique un objet et un message.";return;}
+    if(DEMO){err.textContent="Indisponible en démonstration.";return;}
+    if(action==="envoyer"&&!confirm("Envoyer ce mail à "+ev.email+" ?"+(suivi?"\nLe suivi automatique sera activé si possible. Enregistre toute réponse avant la clôture.":"")))return;
+    b.disabled=true;err.textContent="Enregistrement…";
+    try{
+      const {data,error}=await sb.functions.invoke("notifier",{body:{type:"ECHANGES_CLIENT",evId:ev.id,action,sujet,message,suivi,id:crypto.randomUUID()}});
+      if(error||!data?.ok)throw Error(data?.erreur||error?.message||"Action non confirmée");
+      if(echangesClientEv!==ev)return;
+      if(data.statut==="echec"||data.statut==="envoi"){err.textContent="Envoi à vérifier dans Gmail avant de réessayer.";await chargerEchangesClient();return;}
+      $("echangesClientMessage").value="";$("echangesClientModele").value="";
+      err.textContent=action==="reponse"?(data.suivi?"Réponse enregistrée · suivi arrêté.":"Réponse enregistrée."):(suivi&&!data.suivi?"Mail accepté par Gmail · suivi non activé (vérifie le suivi existant).":data.suivi?"Mail accepté par Gmail · suivi activé.":"Mail accepté par Gmail.");
+      await chargerEchangesClient();
+      if(data.suivi){const {data:fresh}=await sb.from("evenements").select("suivi_client").eq("id",ev.id).maybeSingle();if(fresh&&echangesClientEv===ev){ev.suivi_client=fresh.suivi_client;preparerSuiviClient(ev);}}
+    }catch(e){err.textContent=(e.message||"Action impossible")+". Vérifie Gmail et actualise l’historique avant de réessayer.";}
     finally{b.disabled=false;}
   };
   function preparerSuiviClient(ev){
@@ -17467,6 +17565,7 @@ function init() {
   for(const [first,last,tab] of blocks)mark(first,last,tab);
   const status=top("statut");
   if(status)status.dataset.ficheTabSection="resume";
+  const echanges=top("echangesClientZone");if(echanges)echanges.dataset.ficheTabSection="echanges";
   const anticipation=top("anticipationFiche");
   if(anticipation)anticipation.dataset.ficheTabSection="resume";
   for(const el of all)if(!el.dataset.ficheTabSection)el.dataset.ficheTabSection="resume";
@@ -17493,10 +17592,10 @@ function init() {
   const nav=document.getElementById("ficheTabs")||document.createElement("nav");nav.id="ficheTabs";nav.setAttribute("aria-label","Rubriques de la fiche");
   if(!nav.isConnected)resume.insertAdjacentElement("afterend",nav);
   let current="resume";
-  const labels=[["resume","📋 Essentiel"],["client","👤 Client"],["animation","🎭 Animation"],["finances","💶 Finances"],["suivi","📸 Suivi"]];
+  const labels=[["resume","📋 Essentiel"],["client","👤 Client"],["echanges","📩 Échanges"],["animation","🎭 Animation"],["finances","💶 Finances"],["suivi","📸 Suivi"]];
   for(const [id,label] of labels){
     let button=nav.querySelector(`[data-fiche-tab="${id}"]`);
-    if(!button){button=document.createElement("button");button.type="button";button.dataset.ficheTab=id;button.textContent=label;nav.appendChild(button);}
+    if(!button){button=document.createElement("button");button.type="button";button.dataset.ficheTab=id;button.textContent=label;if(id==="echanges")button.classList.add("hidden");nav.appendChild(button);}
     button.addEventListener("click",()=>select(id));
   }
   function value(id){return document.getElementById(id)?.value?.trim()||""}
@@ -17564,6 +17663,7 @@ function init() {
     for(const button of nav.querySelectorAll("button")){button.setAttribute("aria-selected",String(button.dataset.ficheTab===id));button.setAttribute("aria-pressed",String(button.dataset.ficheTab===id));}
     summary();
     if(id==="suivi")updateSuiviInfo();
+    if(id==="echanges")document.getElementById("echangesClientRefresh")?.click();
   }
   // Accès direct depuis les actions "photos", "devis" et "bilan".
   function jump(id,focusId){
