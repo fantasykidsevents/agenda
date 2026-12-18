@@ -859,6 +859,56 @@ async function mailConfirmationAnimation(ev) {
 }
 
 // 2️⃣ Acompte reçu (ou rien à verser) : merci + solde + fiche anniversaire + invitations
+// Relances de la fiche déjà envoyée, distinctes du récapitulatif de la veille.
+function mailFicheEcheance(ev, token, jours) {
+  const date=ev.date.split("-").reverse().join("/");
+  const sujet=jours===3?"🎂 Dans 3 jours, c’est la fête ! Pensez à la fiche anniversaire":
+    "✨ Votre fiche anniversaire pour le "+date;
+  const intro=jours===14?"La fête approche ! Pour personnaliser l’animation du "+date+", pourriez-vous compléter la fiche anniversaire ?":
+    jours===7?"Plus qu’une semaine avant la fête du "+date+" ! Il nous manque encore la fiche anniversaire pour préparer les jeux et les petites surprises.":
+    "Dans trois jours, nous serons à vos côtés pour la fête du "+date+". Pour que l’équipe puisse finaliser l’animation, merci de compléter la fiche anniversaire dès aujourd’hui.";
+  const lien=APP_URL+"/fiche.html?t="+encodeURIComponent(token);
+  const corps=["Bonjour,",intro,"Il suffit de quelques minutes. Si vous avez besoin d’aide, vous pouvez répondre à ce mail.","LIEN_FICHE_FKE","Merci et à très bientôt !\nL’équipe Fantasy Kids Events"].join("\n\n");
+  return {sujet,texte:corps.replace("LIEN_FICHE_FKE",lien),
+    html:habillageMailClient(sujet,corps).replace("LIEN_FICHE_FKE",'<a style="display:inline-block;padding:12px 14px;border-radius:12px;background:#752ca5;color:white;font-weight:bold" href="'+esc(lien)+'">Compléter la fiche anniversaire</a>')};
+}
+async function relancesFichesAnniversaire(){
+  const local=maintenantBxl();
+  if(local.getHours()!==10||!APP_URL)return [];
+  const dates=[14,7,3].map(n=>isoJ(new Date(local.getFullYear(),local.getMonth(),local.getDate()+n)));
+  const {data:liste}=await sb.from("evenements").select("id,date").in("date",dates)
+    .eq("type_evenement","animation").eq("statut","confirme").is("fiche_recue",null).throwOnError();
+  const out=[],table="relances_fiches_anniversaire";
+  for(const item of liste){
+    const jours=[14,7,3][dates.indexOf(item.date)];
+    const cle={evenement_id:item.id,date_animation:item.date,echeance:jours};
+    try{
+      const {data:deja}=await sb.from(table).select("evenement_id").match(cle).maybeSingle().throwOnError();
+      if(deja)continue;
+      if(etatAcompteAnimation(await lirePrive(item.id)).enAttente)continue;
+      const {data:ev}=await sb.from("evenements").select("email,date,theme_app").eq("id",item.id).eq("date",item.date)
+        .eq("type_evenement","animation").eq("statut","confirme").is("fiche_recue",null).maybeSingle().throwOnError();
+      if(!ev||ev.theme_app==="nuit"||!/^[^\s,;<>@]+@[^\s,;<>@]+\.[^\s,;<>@]+$/.test(ev.email||""))continue;
+      const {data:f}=await sb.from("fiches").select("token,envoyee_le,recue_le").eq("evenement_id",item.id).maybeSingle().throwOnError();
+      if(!f?.token||f.recue_le||!(Date.parse(f.envoyee_le)<Date.now()-86400000))continue;
+      const m=mailFicheEcheance(ev,f.token,jours);
+      const {error}=await sb.from(table).insert(cle);
+      if(error?.code==="23505")continue;
+      if(error)throw error;
+      try{
+        const {data:ouverte}=await sb.from("fiches").select("evenement_id").eq("evenement_id",item.id).eq("token",f.token).is("recue_le",null).maybeSingle().throwOnError();
+        if(!ouverte)continue;
+        await envoyerEmail(ev.email,m.sujet,m.html,m.texte,[],{canal:"client"});
+      }catch(e){
+        await sb.from(table).delete().match(cle).is("envoye_le",null).throwOnError();
+        throw e;
+      }
+      await sb.from(table).update({envoye_le:new Date().toISOString()}).match(cle).throwOnError();
+      out.push({fiche:item.id,jours});
+    }catch{console.error("Relance fiche non confirmée",item.id,jours)}
+  }
+  return out;
+}
 async function envoyerFicheParent(ev, forcer = false, pvDonne = null) {
   // Toujours relire les finances, même lors d’un renvoi manuel ou d’un webhook ancien.
   const pv = await lirePrive(ev.id), {acompte,prix,enAttente}=etatAcompteAnimation(pv);
@@ -2761,7 +2811,8 @@ Deno.serve(async (req) => {
       const { data: equipe } = await sb.from("equipe").select("prenom,email,responsable");
       const parNom = new Map((equipe || []).map((m) => [norm(m.prenom), m]));
       const resultats = [];
-      if ((req.headers.get("Authorization")||"")==="Bearer "+env("SUPABASE_SERVICE_ROLE_KEY")) { try { resultats.push(...await traiterSuivisClients()); } catch(e) { console.error("Suivis clients automatiques",e); } }
+      if ((req.headers.get("Authorization")||"")==="Bearer "+env("SUPABASE_SERVICE_ROLE_KEY")) { try { resultats.push(...await relancesFichesAnniversaire()); } catch { console.error('Relances fiches indisponibles'); }
+        try { resultats.push(...await traiterSuivisClients()); } catch(e) { console.error("Suivis clients automatiques",e); } }
       // 💌 Le parcours 3 mois / J+7 / J+14 s'exécute côté serveur, même
       // lorsque l'agenda est fermé. La cloche des réponses est créée en SQL.
       try { resultats.push(...(await traiterAnticipations(equipe))); }
