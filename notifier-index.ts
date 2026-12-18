@@ -685,7 +685,8 @@ async function wix(method, path, body) {
 }
 const jourBE = () => new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Brussels"}).format(new Date());
 async function importerAlertesDates(){
-  const formId = env("WIX_FORM_ALERTE_ID") || "c0e076ea-1743-4925-9015-b03c95d0241e";
+  const formId = env("WIX_FORM_ALERTE_ID") || (await sb.rpc("fk_form_alerte_id").throwOnError()).data;
+  if(!formId) throw Error("WIX_FORM_ALERTE_ID absent");
   if(!env("WIX_API_KEY") || !env("WIX_SITE_ID")) return;
   let cursor;
   do {
