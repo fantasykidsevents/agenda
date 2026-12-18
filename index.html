@@ -1814,7 +1814,7 @@ background:#fff;border-radius:14px;padding:10px 12px;margin-bottom:10px;box-shad
   .lumi-buddy[data-lumi-forme="elsa"]{filter:drop-shadow(0 0 15px #8ddaff)}
   .lumi-buddy[data-lumi-forme="mira"]{filter:drop-shadow(0 0 17px #fa5ac7)}
   .lumi-buddy[data-lumi-forme="personnage"]{filter:drop-shadow(0 0 15px var(--lumi-effet,#f7c6ff))}
-  .lumi-bulle{position:fixed;left:12px;bottom:calc(193px + env(safe-area-inset-bottom,0px));z-index:36;width:min(340px,calc(100vw - 24px));max-height:60vh;overflow:auto;padding:16px;border-radius:21px 21px 21px 5px;border:2px solid #fff4b3;background:radial-gradient(circle at top right,#ffecb1,#fcf0ff 56%,#f5e4ff);color:#542775;box-shadow:0 11px 35px #4e1b7e80,0 0 20px #f3c4ffad;font-size:13px;line-height:1.45;animation:grimoireApparait .3s ease both}
+  .lumi-bulle{overscroll-behavior:contain;position:fixed;left:12px;bottom:calc(193px + env(safe-area-inset-bottom,0px));z-index:36;width:min(340px,calc(100vw - 24px));max-height:min(60vh,calc(100dvh - 215px - env(safe-area-inset-bottom,0px)));overflow:auto;padding:16px;border-radius:21px 21px 21px 5px;border:2px solid #fff4b3;background:radial-gradient(circle at top right,#ffecb1,#fcf0ff 56%,#f5e4ff);color:#542775;box-shadow:0 11px 35px #4e1b7e80,0 0 20px #f3c4ffad;font-size:13px;line-height:1.45;animation:grimoireApparait .3s ease both}
   .lumi-bulle::after{content:"✦";position:absolute;right:14px;top:12px;color:#cd92dd;font-size:22px}
   .lumi-bulle .lumi-bulle-titre{font:700 21px Georgia,serif;color:#7938a1;margin:0}
   .lumi-bulle .lumi-bulle-sous{display:block;color:#9462aa;font-size:11px;margin:0 0 9px;font-weight:750}
@@ -13746,14 +13746,337 @@ ${url}
     const phrases = { nuit:`Chuuut, ${prenom}… je rêve déjà de nos prochaines aventures. 🌙 Mais j'ai gardé une petite étoile allumée pour toi.`, matin:`Bonjour ${prenom} ! ☀️ Je viens de réveiller mes cristaux… et mon chocolat chaud est prêt !`, danse:`Oh, ${prenom} ! 🎶 J'ai mis ma musique préférée. Tu viens danser un peu avec moi ?`, soir:`Bonsoir ${prenom} ! 📖 Je lis un grimoire plein de souvenirs enchantés. Tu crois qu'on devrait écrire le tien ?`, jour:`Coucou ${prenom} ! ✨ J'ai une énergie incroyable aujourd'hui. On part à l'aventure ?` };
     return phrases[etat.forme] || phrases.jour;
   }
+  const univers = {
+  "quiz": [
+    [
+      "Qui a un caméléon nommé Pascal ?",
+      "Raiponce",
+      "Belle",
+      "Vaiana"
+    ],
+    [
+      "Qui rêve d’ouvrir son restaurant à La Nouvelle-Orléans ?",
+      "Tiana",
+      "Ariel",
+      "Aurore"
+    ],
+    [
+      "Qui a pour compagnon le singe Abu ?",
+      "Aladdin",
+      "Peter Pan",
+      "Kristoff"
+    ],
+    [
+      "Qui collectionne les objets venus de la surface ?",
+      "Ariel",
+      "Elsa",
+      "Jasmine"
+    ],
+    [
+      "Qui habite dans la maison appelée Casita ?",
+      "Mirabel",
+      "Cendrillon",
+      "Anna"
+    ],
+    [
+      "Qui fait partie des gardiens de l’espace ?",
+      "Buzz l’Éclair",
+      "Woody",
+      "Olaf"
+    ],
+    [
+      "Qui voyage avec un parapluie à tête de perroquet ?",
+      "Mary Poppins",
+      "Alice",
+      "Belle"
+    ],
+    [
+      "Qui poursuit un lapin blanc pressé ?",
+      "Alice",
+      "Aurore",
+      "Mérida"
+    ],
+    [
+      "Qui a un renne nommé Sven pour meilleur ami ?",
+      "Kristoff",
+      "Flynn Rider",
+      "Aladdin"
+    ],
+    [
+      "Qui s’appelle aussi Expérience 626 ?",
+      "Stitch",
+      "Olaf",
+      "Buzz l’Éclair"
+    ],
+    [
+      "Qui est le shérif des jouets d’Andy ?",
+      "Woody",
+      "Peter Pan",
+      "Jack Skellington"
+    ],
+    [
+      "Qui veut rendre son cœur à Te Fiti ?",
+      "Vaiana",
+      "Ariel",
+      "Tiana"
+    ],
+    [
+      "Qui reçoit une immense bibliothèque en cadeau ?",
+      "Belle",
+      "Jasmine",
+      "Raiponce"
+    ],
+    [
+      "Qui vit au pays imaginaire ?",
+      "Peter Pan",
+      "Stitch",
+      "Génie"
+    ],
+    [
+      "Qui a pour tigre Rajah ?",
+      "Jasmine",
+      "Mérida",
+      "Mirabel"
+    ],
+    [
+      "Qui rêve de découvrir l’été malgré son corps de neige ?",
+      "Olaf",
+      "Elsa",
+      "Anna"
+    ]
+  ],
+  "situations": [
+    [
+      "Un enfant te demande où sont tes pouvoirs.",
+      "« Ici, ils fonctionnent avec les mains de toute la salle. Tu veux m’aider à inventer le geste ? »"
+    ],
+    [
+      "Deux enfants veulent mener la danse.",
+      "Confie le premier geste à l’un et le second à l’autre. Enchaîne les deux pour créer leur chorégraphie."
+    ],
+    [
+      "Un enfant te dit qu’il connaît la fin de ton histoire.",
+      "Propose-lui de choisir le bruitage du grand final sans dévoiler la surprise."
+    ],
+    [
+      "La personne fêtée ne veut pas passer devant.",
+      "Propose de lancer le jeu depuis sa place ou de laisser le groupe commencer."
+    ],
+    [
+      "Un enfant te reconnaît sous ton costume.",
+      "Accueille sa remarque avec un sourire et invite-le à jouer avec toi sans lui demander de garder un secret."
+    ],
+    [
+      "La musique s’arrête en pleine danse.",
+      "Transforme la pause en jeu de statues. Reprends le rythme en frappant des mains."
+    ],
+    [
+      "Un enfant a peur de la mascotte.",
+      "Garde tes distances et laisse-le observer auprès de son adulte. Laisse la famille décider de la suite."
+    ],
+    [
+      "Le groupe attend pendant les photos.",
+      "Propose aux enfants d’inventer une pose commune pour la prochaine photo."
+    ]
+  ],
+  "missions": [
+    "Repère une personne discrète et propose-lui un rôle qu’elle peut faire depuis sa place.",
+    "Apprends un geste à un collègue et reprenez-le ensemble au final.",
+    "Demande à un enfant d’inventer le mot magique du jour.",
+    "Choisis un détail du décor et glisse-le dans ton histoire.",
+    "Remercie quelqu’un pour une petite chose passée inaperçue.",
+    "Trouve une façon de faire participer le groupe sans parler.",
+    "Prépare une sortie de personnage aussi soignée que ton entrée.",
+    "Avant de repartir, demande à un collègue quel moment il a préféré."
+  ],
+  "mots": [
+    "Tu sais mettre les enfants en confiance. 💜",
+    "Merci pour ton coup de main en coulisses !",
+    "Ta bonne humeur a changé ma journée. ☀️",
+    "J’adore partager la scène avec toi !",
+    "Tu remarques les détails qui font toute la différence.",
+    "Merci de m’avoir écouté et encouragé."
+  ]
+};
+  Object.assign(messagesCompagnons,{
+  "lumi": [
+    "Lumio m’a demandé de trier les paillettes par couleur. Ça fait trois heures que je sépare le rose du rose un peu plus rose.",
+    "J’ai glissé une étoile dans le sac de Lumio. Il cherche encore pourquoi son goûter brille.",
+    "Lumio m’a prêté sa boussole. Elle pointe toujours vers les biscuits. C’est joli, la confiance.",
+    "J’ai promis à Lumio de voyager léger. Une seule valise de rêves, ça compte ?",
+    "Lumio m’a appris à siffler. Pour l’instant, je fais surtout du vent.",
+    "J’ai recousu la cape de Lumio. J’espère qu’il aime les petits cœurs."
+  ],
+  "lumio": [
+    "Lumi a dit « juste une pincée de paillettes ». J’ai sorti l’aspirateur.",
+    "J’ai demandé à Lumi un itinéraire précis. Elle m’a dessiné un arc-en-ciel.",
+    "Lumi a baptisé chaque confetti. On attend encore que Gérard veuille bien rentrer.",
+    "Lumi m’a confié la garde du goûter. J’ai vérifié les biscuits. Tous. Un par un.",
+    "J’ai défié Lumi à cache-cache. Elle brille dans le noir. Victoire facile.",
+    "Lumi a customisé ma cape. Je suis désormais le chevalier des petits cœurs."
+  ],
+  "cas": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "anecdotes": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15
+  ],
+  "pepI": [
+    "Garde un instant pour regarder les sourires autour de toi.",
+    "Je glisse un peu de courage dans ta poche.",
+    "Prends le temps de savourer ton entrée.",
+    "Je t’envoie une pluie d’étoiles pour cette aventure."
+  ],
+  "pepO": [
+    "Épaules détendues, regard au loin. À toi de jouer !",
+    "Le trac ? C’est juste ton moteur qui chauffe.",
+    "Fais équipe avec les autres, même les héros ont des renforts.",
+    "J’ai vérifié ton superpouvoir. Il fonctionne toujours !"
+  ],
+  "salutI": [
+    "j’ai trouvé une étoile qui riait. Tu lui as raconté quoi ?",
+    "je garde une petite place pour ton prochain rêve.",
+    "tu crois qu’on peut mettre un fou rire en bocal ?",
+    "j’ai mis un marque-page à ton chapitre préféré.",
+    "j’ai semé des paillettes pour retrouver mon chemin. Il y en a partout…"
+  ],
+  "salutO": [
+    "j’ai un plan. Il manque juste le début et la fin.",
+    "ma cape est repassée. Enfin, du côté visible.",
+    "on parie que je peux faire une révérence sans tomber ?",
+    "je viens de battre mon record de vitesse en chaussettes.",
+    "on m’a confié les clés du château. Tu les as vues ?"
+  ]
+});
+  function atelier(action,etat){
+ const me=lumiMe(), nom=me?.prenom||"toi", {jour}=lumiBruxelles(), o=lumiCompagnon()==="lumio", ami=o?"Lumio":"Lumi";
+ const key="fk-etoile:"+ (DEMO?demoMe:currentUser?.id)+":";
+ const lire=k=>{try{return localStorage.getItem(key+k)||""}catch{return ""}};
+ const noter=(k,v)=>{try{localStorage.setItem(key+k,v)}catch{}};
+ const daily=(arr)=>arr[Math.floor(Date.parse(jour)/86400000)%arr.length];
+ const btn=(k,label)=>`<button type="button" data-lumi-action="${esc(k)}">${esc(label)}</button>`;
+ const texte=t=>`<p class="lumi-bulle-texte">${esc(t)}</p>`;
+ const liste=lumiMissions(), prochaines=liste.filter(x=>x.evenement.date>=jour), passe=liste.filter(x=>x.evenement.date<jour&&x.evenement.type_evenement==="animation"&&x.evenement.statut==="termine");
+ const fiches=prochaines.map(x=>ficheDe(lumiPersonnagePour(x.role)||x.role)).filter(Boolean);
+ const boite=$("lumiBulle");
+ let titre=ami, html="", actions="", suite=null;
+ const menu=[["mission","🎯 Mission du jour"],["role","🎭 Mon personnage"],["situation","💭 Et si…"],["quiz","🧩 Quiz du jour"],["fait","📖 Le savais-tu ?"],["coffre","🎁 Coffre du jour"],["badges","🏅 Mes exploits"],["memoire","📸 Souvenir"],["mot","💜 Poussière de fée"]];
+ const humeur=o?{matin:"Prêt à décoller",nuit:"En mode furtif",jour:"Explorateur",soir:"En vadrouille",danse:"Roi du rythme"}:{matin:"Encore rêveuse",nuit:"Dans les étoiles",jour:"Curieuse",soir:"Le nez dans les livres",danse:"D’humeur dansante"};
+ const active=menu.find(([k])=>action.split("-")[0]===k);
+ if(active) titre=active[1];
+ if(action==="plus"){
+   html=texte(o?"À toi de choisir la prochaine expédition !":"Quelle page de mon grimoire veux-tu ouvrir ?");
+   actions=menu.map(x=>btn(...x)).join("");
+ }else if(action==="mission"){
+   if(lire("mission")===jour) html=texte("⭐ Mission accomplie ! Rendez-vous demain.");
+   else {html=texte(daily(univers.missions));actions=btn("mission-ok","✓ Mission accomplie")}
+ }else if(action==="mission-ok"){
+   noter("mission",jour);html=texte(o?"Bien joué ! Même pas besoin de cape.":"Une étoile de plus dans ton ciel ! ✨");
+ }else if(action==="role"){
+   const f=fiches[0];
+   if(f){const conseils=[f.conseil,f.voix,f.posture,f.personnalite].filter(Boolean);if(!conseils.length)conseils.push(tirerMessageFantasy("conseil",me));html=texte(f.nom+"\n"+daily(conseils))}
+   else html=texte("Je n’ai trouvé aucune fiche pour tes prochains rôles. Voici une astuce pour toute l’équipe.\n"+tirerMessageFantasy("conseil",me));
+ }else if(action.startsWith("situation")){
+   const n=action.includes("-")?Number(action.split("-")[1]):tirerMessageFantasy("cas",me);
+   const [q,r]=univers.situations[n];html=texte(q)+(action.includes("-")?texte(r):"");actions=action.includes("-")?btn("situation","Autre situation"):btn("situation-"+n,"Voir une idée");
+ }else if(action.startsWith("quiz")){
+   const q=daily(univers.quiz), solution=q[1], choix=q.slice(1).sort((a,b)=>a.localeCompare(b,"fr"));
+   html=texte(q[0]);let rep=lire("quiz")===jour?lire("reponse"):"";
+   if(!rep && action.includes("-")){rep=choix[Number(action.split("-")[1])];noter("reponse",rep);noter("quiz",jour);if(rep===solution)noter("savant","oui")}
+   if(rep) html+=texte(rep===solution?"⭐ Bravo, c’est bien "+solution+" !":"Tu as choisi "+rep+". La réponse était "+solution+".");
+   else actions=choix.map((c,i)=>btn("quiz-"+i,c)).join("");
+ }else if(action==="fait"){
+   const f=fichesGuide().filter(x=>x.vie||x.personnalite);
+   const i=Number(lire("anecdote")||0)%Math.max(1,f.length);
+   if(f.length){noter("anecdote",String(i+1));html=texte(f[i].nom+"\n"+(f[i].vie||f[i].personnalite))}
+   else html=texte("Le guide des personnages est indisponible.");actions=btn("fait","Encore une anecdote");
+ }else if(action==="coffre"){
+   const objets=["🪶 Plume de conteuse","🗝️ Clé des coulisses","🧭 Boussole enchantée","🪄 Baguette étoilée","👑 Couronne de lune","🎻 Violon des fées","🦋 Papillon de cristal","💎 Diamant des rêves"];
+   const objet=daily(objets), deja=lire("coffre")===jour;
+   noter("coffre",jour);noter("objet"+objets.indexOf(objet),objet);
+   html=texte((deja?"Ton trésor du jour":"Nouveau trésor dans ta collection")+" ✨\n"+objet);actions=btn("badges","Voir ma collection");
+ }else if(action==="badges"){
+   const n=passe.length, roles=new Set(passe.map(x=>lumiPersonnagePour(x.role)).filter(Boolean));
+   const b=[[n>=1,"Premier anniversaire animé"],[n>=10,"10 anniversaires"],[n>=50,"50 anniversaires"],[roles.size>=3,"3 personnages différents"],[lire("mission"),"Première mission"],[lire("savant"),"As du quiz"]];
+   const objets=Array.from({length:8},(_,i)=>lire("objet"+i)).filter(Boolean);
+   html=texte(n+" animation(s) terminée(s) dans ton agenda\n"+b.map(([ok,t])=>(ok?"🏅 ":"🔒 ")+t).join("\n"))+texte("Trésors sur cet appareil · "+objets.length+"/8\n"+objets.join("\n"));
+ }else if(action==="memoire"){
+   html='<div id="lumiMemoire">Je feuillette ton grimoire…</div>';
+   const email=grimoireMe();
+   suite=async el=>{
+     let rows=[];
+     try{ rows=(await grimoireStore.list()).filter(r=>r.membre_email===email&&r.statut==="publie") }catch{}
+     const all=[...rows,...souvenirsAutomatiques(email)];
+     if(!all.length){el.textContent="Aucun souvenir disponible pour le moment.";return}
+     const i=Number(lire("memoire")||0)%all.length,r=all[i];noter("memoire",String(i+1));
+     el.innerHTML=texte([r.titre,r.texte].filter(Boolean).join("\n"));
+     if(r.photo_path)try{const url=await grimoireStore.url(r.photo_path);if(url)el.insertAdjacentHTML("beforeend",`<img style="max-width:100%;border-radius:12px" alt="Photo du souvenir" src="${esc(url)}">`)}catch{}
+   };actions=btn("memoire","Autre souvenir");
+ }else if(action==="mot"){
+   const autres=members.filter(m=>m.email&&m.id!==me?.id);
+   if(DEMO||!me||!autres.length)html=texte("Disponible avec un compte de la team connecté.");
+   else {
+    html=`<label>Pour qui ?<select id="lumiDest" style="width:100%"><option value="">Choisir un collègue</option>${autres.map(m=>`<option value="${esc(m.id)}">${esc([m.prenom,m.nom].filter(Boolean).join(" "))}</option>`).join("")}</select></label><p>Choisis ton petit mot</p>`+univers.mots.map((x,i)=>`<label style="display:block;padding:5px"><input style="width:auto" type="radio" name="lumiMot" value="${i+1}"> ${esc(x)}</label>`).join("");
+    actions=btn("envoi","💜 Envoyer dans sa cloche");
+   }
+ }else{
+   const vue=Number(lire("vue")||0)+1;
+   let t;
+   if(action==="bonjour")noter("vue",String(vue));
+   if(action==="bonjour"&&etat.forme!=="anniversaire"&&!etat.role&&vue%5===0)t=tirerMessageFantasy(o?"lumio":"lumi",me);
+   else if(action==="bonjour"&&etat.forme!=="anniversaire"&&etat.role)t=(o?`En piste, ${nom} ! 🎭 ${etat.role} au programme. `:`Je t’ai gardé une étoile pour aujourd’hui, ${nom}. ✨ ${etat.role} au programme. `)+tirerMessageFantasy(o?"pepO":"pepI",me);
+   else if(action==="bonjour"&&etat.forme!=="anniversaire"&&vue%2===0)t=nom+", "+tirerMessageFantasy(o?"salutO":"salutI",me);
+   else if(action==="avenir"&&o)t=prochaines.length?"Cap sur le "+fmtLong(prochaines[0].evenement.date)+(prochaines[0].role?" · "+prochaines[0].role:"")+". Je prends la boussole !":"Rien en vue dans ton agenda. Je laisse la cape au vestiaire !";
+   else if(action==="defi"||action==="conseil"||action==="prediction")t=(o?{defi:"Cap ou pas cap ? 🎲",conseil:"Mon truc de terrain 💡",prediction:"Mon radar à surprises 🔮"}:{defi:"Un petit défi pour toi 🎲",conseil:"Dans mon carnet de fée 💡",prediction:"Je lis dans les étoiles 🔮"})[action]+"\n"+tirerMessageFantasy(action,me);
+   else t=texteDeLumi(action,etat);
+   if(action==="bonjour"&&etat.forme!=="anniversaire"&&liste.filter(x=>x.evenement.date===jour).length>1)t+="\n"+(o?"Grosse journée ! On avance une aventure à la fois.":"Ton agenda est bien rempli. Garde aussi un petit moment pour toi. 💜");
+   html=texte(t);
+   actions=btn("prediction","🔮 Prédiction")+btn("defi","🎲 Défi secret")+btn("conseil","💡 Conseil")+btn("avenir","🎭 Ma prochaine aventure")+btn("plus","✨ Découvrir");
+ }
+ if(action==="plus"||active)actions+=btn(active?"plus":"bonjour","‹ Retour");
+ boite.innerHTML=`<button type="button" class="lumi-bulle-fermer" data-lumi-close aria-label="Fermer">✕</button><b class="lumi-bulle-titre" style="display:block;padding-right:24px">${esc(titre)}</b><span class="lumi-bulle-sous">${esc(ami)} · ${esc(etat.forme==="anniversaire"?"En fête":etat.role?"En coulisses":humeur[etat.forme]||"En aventure")}</span>${html}<div class="lumi-bulle-actions">${actions}</div>`;
+ boite.scrollTop=0;boite.classList.remove("hidden");
+ if(suite)suite($("lumiMemoire"));
+}
+  async function envoyerPoussiere(){
+    const dest=$("lumiDest"), choix=$("lumiBulle").querySelector("input[name=lumiMot]:checked");
+    if(!dest?.value||!choix)return toast("Choisis un collègue et un petit mot.");
+    if(!confirm("Envoyer ce compliment à "+dest.selectedOptions[0].textContent+" avec ton prénom ?"))return;
+    const bouton=$("lumiBulle").querySelector('[data-lumi-action="envoi"]');
+    bouton.disabled=true;
+    try{
+      const {data,error}=await sb.rpc("fk_poussiere",{p_dest:dest.value,p_choix:Number(choix.value)});
+      if(error)throw error;
+      if(dest.isConnected)parlerAvecLumi("plus");
+      toast(data?"💜 Petit mot déposé dans sa cloche !":"Tu as déjà envoyé un mot à cette personne aujourd’hui.");
+    }catch{toast("Envoi non confirmé. Vérifie ta connexion et réessaie.")}
+    finally{bouton.disabled=false}
+  }
   function parlerAvecLumi(action = "bonjour") {
-    majLumi(); const etat = lumiEtat(), texte = texteDeLumi(action, etat), estLumio = lumiCompagnon() === "lumio";
-    const titre = estLumio ? (etat.costume ? `Lumio t'encourage pour ${etat.costume}` : "Lumio ✨") : etat.titre;
-    $("lumiBulle").innerHTML = `<button type="button" class="lumi-bulle-fermer" data-lumi-close aria-label="Fermer">✕</button>
-      <b class="lumi-bulle-titre">${etat.emoji} ${esc(titre)}</b><span class="lumi-bulle-sous">Ton étoile Fantasy ✦</span>
-      <p class="lumi-bulle-texte">${esc(texte)}</p>
-      <div class="lumi-bulle-actions"><button type="button" data-lumi-action="prediction">🔮 Prédiction</button><button type="button" data-lumi-action="defi">🎲 Défi secret</button><button type="button" data-lumi-action="conseil">💡 Conseil</button><button type="button" data-lumi-action="avenir">🎭 Ma prochaine aventure</button></div>`;
-    $("lumiBulle").classList.remove("hidden");
+    if(action==="envoi")return envoyerPoussiere();
+    majLumi(); atelier(action,lumiEtat());
     if (action === "bonjour" || action === "prediction") { const r = $("lumiBuddy").getBoundingClientRect(); magicBurst(r.left + r.width / 2, r.top); }
   }
   $("lumiBuddy").onclick = () => $("lumiBulle").classList.contains("hidden") ? parlerAvecLumi() : $("lumiBulle").classList.add("hidden");
