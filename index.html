@@ -9022,6 +9022,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("evtsBody").innerHTML = l.length ? l.map(e => {
       const fini = e.statut === "termine" || e.date < todayISO();
       return `<div class="mine-head" style="margin-bottom:10px"><b>${esc(e.titre || "Événement")}</b><br><small style="text-transform:capitalize">${esc(fmtLong(e.date))}${e.heure_debut ? " · " + hhmm(e.heure_debut) : ""}</small><br>${fini ? (()=>{const p=placesDispo(e);return p?`<span class="evt-places">🎟️ ${p.reservees}/${p.capacite} places réservées</span>`:`<span class="hint">🎟️ Réservations : actualisation…</span>`;})() : placesResume(e)}
+      ${isResp()&&!estNM(e)?`<button type="button" class="btn ghost" style="width:100%;margin-top:10px" data-qt="achat" data-id="${esc(e.id)}">🧾 Ajouter un achat</button>`:""}
       ${fini ? grille(e, ["resa","livre","caisse","bilan","retours","prep"]) + '<details><summary>Autres outils</summary>' + grille(e, ["montage","tourn","der","borne","fiche","dup"]) + '</details>' : grille(e, Object.keys(outils))}</div>`;
     }).join("")
       : `<p class="hint">${evtsPeriode==="passes"?"Aucun événement passé dans l’agenda.":"Aucun événement à venir dans l’agenda."}</p>`;
@@ -9040,7 +9041,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   $("evtsClose").onclick = closeEvts; $("evtsBg").addEventListener("click", (e) => { if (e.target.id === "evtsBg") closeEvts(); });
   $("evtsBody").addEventListener("click", (e) => {
     const b = e.target.closest("[data-qt]"); if (!b) return; const id = b.dataset.id, ev = events.find(x => String(x.id) === id); closeEvts();
-    ({ dup:()=>ouvrirFkDup(id), retours:()=>ouvrirFkRetour(id,ev?.date<todayISO()?"bilan":"materiel"), montage:()=>ouvrirFkMontage(id), prep:()=>ouvrirFkPrep(id), livre: () => ouvrirLivreEvenement(id), resa: () => openResa(id), caisse: () => openCaisse(id), tourn: () => openTournante(id), der: () => openDeroule(id), bilan: () => openBilan(id), borne: () => ouvrirBorne(ev), fiche: () => openForm(ev) })[b.dataset.qt]();
+    ({ dup:()=>ouvrirFkDup(id), retours:()=>ouvrirFkRetour(id,ev?.date<todayISO()?"bilan":"materiel"), montage:()=>ouvrirFkMontage(id), prep:()=>ouvrirFkPrep(id), livre: () => ouvrirLivreEvenement(id), resa: () => openResa(id), caisse: () => openCaisse(id), tourn: () => openTournante(id), der: () => openDeroule(id), bilan: () => openBilan(id), achat:()=>{if(ev&&isResp()&&!estNM(ev))openDep(null,ev.id)}, borne: () => ouvrirBorne(ev), fiche: () => openForm(ev) })[b.dataset.qt]();
   });
   $("gEvts").onclick = openEvts;
   $("gRegie").onclick = () => document.querySelector('.tab[data-view="regie"]')?.click();
