@@ -13715,7 +13715,7 @@ ${url}
     $("lumiToggle").textContent = lumiEstVisible() ? `🌙 Masquer ${nom}` : `✨ Faire revenir ${nom}`;
     document.querySelectorAll("[data-lumi-choix]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lumiChoix === compagnon)));
     if (!connecte) return;
-    const etat = lumiEtat(), img = $("lumiImage");
+    accessoireVie(); const etat = lumiEtat(), img = $("lumiImage");
     const titre = estLumio ? (etat.costume ? `Lumio t'encourage pour ${etat.costume}` : etat.forme === "nuit" ? "Lumio fait de beaux rêves" : etat.forme === "matin" ? "Lumio se réveille" : etat.forme === "soir" ? "Lumio et ses étoiles" : etat.forme === "anniversaire" ? "Lumio fait la fête !" : "Lumio est avec toi !") : etat.titre;
     $("lumiBuddy").dataset.lumiForme = estLumio ? "lumio" : etat.forme;
     $("lumiBuddy").style.setProperty("--lumi-effet", etat.couleur || "#f7c6ff");
@@ -13970,7 +13970,98 @@ ${url}
     "on m’a confié les clés du château. Tu les as vues ?"
   ]
 });
-  function atelier(action,etat){
+  const cleVie=()=> "fk-vie:"+(DEMO?demoMe:currentUser?.id||"local")+":";
+ function lireVie(k){try{return localStorage.getItem(cleVie()+k)||""}catch{return ""}}
+ function noterVie(k,v){try{localStorage.setItem(cleVie()+k,v)}catch{}}
+ function accessoireVie(){
+ const star=$("lumiBuddy").querySelector(".lumi-lueur");
+ if(star)star.textContent=["🎀","🌼","🎧","🎩","👑"][lireVie("style")]||"✦";
+ }
+ let touchesVie=[];
+ function salutVie(j,ami,liste,prenom){
+ const o=ami==="Lumio",old=lireVie("dernier"),diff=(Date.parse(j)-Date.parse(old))/86400000;
+ noterVie("dernier",j);
+ if(lumiBruxelles().heure<6||lumiBruxelles().heure>=22)noterVie("nuit","1");
+ if(!DEMO&&currentUser&&lireVie("visite")!==j){
+ const profil=cleVie();
+ (async()=>{try{const {data}=await sb.rpc("fk_compagnon",{action:"visite"});if(data&&profil===cleVie()){noterVie("debut",data.debut||"");noterVie("visite",j)}}catch{}})();
+ }
+ const debut=lireVie("debut"),ans=Number(j.slice(0,4))-Number(debut.slice(0,4));
+ if(debut&&debut.slice(5)===j.slice(5)&&ans>0&&lireVie("fete")!==j){noterVie("fete",j);return "🎉 "+ans+" an"+(ans>1?"s":"")+" dans la Team Fantasy ! Merci pour toutes ces aventures, "+prenom+" !"}
+ if(diff>=3)return o?"Après "+diff+" jours, j’allais lancer les recherches ! Content de te revoir 😄":"Tu m’as manqué, "+prenom+" ! J’ai gardé une étoile pour ton retour. 💜";
+ const date=j.slice(5),special={"01-01":"Bonne année ! Mon premier vœu, c’est une aventure avec toi. ✨","02-14":"Une pensée pour quelqu’un de la team ? Glisse-lui une poussière de fée. 💜","10-31":"J’ai entendu un fantôme en coulisses. C’était mon ventre. 🎃","12-24":"On laisse un biscuit au père Noël ? Je surveille le paquet. 🍪","12-25":"Joyeux Noël ! Mon cadeau préféré, c’est notre équipe. 🎄","12-31":"Dernier jour de l’année ! Ta capsule est prête à être ouverte. 💌"};
+ const saison=special[date]||(date.startsWith("12")?"J’ai essayé de décorer le sapin. Je suis coincé"+(o?"":"e")+" dans la guirlande. 🎄":/^(07|08)/.test(date)?"Soleil, vacances et paillettes… J’ai mis du sable dans mon grimoire. 🏖️":date.startsWith("10")?"J’ai préparé une potion d’Halloween. Elle a un goût de soupe au potiron. 🎃":"");
+ if(saison&&old!==j&&lireVie("saison")!==saison){noterVie("saison",saison);return saison}
+ if(old!==j){
+ const vus=new Set();
+ for(const x of [...liste].reverse()){
+ if(x.evenement.statut!=="termine"||x.evenement.date>=j)continue;
+ const role=lumiPersonnagePour(x.role);if(!role||vus.has(role))continue;vus.add(role);
+ if((Date.parse(j)-Date.parse(x.evenement.date))/86400000>=45&&lireVie("rappel:"+role)!==x.evenement.date){
+ noterVie("rappel:"+role,x.evenement.date);return "Tu te souviens de "+role+" le "+fmtLong(x.evenement.date)+" ? Ça fait un moment que je ne t’ai plus vu dans ce rôle ! 🎭"}
+ }}
+ return "";
+ }
+ const activitesVie=[["lien","💫 Notre amitié"],["bilan","📅 Mon bilan"],["equipe","🤝 Défi et étoile"],["mur","💜 Mur de gratitude"],["capsule","💌 Capsule temporelle"]];
+ function vieCompagnon(action,el){
+ const me=lumiMe(),jour=lumiBruxelles().jour, profil=cleVie(),mois=jour.slice(0,7);
+ const t=x=>`<p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(String(x))}</p>`;
+ const b=(id,label)=>`<button type="button" data-vie="${id}">${esc(label)}</button>`;
+ const d=new Date(jour+"T12:00Z");
+ const defis=["Faire découvrir à un collègue une astuce pour entrer dans son personnage.","Donner un coup de main à quelqu’un avant qu’il le demande.","Partager une idée de jeu qui fonctionne sans matériel.","Faire découvrir à la team une chanson pour s’échauffer.","Remercier une personne qui travaille dans l’ombre.","Inventer un geste de fin de spectacle avec un collègue.","Partager une réplique qui a fait rire les enfants.","Proposer une idée pour accueillir les enfants les plus timides."];
+ const defi=defis[Math.floor((Date.parse(jour)/86400000+3)/7)%defis.length];
+ const outils=(id,max,label)=>`<textarea aria-label="${label}" placeholder="${label}" style="width:100%;box-sizing:border-box;margin:6px 0" maxlength="${max}" rows="3"></textarea>`+b(id,label);
+ function afficher(x){
+ if(!el.isConnected||profil!==cleVie())return;
+ let h="";
+ if(action==="equipe"){
+ const n=x.coeur;
+ h=t(defi)+`<progress style="width:100%;accent-color:#974acc" value="${n}" max="5"></progress>`+t(`${n} participation${n===1?"":"s"} cette semaine · ${n>=5?"Objectif atteint !":"Objectif de 5 membres"}`)+(x.fait?t("Ta participation est comptée 💜"):b("defi","J’ai relevé le défi"))+"<hr>"+t(x.etoiles?.length?"🌟 "+(x.etoiles.length>1?"Étoiles":"Étoile")+" de la semaine\n"+x.etoiles.join(" · "):"🌟 La première étoile attend un compliment.")+t("Chaque collègue qui envoie une poussière de fée compte une fois par personne. Les petits mots restent privés.");
+ }else if(action==="mur"){
+ const rows=x.mur||[],mine=rows.find(y=>y.mien&&y.date===jour);
+ h=t("Visible par toute la team pendant 30 jours. Un mot par jour. Garde les infos des familles privées.")+outils("mur",240,mine?"Remplacer mon mot":"Publier mon merci")+(mine?b("supmur","Retirer mon mot"):"")+rows.map(r=>`<hr><b>${esc(r.nom)} · ${esc(fmtLong(r.date))}</b>`+t(r.texte)).join("");
+ }else if(action==="capsule"){
+ h=t("Une lettre privée à ton futur toi. Ouverture le 31 décembre "+jour.slice(0,4)+".")+(x.capsule?t("💌 Ta lettre est enregistrée.")+b("supcapsule","Supprimer ma lettre"):outils("capsule",1000,"Garder ma lettre"))+(x.ouvertes||[]).map(r=>`<hr><b>💌 ${r.an}</b>`+t(r.texte)).join("");
+ }else if(action==="lien"){
+ const seuils=[1,3,7,15,30],n=Number(x.visites),i=Math.max(0,seuils.filter(v=>v<=n).length-1);
+ h=t(["Première rencontre","Complices","Duo de choc","Inséparables","Amitié légendaire"][i]+" · "+n+" jour(s) de visite")+
+ t("Un jour compte dès que tu ouvres la bulle. Choisis l’accessoire affiché près de ton compagnon.")+
+ ["🎀 Ruban","🌼 Fleur","🎧 Casque","🎩 Chapeau","👑 Couronne"].map((a,j)=>n>=seuils[j]?b("style"+j,a):t("🔒 "+a+" · "+seuils[j]+" jours")).join("")+b("stylen","Sans accessoire");
+ const secrets=[[lireVie("triple"),"Chatouilleur d’étoiles"],[lireVie("nuit"),"Oiseau de nuit"],[n>=7,"Habitué du grimoire"],[lireVie("fait"),"Esprit d’équipe"],[lireVie("lettre"),"Gardien du temps"]];
+ h+="<hr><b>Badges secrets</b>"+t(secrets.map(([ok,label])=>ok?"🏅 "+label:"🔒 Mystère").join("\n"));
+ }else if(action==="bilan"){
+ const a=lumiMissions().filter(p=>p.evenement.statut==="termine"&&p.evenement.date<=jour);
+ h=[mois,new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()-1,1)).toISOString().slice(0,7)].map(m=>{
+ const l=a.filter(p=>p.evenement.date.startsWith(m)),roles=[...new Set(l.map(p=>p.role).filter(Boolean))];
+ return `<b>${esc(new Date(m+"-01T12:00Z").toLocaleDateString("fr-BE",{month:"long",year:"numeric"}))}</b>`+t(l.length+" activités terminées dont "+l.filter(p=>p.evenement.type_evenement==="animation").length+" animations"+(roles.length?"\n"+roles.join(" · "):""));
+ }).join("")+t("D’après ton agenda. Ta date d’arrivée reste privée.")+`<input type="date" aria-label="Arrivée dans la team" value="${esc(x.debut||"")}" max="${jour}" style="width:100%">`+b("arrivee","Enregistrer ma date")+(x.debut?b("suparrivee","Effacer ma date"):"");
+ }
+ el.innerHTML=h;
+ }
+ async function requete(a="visite",v=""){
+ if(DEMO||!me||!sb){el.textContent="Connecte-toi avec ton compte de la team pour ouvrir cette rubrique.";return}
+ try{
+ const {data,error}=await sb.rpc("fk_compagnon",{action:a,valeur:v});
+ if(error||!data)throw Error();
+ if(profil!==cleVie())return;
+ noterVie("debut",data.debut||"");noterVie("visite",jour);if(data.fait)noterVie("fait","1");if(data.capsule)noterVie("lettre","1");
+ afficher(data);
+ }catch{if(el.isConnected){if(a==="visite")el.textContent="Connexion indisponible. Réessaie dans un instant.";else toast("Action non confirmée. Vérifie ta connexion et les données saisies.")}}
+ }
+ el.onclick=async e=>{
+ const button=e.target.closest("[data-vie]");if(!button||profil!==cleVie())return;
+ const id=button.dataset.vie;
+ if(id.startsWith("style")){noterVie("style",id.slice(5));accessoireVie();toast("Accessoire mis à jour");return}
+ const val=el.querySelector("textarea,input")?.value.trim()||"";
+ if(id.startsWith("sup")){if(!confirm("Confirmer la suppression ?"))return}
+ else if(id!=="defi"&&!val)return toast("Complète le champ avant de continuer.");
+ if(id==="mur"&&!confirm("Publier ce message avec ton prénom auprès de toute la team ?"))return;
+ button.disabled=true;
+ try{await (id.startsWith("sup")?requete("effacer",id.slice(3)):requete(id,val))}finally{button.disabled=false}
+ };
+ return requete();
+}
+ function atelier(action,etat){
  const me=lumiMe(), nom=me?.prenom||"toi", {jour}=lumiBruxelles(), o=lumiCompagnon()==="lumio", ami=o?"Lumio":"Lumi";
  const key="fk-etoile:"+ (DEMO?demoMe:currentUser?.id)+":";
  const lire=k=>{try{return localStorage.getItem(key+k)||""}catch{return ""}};
@@ -13982,11 +14073,14 @@ ${url}
  const fiches=prochaines.map(x=>ficheDe(lumiPersonnagePour(x.role)||x.role)).filter(Boolean);
  const boite=$("lumiBulle");
  let titre=ami, html="", actions="", suite=null;
- const menu=[["mission","🎯 Mission du jour"],["role","🎭 Mon personnage"],["situation","💭 Et si…"],["quiz","🧩 Quiz du jour"],["fait","📖 Le savais-tu ?"],["coffre","🎁 Coffre du jour"],["badges","🏅 Mes exploits"],["memoire","📸 Souvenir"],["mot","💜 Poussière de fée"]];
+ const menu=[...activitesVie,["mission","🎯 Mission du jour"],["role","🎭 Mon personnage"],["situation","💭 Et si…"],["quiz","🧩 Quiz du jour"],["fait","📖 Le savais-tu ?"],["coffre","🎁 Coffre du jour"],["badges","🏅 Mes exploits"],["memoire","📸 Souvenir"],["mot","💜 Poussière de fée"]];
  const humeur=o?{matin:"Prêt à décoller",nuit:"En mode furtif",jour:"Explorateur",soir:"En vadrouille",danse:"Roi du rythme"}:{matin:"Encore rêveuse",nuit:"Dans les étoiles",jour:"Curieuse",soir:"Le nez dans les livres",danse:"D’humeur dansante"};
  const active=menu.find(([k])=>action.split("-")[0]===k);
  if(active) titre=active[1];
- if(action==="plus"){
+ if(activitesVie.some(([id])=>id===action)){
+   html='<div id="vieCompagnon" style="line-height:1.55;font-size:14px;overflow-wrap:anywhere">Un instant…</div>';
+   suite=()=>vieCompagnon(action,$("vieCompagnon"));
+ }else if(action==="plus"){
    html=texte(o?"À toi de choisir la prochaine expédition !":"Quelle page de mon grimoire veux-tu ouvrir ?");
    actions=menu.map(x=>btn(...x)).join("");
  }else if(action==="mission"){
@@ -14052,6 +14146,11 @@ ${url}
    else if(action==="defi"||action==="conseil"||action==="prediction")t=(o?{defi:"Cap ou pas cap ? 🎲",conseil:"Mon truc de terrain 💡",prediction:"Mon radar à surprises 🔮"}:{defi:"Un petit défi pour toi 🎲",conseil:"Dans mon carnet de fée 💡",prediction:"Je lis dans les étoiles 🔮"})[action]+"\n"+tirerMessageFantasy(action,me);
    else t=texteDeLumi(action,etat);
    if(action==="bonjour"&&etat.forme!=="anniversaire"&&liste.filter(x=>x.evenement.date===jour).length>1)t+="\n"+(o?"Grosse journée ! On avance une aventure à la fois.":"Ton agenda est bien rempli. Garde aussi un petit moment pour toi. 💜");
+   if(action==="bonjour"){
+     const perso=salutVie(jour,ami,liste,nom);
+     if(perso)t=etat.role||etat.forme==="anniversaire"?t+"\n"+perso:perso;
+   }
+   if(action==="chatouille")t=o?"Hé ! C’est un bouton ou un cours de claquettes ? 😂":"Hihi ! Doucement, tu vas faire tomber mes paillettes ! ✨";
    html=texte(t);
    actions=btn("prediction","🔮 Prédiction")+btn("defi","🎲 Défi secret")+btn("conseil","💡 Conseil")+btn("avenir","🎭 Ma prochaine aventure")+btn("plus","✨ Découvrir");
  }
@@ -14079,7 +14178,13 @@ ${url}
     majLumi(); atelier(action,lumiEtat());
     if (action === "bonjour" || action === "prediction") { const r = $("lumiBuddy").getBoundingClientRect(); magicBurst(r.left + r.width / 2, r.top); }
   }
-  $("lumiBuddy").onclick = () => $("lumiBulle").classList.contains("hidden") ? parlerAvecLumi() : $("lumiBulle").classList.add("hidden");
+  $("lumiBuddy").onclick = () => {
+    const maintenant=Date.now();
+    touchesVie=touchesVie.filter(t=>maintenant-t<1400);touchesVie.push(maintenant);
+    if(touchesVie.length===3){touchesVie=[];noterVie("triple","1");parlerAvecLumi("chatouille");return}
+    if($("lumiBulle").classList.contains("hidden"))parlerAvecLumi();
+    else $("lumiBulle").classList.add("hidden");
+  };
   $("lumiBulle").addEventListener("click", e => {
     const action = e.target.closest("[data-lumi-action]"); if (action) parlerAvecLumi(action.dataset.lumiAction);
     if (e.target.closest("[data-lumi-close]")) $("lumiBulle").classList.add("hidden");
