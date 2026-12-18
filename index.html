@@ -2292,7 +2292,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     <div id="evtTools" class="hidden">
       <div class="evt-tools-t" id="evtToolsTitre">🎪 Outils de l'événement</div>
       <button type="button" class="btn primary" id="evtRegieDirect" style="width:100%;margin-bottom:8px">🎛️ Ouvrir la régie de cet événement</button>
-      <div class="evt-tiles"><button type="button" class="evt-tile" id="evtResa"><span>🎟️</span>Réservations & tables</button><button type="button" class="evt-tile" id="evtCaisse"><span>🛒</span>Caisse</button><button type="button" class="evt-tile" id="evtTourn"><span>🔄</span>Tournante</button><button type="button" class="evt-tile" id="evtLivre"><span>📖</span>Livre d’or</button><button type="button" class="evt-tile" id="evtDer"><span>📜</span>Déroulé</button><button type="button" class="evt-tile" id="evtBilan"><span>📊</span>Bilan</button><button type="button" class="evt-tile" id="evtBorne"><span>📟</span>Borne pointage</button><button type="button" class="evt-tile" id="evtDup"><span>📅</span>Jour suivant</button></div>
+      <div class="evt-tiles"><button type="button" class="evt-tile" id="evtResa"><span>🎟️</span>Réservations & tables</button><button type="button" class="evt-tile" id="evtCaisse"><span>🛒</span>Caisse</button><button type="button" class="evt-tile" id="evtTourn"><span>🔄</span>Tournante</button><button type="button" class="evt-tile" id="evtLivre"><span>📖</span>Livre d’or</button><button type="button" class="evt-tile" id="evtDer"><span>📜</span>Déroulé</button><button type="button" class="evt-tile" id="evtBilan"><span>💰</span>Comptabilité</button><button type="button" class="evt-tile" id="evtBorne"><span>📟</span>Borne pointage</button><button type="button" class="evt-tile" id="evtDup"><span>📅</span>Jour suivant</button></div>
     </div>
     <input type="hidden" id="equipe_detail" />
 
@@ -2926,7 +2926,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <div id="depCatErr" class="err" aria-live="polite"></div>
       <p class="hint" style="margin-bottom:0">Elle sera disponible pour tous tes prochains tickets.</p>
     </div>
-    <label for="depEv">Pour une animation ? (facultatif)</label>
+    <label for="depEv">Associer à une animation ou un événement</label>
     <select id="depEv"></select>
     <div id="depErr" class="err"></div>
     <div class="actions">
@@ -8932,7 +8932,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   $("gPaiesMonth").onchange=renderGestionPaies;
   $("gPaiesMember").onchange=renderGestionPaies;
   $("gPaiesClear").onclick=()=>{$("gPaiesMonth").value="";$("gPaiesMember").value="";renderGestionPaies();};
-  $("gPaiesBody").addEventListener("click",async e=>{
+  async function actionPaieEvent(e){
+    if(!isResp())return;
     const un=e.target.closest("[data-g-paie-id]"),tous=e.target.closest("[data-g-paie-tous]");
     if(!un&&!tous)return;
     let lignes=[],montant=0,prenom="";
@@ -8957,10 +8958,13 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     try {
       const resultat=await store.setPaid(lignes,paye);
       await reload();renderGestionPaies();
+      if(un&&$("bilanBody").contains(un)&&!$("bilanBg").classList.contains("hidden"))await openBilan($("bilanBody").dataset.ev);
       toast(resultat?.notifError?"⚠️ Paiement enregistré, mais notification non envoyée : "+resultat.notifError:paye?"✅ Paiement enregistré et membre prévenu":"↩ Paiement remis en attente");
       if (paye && !resultat?.notifError) celebrerMagie("Paiement enregistré !");
     }catch(err){toast("Erreur de paiement : "+(err.message||err));btn.disabled=false;}
-  });
+  }
+  $("gPaiesBody").addEventListener("click",actionPaieEvent);
+  $("bilanBody").addEventListener("click",actionPaieEvent);
   $("gFin").onclick = () => { $("simpleFinanceDetail").open=true; $("gFinT").scrollIntoView({ behavior: "smooth", block: "start" }); };
   $("gCaissePresta").onclick = ouvrirCaissePresta;
   $("gExport").onclick = () => { $("simpleFinanceDetail").open=true; $("expMonth").scrollIntoView({ behavior: "smooth", block: "center" }); };
@@ -13066,7 +13070,7 @@ ${url}
     const base = normName(baseTitre(ev0.titre)), d0 = parseISO(ev0.date);
     const groupe = events.filter(e => e.type_evenement === "evenement" && normName(baseTitre(e.titre)) === base && Math.abs(parseISO(e.date) - d0) <= 15 * 864e5);
     const main = groupe.find(e => !/montage|r[ée]p[ée]tition|g[ée]n[ée]rale/i.test(e.titre || "")) || ev0, ids = new Set(groupe.map(e => String(e.id)));
-    $("bilanBody").innerHTML = `<h2>📊 Bilan · ${esc(baseTitre(main.titre))}</h2><p class="hint">Calcul…</p>`; $("bilanBg").classList.remove("hidden"); document.body.style.overflow = "hidden";
+    $("bilanBody").innerHTML = `<h2>💰 Comptabilité · ${esc(baseTitre(main.titre))}</h2><p class="hint">Calcul…</p>`; $("bilanBg").classList.remove("hidden"); document.body.style.overflow = "hidden";
     let R = [], V = [], lectureIncomplete=false;
     for (const e of groupe) { try { R = R.concat(await resaStore.list(e.id)); } catch (err) {lectureIncomplete=true;} try { V = V.concat(await caisseStore.ventes(e.id)); } catch (err) {lectureIncomplete=true;} }
     // 🎟️ réservations
@@ -13092,7 +13096,7 @@ ${url}
     const futur=main.date>=todayISO()&&main.statut!=="termine"&&main.statut!=="annule"&&!estNM(main);
     const manque=r2(Math.max(0,sorties-entrees-reste)), tarif=prixPlace(main), estimation=r2(entrees+reste-sorties);
     const placesEnPlus=tarif>0?Math.ceil(manque/tarif):null;
-    $("bilanBody").innerHTML = `<h2>📊 Bilan · ${esc(baseTitre(main.titre))}</h2>
+    $("bilanBody").innerHTML = `<h2>💰 Comptabilité · ${esc(baseTitre(main.titre))}</h2>
       <p class="hint" style="margin-top:0">${groupe.map(e => `${parseISO(e.date).toLocaleDateString("fr-BE", { weekday: "short", day: "numeric", month: "short" })} ${/montage/i.test(e.titre) ? "(montage)" : ""}`).join(" · ")}</p>
       <div class="resa-kpis"><div><b style="color:${res >= 0 ? "#17714f" : "#b4123c"}">${euro(res)}</b><small>résultat (encaissé − dépenses − équipe)</small>${entrees>0 ? `<small>Marge sur encaissements · ${(100*res/entrees).toLocaleString("fr-BE",{maximumFractionDigits:1})} %</small>` : ""}</div>
         ${reste ? `<div><b style="color:#b4123c">${euro(reste)}</b><small>💰 encore à réclamer</small></div>` : ""}<div><b>${presents}/${places}</b><small>présents / places${bebes ? ` + ${bebes} bébé${bebes > 1 ? "s" : ""}` : ""}</small></div></div>
@@ -13108,9 +13112,36 @@ ${url}
         const compte = r2(COUPURES.reduce((t, x) => t + x * (+c.comptage[x] || 0), 0)), cashV = Vok.filter(v => v.mode === "cash").reduce((t, v) => t + +v.total, 0);
         const cashA = c.accueil !== false ? R.filter(r => r.mode_paiement === "cash").reduce((t, r) => t + (+r.paye_jour || 0), 0) : 0, ec = r2(compte - (+c.fond + cashV + cashA));
         return `<div class="panel"><h3>💶 Clôture de caisse</h3>${ligne("Compté à la fin", euro(compte))}${ligne("Écart", Math.abs(ec) < 0.005 ? "✅ juste" : (ec > 0 ? "+" : "") + euro(ec), Math.abs(ec) < 0.005 ? "color:#17714f" : "color:#b4123c")}</div>`; })()}
-      <div class="panel"><h3>🧾 Dépenses liées</h3>${dep.length ? dep.map(d => ligne(`${esc(d.description || CATS[d.categorie]?.[1] || "Achat")} <small>${esc(CATS[d.categorie]?.[1] || "")}</small>`, euro(+d.montant))).join("") : `<p class="hint">Aucun achat lié à cet événement (liez un ticket à l'événement dans 🧾 Achats).</p>`}${dep.length ? ligne("<b>Total</b>", euro(depTot)) : ""}</div>
+      <div class="panel" id="achatsEvenement"><h3>🧾 Achats et dépenses · ${euro(depTot)}</h3>
+      <button type="button" class="btn primary" data-achat-evt>＋ Ajouter un achat</button>
+      <p class="hint">Achat associé à ${esc(ev0.titre||"cet événement")} · ${esc(fmtLong(ev0.date))}. Le même ticket figure dans les finances générales.</p>
+      ${tickets(dep).map(ligneTicket).join("")||'<p class="hint">Aucun ticket associé.</p>'}</div>
       <div class="panel"><h3>👛 Équipe</h3>${ligne("Prestations", euro(prest))}${ligne("Déplacements (km, parking, billets)", euro(depl))}</div>
-      <p class="hint">Chaque partie reste séparée dans la compta (réservations, caisse, dépenses) ; ce bilan est juste une vue d'ensemble.</p>`;
+      <div class="panel"><h3>👥 Paiements et déplacements</h3>
+      ${groupe.map(e=>`<button type="button" class="sig" data-fin-event="${esc(e.id)}">✏️ Paie et km · ${esc(e.titre||fmtLong(e.date))}</button>
+      ${(e.paies||[]).map(p=>ligne(esc(p.prenom)+"<br><small>"+euro(+p.prestation||0)+" + "+euro(+p.deplacement||0)+" de déplacement</small>",euro(totPaie(p))+(e.date<=todayISO()&&["confirme","termine"].includes(e.statut)&&totPaie(p)>0?`<br><button type="button" class="sig" data-g-paie-id="${esc(e.id)}" data-g-paie-nom="${esc(p.prenom)}" data-g-paie-to="${p.paye?0:1}">${p.paye?"✅ Payé · annuler":"Marquer payé"}</button>`:""))).join("")}`).join("")}
+      <p class="hint">Valider un paiement prévient le membre. Aucun virement n’est effectué.</p>
+      <div data-pt-panel data-pt-cycle="${esc(ptCleEv(main))}">${ptCalculPanel(ptCleEv(main),pointages.filter(p=>ptCle(p)===ptCleEv(main))).replace("💶 Calcul des rémunérations","⭐ Points et bonus · simulation")}</div></div>`;
+    $("bilanBody").dataset.ev=evId;
+    $("bilanBody").querySelector("h2").insertAdjacentHTML("afterend",'<button type="button" class="sig" data-achat-evt>🧾 Ajouter un achat</button> <button type="button" class="sig" data-vers-equipe>👥 Paies, km et points</button>');
+    $("bilanBody").onclick=e=>{
+      if(!isResp())return;
+      if(e.target.closest("[data-vers-equipe]"))return $("achatsEvenement").nextElementSibling.scrollIntoView({block:"start"});
+      const edit=e.target.closest("[data-dep-ed]"),add=e.target.closest("[data-achat-evt]");
+      if(edit||add){
+        const d=edit?depenses.find(x=>String(x.id)===edit.dataset.depEd):null;
+        if(edit&&!d)return;
+        $("bilanClose").click();openDep(d,ev0.id);return;
+      }
+      if(e.target.closest("[data-ticket]"))return clicDep(e);
+      const fiche=e.target.closest("[data-fin-event]");
+      if(fiche){
+        const cible=events.find(x=>String(x.id)===fiche.dataset.finEvent);
+        if(!cible)return;
+        $("bilanClose").click();openForm(cible);
+        requestAnimationFrame(()=>{document.querySelector('[data-fiche-tab="finances"]')?.click();$("privSec").querySelector("details").open=true;$("paieList").scrollIntoView({block:"center"})});
+      }
+    };
     if(!lectureIncomplete)ajouterComparaisonBilan(main,groupe);
   }
   $("bilanClose").onclick = () => { $("bilanBg").classList.add("hidden"); document.body.style.overflow = ""; };
@@ -15633,7 +15664,19 @@ ${url}
   });
   $("depMontant").addEventListener("input", () => { if (depLignes.length === 1) depLignes[0].montant = num($("depMontant").value); else majReste(); });
 
-  function openDep(d) {
+  function choixAchat(liste,cible,jour){
+    const disponibles=liste.filter(e=>e.date&&e.statut!=="annule");
+    const option=e=>'<option value="'+esc(String(e.id))+'">'+esc(parseISO(e.date).toLocaleDateString("fr-BE",{day:"numeric",month:"short",year:"numeric"})+" · "+(e.titre||e.enfant||"Animation"))+'</option>';
+    let html='<option value="">Aucune association</option>';
+    if(cible&&!disponibles.some(e=>String(e.id)===cible))html+='<option value="'+esc(cible)+'">Association existante à conserver</option>';
+    for(const [label,l] of [["Aujourd’hui et à venir",disponibles.filter(e=>e.date>=jour).sort((a,b)=>a.date.localeCompare(b.date))],["Dates passées",disponibles.filter(e=>e.date<jour).sort((a,b)=>b.date.localeCompare(a.date))]]){
+      if(l.length)html+='<optgroup label="'+label+'">'+l.map(option).join("")+'</optgroup>';
+    }
+    return html;
+  }
+  let retourAchat=null;
+  function openDep(d,origine=null) {
+    retourAchat=origine;
     const anc = d ? lignesDe(d) : [];
     depEdit = d ? anc : null; depTicket = null;
     cacherCreationCatDep();
@@ -15642,15 +15685,22 @@ ${url}
     $("depMontant").value = d ? String(Math.round(tot * 100) / 100).replace(".", ",") : ""; $("depDate").value = d ? d.date : todayISO(); $("depDesc").value = d ? d.description || "" : "";
     depLignes = d ? anc.map(x => ({ id: x.id, categorie: x.categorie, montant: +x.montant })) : [{ categorie: "", montant: 0 }];
     renderLignes();
-    const t = todayISO(), d60 = iso(new Date(Date.now() - 60 * 864e5)), d30 = iso(new Date(Date.now() + 30 * 864e5));
-    $("depEv").innerHTML = `<option value="">— Aucune animation en particulier —</option>` + events.filter(e => e.statut !== "annule" && e.date >= d60 && e.date <= d30)
-      .sort((a, b) => b.date.localeCompare(a.date)).map(e => `<option value="${esc(e.id)}"${d && String(d.evenement_id) === String(e.id) ? " selected" : ""}>${parseISO(e.date).toLocaleDateString("fr-BE", { day: "numeric", month: "short" })} · ${esc(e.titre || e.enfant || "Animation")}</option>`).join("");
+    const cible=String(d?.evenement_id || origine || "");
+    $("depEv").innerHTML=choixAchat(events,cible,todayISO());
+    $("depEv").value=cible;
+    $("depEv").disabled=!!origine&&!d;
+    $("depTitle").textContent=d?"Modifier le ticket":origine?"🧾 Achat pour cet événement":"🧾 Nouvel achat";
+    $("depDel").dataset.sure=""; $("depDel").textContent="Supprimer";
     $("depPrev").innerHTML = d && d.ticket ? `<span class="hint" style="margin:0">📎 Ticket enregistré</span>` : "";
     $("depLecture").className = "lecture hidden";
     $("depErr").textContent = ""; $("depDel").classList.toggle("hidden", !d);
     $("depBg").classList.remove("hidden"); document.body.style.overflow = "hidden";
   }
-  const closeDep = () => { $("depBg").classList.add("hidden"); document.body.style.overflow = ""; };
+  const closeDep = () => {
+    $("depBg").classList.add("hidden"); document.body.style.overflow = "";
+    const id=retourAchat;retourAchat=null;
+    if(id)openBilan(id);
+  };
   $("depCancel").onclick = closeDep;
   $("depBg").addEventListener("click", (e) => { if (e.target.id === "depBg") closeDep(); });
   $("depShot").onclick = () => $("depFile").click();
@@ -15665,7 +15715,7 @@ ${url}
     $("depFile").value = "";
   });
   $("depForm").addEventListener("submit", async (e) => {
-    e.preventDefault(); $("depErr").textContent = "";
+    e.preventDefault(); if($("depSave").disabled)return; $("depErr").textContent = "";
     const tot = num($("depMontant").value);
     if (!(tot > 0)) { $("depErr").textContent = "Indiquez le total du ticket."; return; }
     if (depLignes.length === 1) depLignes[0].montant = tot;
@@ -15681,14 +15731,14 @@ ${url}
       const groupe = depEdit ? cleTicket(depEdit[0]) : chatId();
       await depStore.saveTicket(groupe, lignes.map(l => ({ ...(l.id ? { id: l.id } : { auteur: chatMe() }), ...commun, ticket, categorie: l.categorie, montant: num(l.montant) })), depEdit || []);
       toast(!depEdit && !depTicket ? "🧾 Achat enregistré (sans ticket : pensez à l'ajouter)" : "🧾 Achat enregistré");
-      closeDep(); depenses = await depStore.list(); render(); magicBurst();
+      try{depenses=await depStore.list();render()}catch{toast("Achat mis à jour. Actualise pour revoir les montants.")}closeDep(); magicBurst();
     } catch (err) { $("depErr").textContent = "Erreur : " + (err.message || err); }
     finally { $("depSave").disabled = false; }
   });
   $("depDel").onclick = async () => {
     const b = $("depDel"); if (!depEdit) return;
     if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Sûr ?"; setTimeout(() => { b.dataset.sure = ""; b.textContent = "Supprimer"; }, 3000); return; }
-    try { await depStore.removeTicket(depEdit); closeDep(); depenses = await depStore.list(); render(); toast("Ticket supprimé"); } catch (err) { $("depErr").textContent = "Erreur : " + (err.message || err); }
+    try { await depStore.removeTicket(depEdit); try{depenses=await depStore.list();render()}catch{toast("Achat mis à jour. Actualise pour revoir les montants.")}closeDep(); toast("Ticket supprimé"); } catch (err) { $("depErr").textContent = "Erreur : " + (err.message || err); }
   };
   async function voirTicket(id) {
     const d = depenses.find(x => String(x.id) === String(id)); if (!d || !d.ticket) return;
@@ -16570,7 +16620,7 @@ ${url}
       </div>
       <div class="regie-block"><h3>⚡ Accès rapide</h3><div class="regie-actions">
         ${billetsExternes ? "" : `<button type="button" data-regie-action="accueil">🎟️ Accueil / arrivées</button><button type="button" data-regie-action="reservations">📋 Réservations</button><button type="button" data-regie-action="livre">📖 Livre d’or</button><button type="button" data-regie-action="tournante">🔄 Tournante</button><button type="button" data-regie-action="deroule">📜 Déroulé</button>`}
-        ${billetsExternes?"":'<button type="button" data-regie-action="rentabilite">📈 Rentabilité</button>'}
+        ${billetsExternes?"":'<button type="button" data-regie-action="rentabilite">💰 Comptabilité</button>'}
         <button type="button" data-regie-action="suivi">📊 Suivi des ventes</button>
         <button type="button" data-regie-action="caisse">🛒 Ouvrir la caisse</button>
         <button type="button" data-regie-action="prep">📋 Vérifications</button><button type="button" data-regie-action="montage">🛠️ Montage</button><button type="button" data-regie-action="retours">📝 Retours internes</button>
