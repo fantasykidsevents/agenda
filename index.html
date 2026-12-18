@@ -8054,10 +8054,23 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     let tot = 0;
     const lignes = (d.equipe || []).map(x => {
       const r = deplEvtDe(x.prenom, d); tot += r.total;
-      const base = x.km == null ? `<span style="color:#b91c1c">adresse manquante</span>`
-        : x.conducteur ? (estRepet() && r.covoit
-            ? `trajet perso ${x.kmDirect.toFixed(1)} km = ${euro(x.montantDirect)}${r.plafonne ? ` → <b>forfait ${euro(r.base)}</b>` : ""} + 🚗 covoiturage ${(x.km - x.kmDirect).toFixed(1)} km = <b>${euro(r.covoit)}</b> → <b>${euro(r.km)}</b>`
-            : `${x.km.toFixed(1)} km × ${euro(d.tarifEquipe)} = ${euro(x.montantKm)}${r.plafonne ? ` → <b>forfait ${euro(r.km)}</b>` : ""}`) : (x.trajet || "");
+      const passagers=x.conducteur && Array.isArray(x.passagers)?x.passagers.filter(Boolean):[];
+      const distance=n=>Number(n).toLocaleString("fr-BE",{maximumFractionDigits:2})+" km";
+      let base=x.km==null?'<span style="color:#b91c1c">adresse manquante</span>':x.conducteur
+        ? distance(x.km)+" × "+euro(d.tarifEquipe)+" = "+euro(x.montantKm)+(r.plafonne?" → <b>forfait "+euro(r.km)+"</b>":"")
+        : esc(x.trajet||"");
+      if(passagers.length){
+        const titre="<b>Covoiturage</b> avec "+esc(passagers.join(", "));
+        if(x.km==null)base=titre+"<br>"+base;
+        else{
+          const direct=Number.isFinite(x.kmDirect);
+          const detour=direct?Math.max(0,r2(x.km-x.kmDirect)):null;
+          const part=estRepet()?" · "+euro(r.covoit):"";
+          base=titre+"<br><small>"+(direct?"Trajet seul "+distance(x.kmDirect)+" · Détour "+distance(detour)+part:"Détour non calculé")+"</small>"
+            +"<br>Avec passagers "+distance(x.km)+" · "+euro(d.tarifEquipe)+"/km"
+            +(r.plafonne?" · forfait "+euro(r.base):"")+" → <b>"+euro(r.km)+"</b>";
+        }
+      }
       return `${x.conducteur ? "🚗" : x.passagerDe ? "🧍" : x.transport ? "🚆" : "🚶"} <b>${esc(x.prenom)}</b> : ${base}${r.billet ? ` 🚆 billet ${euro(r.billet)}${r.billetPlaf ? " (forfait)" : ""}` : ""}${r.park ? ` + 🅿️ ${euro(r.park)}` : ""}${r.park || r.billet ? ` = <b>${euro(r.total)}</b>` : ""}${x.conducteur && x.trajet ? `<br><small>${esc(x.trajet)}</small>` : ""}`;
     }).join("<br>");
     const pro = $("type_evenement").value === "contrat_pro";
