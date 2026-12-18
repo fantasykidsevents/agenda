@@ -4198,6 +4198,20 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     </div>`;
   }
 
+  let versionAlertesJour=0;
+  async function afficherAlertesJour(jour) {
+    const version=++versionAlertesJour;
+    document.getElementById("alertesJour")?.remove();
+    if(DEMO || !isResp() || jour<todayISO()) return;
+    const {count,error}=await sb.from("alertes_dates").select("id",{count:"exact",head:true})
+      .eq("date_souhaitee",jour).is("notifie_le",null);
+    if(error || !count || version!==versionAlertesJour || selDay!==jour || !isResp()) return;
+    const note=document.createElement("p");
+    note.id="alertesJour";
+    note.className="hint";
+    note.textContent=count===1?"🔔 1 famille attend cette date":"🔔 "+count+" familles attendent cette date";
+    $("dayList").prepend(note);
+  }
   function renderCal() {
     const first = new Date(curY, curM, 1);
     $("monthLabel").textContent = first.toLocaleDateString("fr-BE", { month: "long", year: "numeric" });
@@ -4217,6 +4231,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     }
     $("grid").innerHTML = html;
     $("dayTitle").textContent = fmtLong(selDay);
+    afficherAlertesJour(selDay);
     const dayEvs = byDay[selDay] || [];
     const accesRapide=dayEvs.length?'<p class="hint" style="margin:8px 0">'+dayEvs.length+' activité'+(dayEvs.length>1?'s':'')+' · Touchez une fiche pour l’ouvrir.</p>':"";
     $("dayList").innerHTML = dayEvs.length ? accesRapide + dayEvs.map(e => card(e, false)).join("")
