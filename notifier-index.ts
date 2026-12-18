@@ -683,9 +683,65 @@ async function wix(method, path, body) {
   if (!r.ok) throw new Error(`Wix ${method} ${path} ${r.status} : ${await r.text()}`);
   return r.status === 204 ? {} : r.json();
 }
+const jourBE = () => new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Brussels"}).format(new Date());
+async function importerAlertesDates(){
+  const formId = env("WIX_FORM_ALERTE_ID") || "c0e076ea-1743-4925-9015-b03c95d0241e";
+  if(!env("WIX_API_KEY") || !env("WIX_SITE_ID")) return;
+  let cursor;
+  do {
+    const rep = await wix("POST","/form-submission-service/v4/submissions/namespace/query",{query:{
+      filter:{namespace:"wix.form_app.form",formId},
+      sort:[{fieldName:"createdDate",order:"DESC"}],cursorPaging:{limit:50,cursor}
+    }});
+    const rows=[];
+    for(const s of rep.submissions||[]){
+      const v=s.submissions||{}, d=String(v.date_alerte||"").trim();
+      const email=String(v.email_alerte||"").trim().toLowerCase(), prenom=String(v.prenom_alerte||"").trim();
+      if(!/^\d{4}-\d\d-\d\d$/.test(d)||d<jourBE()||!Number.isFinite(Date.parse(d))||new Date(d).toISOString().slice(0,10)!==d) continue;
+      if(!prenom||email.length>254||!/^[^\s,;<>@]+@[^\s,;<>@]+\.[^\s,;<>@]+$/.test(email)) continue;
+      rows.push({date_souhaitee:d,email,prenom,cree_le:s.createdDate||new Date().toISOString()});
+    }
+    if(rows.length) await sb.from("alertes_dates").upsert(rows,{onConflict:"date_souhaitee,email",ignoreDuplicates:true}).throwOnError();
+    cursor=(rep.pagingMetadata||rep.metadata)?.cursors?.next;
+  }while(cursor);
+}
+async function dateCompleteWix(d){
+  const rep=await wix("POST","/wix-data/v2/items/query",{dataCollectionId:"DatesPrises",consistentRead:true,query:{filter:{date:d},paging:{limit:100}}});
+  if(!Array.isArray(rep.dataItems)) throw Error("Lecture DatesPrises incomplète");
+  return rep.dataItems.some(x=>x.data?.partiel!==true);
+}
+async function prevenirDate(d,ouverture){
+  if(d<jourBE()) return;
+  const {data:rows}=await sb.from("alertes_dates").select("id,email").eq("date_souhaitee",d)
+    .is("notifie_le",null).lte("cree_le",ouverture).order("cree_le").limit(10).throwOnError();
+  if(!rows.length || await dateCompleteWix(d)) return;
+  for(const a of rows){
+    const stamp=new Date().toISOString();
+    const {data:lock}=await sb.from("alertes_dates").update({envoi_depuis:stamp}).eq("id",a.id).is("notifie_le",null)
+      .or("envoi_depuis.is.null,envoi_depuis.lt."+new Date(Date.now()-900000).toISOString()).select("id").throwOnError();
+    if(!lock.length) continue;
+    const sujet="Bonne nouvelle, le "+d.split("-").reverse().join("/")+" s'est libéré !";
+    const url="https://www.fantasykidsevents.be/reservation.html?date="+d;
+    const info="La date n’est pas bloquée. Premier arrivé, premier servi ! La disponibilité dépend des personnages choisis.";
+    try {
+      await envoyerEmail(a.email,sujet,habillageMailClient(sujet,info+"\n\nLIEN_RESERVATION").replace("LIEN_RESERVATION",'<a href="'+url+'">Faire ma demande de réservation</a>'),[sujet,info,url].join("\n\n"),[],{canal:"client"});
+      await sb.from("alertes_dates").update({notifie_le:new Date().toISOString(),envoi_depuis:null}).eq("id",a.id).throwOnError();
+    }catch{ console.error("Échec alerte date",a.id); }
+  }
+}
+async function dateLiberee(d){
+  const ouverture=new Date().toISOString();
+  await sb.from("alertes_liberees").upsert({jour:d,ouverture}).throwOnError();
+  try{await importerAlertesDates()}catch{console.error("Import alertes à reprendre")}
+  await prevenirDate(d,ouverture);
+}
+async function reprendreAlertes(){
+  const {data:jours}=await sb.from("alertes_liberees").select("*").gte("jour",jourBE()).throwOnError();
+  for(const j of jours) try{await prevenirDate(j.jour,j.ouverture)}catch{console.error("Alerte à reprendre",j.jour)}
+}
 async function syncDateSite(d) {
   if (!d || !env("WIX_API_KEY") || !env("WIX_SITE_ID") || d < aujourdhui()) return null;
-  const { data: evs } = await sb.from("evenements").select("id,statut,site_affichage").eq("date", d);
+  const { data: evs } = await sb.from("evenements").select("id,statut,site_affichage").eq("date", d).throwOnError();
   const ids=(evs||[]).filter(e=>e.statut==="en_attente").map(e=>e.id);
   let anticipes = new Set<string>();
   if (ids.length) {
@@ -697,17 +753,21 @@ async function syncDateSite(d) {
   const visibles = (evs || []).filter((e) => e.statut !== "annule" && e.site_affichage !== "cache" && !anticipes.has(String(e.id)));
   const complet = visibles.some((e) => (e.statut === "confirme" || e.statut === "termine") && e.site_affichage !== "partiel")
     || visibles.some((e) => e.site_affichage === "complet" && e.statut !== "en_attente");
-  const { data: lien } = await sb.from("dates_site").select("*").eq("date", d).maybeSingle();
+  const { data: lien } = await sb.from("dates_site").select("*").eq("date", d).maybeSingle().throwOnError();
   if (!visibles.length) {
     if (lien) {
-      try { await wix("DELETE", `/wix-data/v2/items/${lien.wix_item_id}?dataCollectionId=DatesPrises`); } catch (e) { console.error(e); }
-      await sb.from("dates_site").delete().eq("date", d);
+      const avant=await dateCompleteWix(d);
+      await wix("DELETE", `/wix-data/v2/items/${lien.wix_item_id}?dataCollectionId=DatesPrises`);
+      await sb.from("dates_site").delete().eq("date", d).throwOnError();
+      if(avant) await dateLiberee(d);
     }
     return "libre";
   }
   const data = complet ? { date: d, partiel: false } : { date: d, partiel: true, title: "Selon les personnages choisis" };
   if (lien) {
+    const avant=!complet && await dateCompleteWix(d);
     await wix("PUT", `/wix-data/v2/items/${lien.wix_item_id}`, { dataCollectionId: "DatesPrises", dataItem: { data } });
+    if(avant) await dateLiberee(d);
     return complet ? "complet" : "partiel";
   }
   // Une date ajoutée à la main sur le site ? On n'y touche pas.
@@ -2890,6 +2950,8 @@ Deno.serve(async (req) => {
 
       // 📩 Nouvelles demandes du formulaire du site -> animations « en attente »
       try {
+        try{await importerAlertesDates()}catch{console.error("Import alertes dates impossible")}
+        try{await reprendreAlertes()}catch{console.error("Reprise alertes impossible")}
         const nouvelles = await importerDemandes();
         for (const ev of nouvelles) {
           // Wix expédie déjà son e-mail de demande : garder la cloche/push,
