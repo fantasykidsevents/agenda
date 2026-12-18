@@ -13540,7 +13540,120 @@ ${url}
   });
 
   // ================= ✨ Lumi, la vraie étoile Fantasy : humeur et rôle de chaque membre =================
-  let lumiTirage = 0;
+  const messagesCompagnons = {
+    "defi": [
+        "Fais deviner un personnage à un collègue avec trois gestes et zéro mot.",
+        "Imagine que ta chaussure vient de te confier un secret. Joue ta réaction !",
+        "Invente une poignée de main en trois temps avec quelqu’un de la team.",
+        "Fais trois pas comme si le sol était un nuage. Puis comme si c’était du caramel.",
+        "Trouve un nom de royaume avec les deux premières syllabes de ton prénom.",
+        "Envoie un petit merci à la personne qui t’a aidé en coulisses la dernière fois.",
+        "Transforme une cuillère en trois accessoires différents grâce au mime.",
+        "Dis « Bienvenue au château » comme si tu cachais un dragon derrière la porte.",
+        "Invente une choré de quatre gestes qu’on peut faire assis.",
+        "Dessine ton personnage les yeux fermés. Alors, ressemblant ? 😄",
+        "Trouve une façon de saluer une salle entière sans dire bonjour.",
+        "Choisis un objet près de toi et invente la légende de son pouvoir magique.",
+        "Essaie de dire « Six souris saupoudrent six souliers » trois fois de suite.",
+        "Imagine la pose que tu prendrais sur l’affiche de ton propre spectacle.",
+        "Raconte ta journée en trois émojis et fais-la deviner à quelqu’un.",
+        "Mime une épée de plus en plus lourde jusqu’à ce qu’elle reste collée au sol.",
+        "Invente un mot de passe que seul un pirate enrhumé pourrait prononcer.",
+        "Trouve deux façons de faire applaudir un public sans prononcer « applaudissez ».",
+        "Rejoue ton entrée préférée au ralenti, comme dans une bande-annonce.",
+        "Décris ton personnage préféré sans utiliser son nom ni la couleur de sa tenue.",
+        "Trouve une réponse drôle à « Où as-tu garé ton carrosse ? ».",
+        "Fais un duel de regards avec ton reflet. Le premier qui rit a perdu !",
+        "Choisis une chanson et mime uniquement les paroles du refrain.",
+        "Crée un cri de ralliement pour les héros du rangement.",
+        "Invente un accessoire enchanté qui faciliterait les montages de la team.",
+        "Fais passer ton visage de la surprise à la fierté en cinq secondes.",
+        "Imagine un discours de remise de prix pour la meilleure paire de chaussures de scène.",
+        "Mime l’ouverture d’un cadeau minuscule qui contient quelque chose d’immense.",
+        "Trouve une rime avec le prénom de ton compagnon Fantasy.",
+        "Invente la météo du jour au pays des fées en une phrase.",
+        "Joue une révérence interrompue par un éternuement imaginaire.",
+        "Repense à un fou rire de la team et raconte-le à quelqu’un qui y était."
+    ],
+    "prediction": [
+        "Un petit imprévu va t’offrir ta meilleure réplique de la journée.",
+        "Quelqu’un va reconnaître ton personnage avant même que tu aies dit un mot.",
+        "Je vois un fou rire en coulisses. Le plus difficile sera de garder ton sérieux en entrant !",
+        "Une chanson oubliée va te revenir dès les premières notes.",
+        "Un enfant va te poser une question que même mon grimoire n’avait pas prévue.",
+        "Une personne de la team va comprendre ton idée en un seul regard.",
+        "Je vois des paillettes sur tes vêtements… même après le lavage. ✨",
+        "Une photo prise sur le vif va devenir ta préférée.",
+        "Un tout petit signe de la main va déclencher un immense sourire.",
+        "Une idée pour ta prochaine animation va te venir en faisant tout autre chose.",
+        "Les étoiles annoncent une rencontre avec un spécialiste des dragons de moins de six ans.",
+        "Un accessoire que tu croyais banal va voler la vedette.",
+        "Tu vas redécouvrir le plaisir d’interpréter un personnage que tu connais par cœur.",
+        "Un compliment va te revenir en tête juste au moment où tu en auras besoin.",
+        "Mes cristaux voient une danse improvisée pendant le rangement.",
+        "Une blague de la team va bientôt devenir une tradition.",
+        "Je vois un duo inattendu qui fonctionne à merveille.",
+        "Quelqu’un va te surprendre en connaissant chaque parole de ta chanson.",
+        "Un jeune artiste te donnera peut-être un dessin digne de la galerie royale.",
+        "Un petit geste de ta part va faciliter la journée de toute l’équipe.",
+        "Ma boule de cristal annonce une pluie de confettis et une pelle introuvable.",
+        "Tu vas trouver une nouvelle façon de faire une entrée remarquée.",
+        "Une vieille photo va réveiller un souvenir que tu avais oublié.",
+        "Une personne discrète va te surprendre en prenant la tête de la choré.",
+        "Je vois une répétition où le meilleur moment arrivera après la musique.",
+        "Tu vas entendre ton prénom prononcé avec une joie contagieuse.",
+        "Un détail de ton costume va inspirer toute une histoire.",
+        "Une mission qui te semblait compliquée va devenir plus simple à deux.",
+        "Quelqu’un va reprendre une de tes expressions sans même s’en rendre compte.",
+        "Une question toute simple va te donner une idée de jeu.",
+        "Je vois une salle si attentive qu’on entendra tomber une poussière de fée.",
+        "Un dernier « au revoir » va durer bien plus longtemps que prévu. 💜"
+    ],
+    "conseil": [
+        "Un enfant hésite à venir vers toi ? Salue-le de loin et laisse-le choisir quand s’approcher.",
+        "Pour lancer un jeu, montre d’abord un tour avec un collègue. Les enfants comprendront plus vite.",
+        "Avant une photo, propose deux poses au choix. Une pose de héros ou une grimace royale ?",
+        "Si un enfant ne veut pas de câlin, propose un signe de la main ou un sourire et respecte son choix.",
+        "Pour attirer l’attention sans crier, commence un rythme simple avec tes mains et invite le groupe à le reproduire.",
+        "Après une question, laisse quelques secondes de silence. Certains enfants ont besoin de ce temps pour oser répondre.",
+        "Pour une entrée réussie, choisis à l’avance où tu vas t’arrêter et à qui tu adresseras ton premier regard.",
+        "En fin de chanson, garde ta pose deux secondes. Ça laisse le temps de prendre la photo.",
+        "Quand tu racontes une histoire, donne un geste au public à chaque apparition du mot magique.",
+        "Avant de commencer, vérifie la prononciation du prénom de l’enfant auprès de sa famille.",
+        "Pour inclure les enfants qui préfèrent rester assis, propose une version de la danse avec les mains.",
+        "En duo, décidez d’un signe discret pour vous passer la parole.",
+        "Une question te prend de court ? Demande « Et toi, comment tu l’imagines ? » et rebondis sur la réponse.",
+        "Si la musique tarde, fais deviner la première chanson en fredonnant quelques notes.",
+        "Quand ton partenaire parle, réagis à son histoire. Les enfants regardent aussi ton visage.",
+        "Avant une animation, repère un détail de ton costume à faire découvrir aux enfants.",
+        "Si tous les enfants répondent en même temps, propose un vote avec les pouces.",
+        "Annonce le dernier tour avant de terminer le jeu. La transition sera plus douce.",
+        "Pour une photo de groupe, convenez d’un seul objectif à regarder avec les familles.",
+        "Après une prestation, note la réplique qui a fait rire les enfants. Tu pourras la réutiliser."
+    ]
+};
+  const tiragesCompagnons = new Map();
+  function tirerMessageFantasy(type, membre) {
+    const liste = messagesCompagnons[type];
+    const cle = "fk-lumi-v2:" + (DEMO ? "demo-"+demoMe : currentUser?.id || membre?.id || "local") + ":" + type;
+    let suite = tiragesCompagnons.get(cle);
+    if (!suite) {
+      try { suite = JSON.parse(localStorage.getItem(cle)); } catch {}
+    }
+    if (!Array.isArray(suite) || suite.length !== liste.length || new Set(suite).size !== liste.length ||
+        !suite.every(i => Number.isInteger(i) && i>=0 && i<liste.length)) {
+      suite = liste.map((_,i)=>i);
+      for(let i=suite.length-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1));
+        [suite[i],suite[j]]=[suite[j],suite[i]];
+      }
+    }
+    const index=suite.shift();
+    suite.push(index);
+    tiragesCompagnons.set(cle,suite);
+    try { localStorage.setItem(cle,JSON.stringify(suite)); } catch {}
+    return liste[index];
+  }
   const LUMI_IMAGES = Object.freeze({
     jour: "lumi-jour.webp", matin: "lumi-matin.webp", danse: "lumi-danse.webp",
     soir: "lumi-soir.webp", nuit: "lumi-nuit.webp", anniversaire: "lumi-anniversaire.webp",
@@ -13618,14 +13731,9 @@ ${url}
     if (action === "avenir") return prochaines.length
       ? `J'ai consulté les étoiles ! ✨ Ta prochaine aventure est le ${fmtLong(prochaines[0].evenement.date)}${prochaines[0].role ? " en " + prochaines[0].role : ""}. Je t'envoie du courage et une pluie de paillettes !`
       : "Pas d'aventure notée prochainement dans ton agenda. En attendant, je garde les étoiles bien au chaud pour toi ! 🌟";
-    if (action === "defi") {
-      const defis = ["Fais sourire un membre de l'équipe aujourd'hui ! 😊", "Inventez un cri de victoire magique à deux ! 🪄", "Mets une chanson et fais 10 secondes de danse de la joie ! 💃", "Dis à quelqu'un ce qu'il fait vraiment bien. 💜", "Trouve trois petites choses qui ont rendu ta journée plus jolie. ✨", "Prépare ton plus beau sourire de personnage devant un miroir ! 🎭", "Invente un nom drôle pour un nouveau sortilège ! 🔮", "Fais un compliment inattendu à un collègue. 🌈"];
-      return `Ton mini-défi secret, ${prenom} : ${defis[(jour.charCodeAt(9) + lumiTirage++) % defis.length]}`;
-    }
-    if (action === "prediction") {
-      const pred = ["une jolie surprise t'attend au détour d'une journée ordinaire !", "ton prochain éclat de rire sera contagieux !", "quelqu'un remarquera bientôt tes efforts, même les plus discrets.", "ta bonne humeur fera naître un très beau souvenir.", "les plus belles histoires commencent parfois avec un tout petit imprévu.", "les étoiles m'ont dit que tu allais transmettre beaucoup de joie !", "un moment de complicité te réchauffera le cœur.", "ta créativité t'aidera à trouver une idée fabuleuse !"];
-      return `🔮 La prédiction de ${estLumio ? "Lumio" : "Lumi"} : ${pred[(jour.charCodeAt(8) + lumiTirage++) % pred.length]}`;
-    }
+    if (action === "defi") return "Ton défi secret, "+prenom+" 🎲\n"+tirerMessageFantasy("defi",m);
+    if (action === "prediction") return "🔮 "+(estLumio?"Lumio":"Lumi")+" lit dans les étoiles… "+tirerMessageFantasy("prediction",m);
+    if (action === "conseil") return "💡 "+tirerMessageFantasy("conseil",m);
     if (estLumio) {
       if (etat.forme === "anniversaire") return `Joyeux anniversaire, ${prenom} ! 🎂 Je brille de mille feux pour toi !`;
       if (etat.role) return `Salut ${prenom} ! 🌟 Aujourd'hui, tu joues ${etat.role} ! Je t'accompagne avec toutes mes étoiles. On va assurer ! 🎭`;
@@ -13644,7 +13752,7 @@ ${url}
     $("lumiBulle").innerHTML = `<button type="button" class="lumi-bulle-fermer" data-lumi-close aria-label="Fermer">✕</button>
       <b class="lumi-bulle-titre">${etat.emoji} ${esc(titre)}</b><span class="lumi-bulle-sous">Ton étoile Fantasy ✦</span>
       <p class="lumi-bulle-texte">${esc(texte)}</p>
-      <div class="lumi-bulle-actions"><button type="button" data-lumi-action="prediction">🔮 Prédiction</button><button type="button" data-lumi-action="defi">🎲 Défi secret</button><button type="button" data-lumi-action="avenir">🎭 Ma prochaine aventure</button></div>`;
+      <div class="lumi-bulle-actions"><button type="button" data-lumi-action="prediction">🔮 Prédiction</button><button type="button" data-lumi-action="defi">🎲 Défi secret</button><button type="button" data-lumi-action="conseil">💡 Conseil</button><button type="button" data-lumi-action="avenir">🎭 Ma prochaine aventure</button></div>`;
     $("lumiBulle").classList.remove("hidden");
     if (action === "bonjour" || action === "prediction") { const r = $("lumiBuddy").getBoundingClientRect(); magicBurst(r.left + r.width / 2, r.top); }
   }
