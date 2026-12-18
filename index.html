@@ -16461,14 +16461,15 @@ ${url}
   };
 
   // ================= ⏱️ Pointage & ⭐ points =================
-  // 1 point par heure ; la dernière heure entamée compte à partir du seuil (30 min par défaut)
+  // Le serveur cumule les créneaux du cycle avant de décompter les heures complètes.
   const LS_PT = "fk_agenda_pointages_demo", LS_PINS = "fk_agenda_pins_demo";
   let pointages = [], pinsResp = {}, borneInfo = [];
   const msDe = (p) => (p.fin ? new Date(p.fin) : new Date()) - new Date(p.debut);
 
-  // ⭐ 1 point par heure complète ; la dernière heure entamée compte à partir de « point_seuil » minutes (30 par défaut)
+  // Le serveur cumule les créneaux du cycle avant de décompter les heures complètes.
   const pointsDe = p => {
     if (p.points_regles != null) return p.points_regles;
+    if (p.points_cumules != null) return Number(p.points_cumules);
     const heures = Math.max(0, msDe(p)) / 3600000;
     return p.points_fin_journee ? Math.ceil(heures) : Math.floor(heures);
   };
@@ -16502,7 +16503,7 @@ ${url}
     _pins() { try { return JSON.parse(localStorage.getItem(LS_PINS) || "{}"); } catch (e) { return {}; } },
     async list(depuis) {
       if (DEMO) return this._l().filter(p => p.debut >= depuis || !p.fin).sort((a, b) => b.debut.localeCompare(a.debut));
-      const { data, error } = await sb.from("pointages").select("*,points_fin_journee").or(`debut.gte.${depuis},fin.is.null`).order("debut", { ascending: false }).limit(3000);
+      const { data, error } = await sb.from("pointages").select("*,points_fin_journee,points_cumules").or(`debut.gte.${depuis},fin.is.null`).order("debut", { ascending: false }).limit(3000);
       if (error) throw error; return data || [];
     },
     _basculer(prenom, ev, source) {
