@@ -1912,7 +1912,18 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   @media(max-width:380px){.nuit-ban.th-ban-noel .nm-mini{flex-basis:80px;width:80px;height:68px}body.th-noel .magic-admin-welcome .mag-admin-art{width:95px;height:85px}}
 </style>
 <style>.cartes-familles{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:8px;margin:12px 0}.cartes-familles article{background:#fff;color:#342059;border-radius:14px;text-align:center;padding:10px;font-size:13px}.cartes-familles b,.cartes-familles small,.cartes-familles span{display:block}.cartes-familles b{font-size:21px}.cartes-familles img{display:block;margin:auto;width:min(100%,210px)}.cartes-familles a{display:inline-block;padding:8px 0;color:#60229c}</style>
-</head>
+<style>
+.fk-bonus{max-width:680px;margin:12px auto;padding:12px;border-radius:18px;background:var(--card,#fffcff);box-shadow:0 3px 14px #48217612}
+.fk-bcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:7px;margin:12px 0}
+.fk-bcards div{font-size:12px;background:#a35fff14;border-radius:12px;padding:10px}
+.fk-bcards b{display:block;font-size:16px;margin-top:3px}
+.fk-brow{display:grid;grid-template-columns:minmax(0,1fr) 32px 78px 96px;align-items:center;text-align:right;padding:7px 0;border-bottom:1px solid #aa86bc38;font-size:14px;font-variant-numeric:tabular-nums}
+.fk-brow>:first-child{text-align:left;overflow-wrap:anywhere}
+.fk-bhead{font-size:12px;font-weight:800;margin-top:10px}
+.fk-brow button{background:#7034a3;border:0;border-radius:18px;color:white;font:inherit;font-weight:700;min-height:36px;padding:6px 10px;cursor:pointer}
+.fk-brow button:disabled{opacity:.55}
+@media(max-width:480px){.fk-bonus{padding:7px}.fk-brow{font-size:12px;grid-template-columns:minmax(0,1fr) 24px 62px 76px}.fk-brow button{padding:5px}}
+</style></head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="mag-svg-defs" aria-hidden="true" focusable="false">
     <symbol id="mag-icon-gem" viewBox="0 0 48 48">
@@ -13138,7 +13149,7 @@ ${url}
       ${groupe.map(e=>`<button type="button" class="sig" data-fin-event="${esc(e.id)}">✏️ Paie et km · ${esc(e.titre||fmtLong(e.date))}</button>
       ${(e.paies||[]).map(p=>ligne(esc(p.prenom)+"<br><small>"+euro(+p.prestation||0)+" + "+euro(+p.deplacement||0)+" de déplacement</small>",euro(totPaie(p))+(e.date<=todayISO()&&["confirme","termine"].includes(e.statut)&&totPaie(p)>0?`<br><button type="button" class="sig" data-g-paie-id="${esc(e.id)}" data-g-paie-nom="${esc(p.prenom)}" data-g-paie-to="${p.paye?0:1}">${p.paye?"✅ Payé · annuler":"Marquer payé"}</button>`:""))).join("")}`).join("")}
       <p class="hint">Valider un paiement prévient le membre. Aucun virement n’est effectué.</p>
-      <div data-pt-panel data-pt-cycle="${esc(ptCleEv(main))}">${ptCalculPanel(ptCleEv(main),pointages.filter(p=>ptCle(p)===ptCleEv(main))).replace("💶 Calcul des rémunérations","⭐ Points et bonus · simulation")}</div></div>`;
+      <div data-pt-panel data-pt-cycle="${esc(ptCleEv(main))}">${ptCalculPanel(ptCleEv(main),pointages.filter(p=>ptCle(p)===ptCleEv(main)))}</div></div>`;
     $("bilanBody").dataset.ev=evId;
     $("bilanBody").querySelector("h2").insertAdjacentHTML("afterend",'<button type="button" class="sig" data-achat-evt>🧾 Ajouter un achat</button> <button type="button" class="sig" data-vers-equipe>👥 Paies, km et points</button>');
     $("bilanBody").onclick=e=>{
@@ -16897,44 +16908,48 @@ function ptAction(cle,n,pts){
  return `<button type="button" class="pay-b" data-bonus-nom="${esc(n)}">${p?.nb_points!=null?"Actualiser":"Ajouter"} ${pts} ⭐ à Prest.</button>`+(p?.nb_points!=null?`<small style="display:block">Inclus · ${p.nb_points} ⭐ · ${euro(p.bonus_points)}</small>`:"");
 }
 function ptCalculPanel(cle,liste){
- if(!cle||!ptCycleEv(cle).length)return "";
  const ev=ptCiblePaie(cle);
- if(!ev)return '<p class="hint">Aucune fiche événement unique pour recevoir les bonus.</p>';
- const benef=ev.paies?.find(p=>p.benefice_points!=null)?.benefice_points??"";
- const noms=[...new Set(liste.filter(p=>p.fin).map(p=>p.prenom))].sort((a,b)=>a.localeCompare(b,"fr"));
- return `<details class="pt-det" data-pt-calcul><summary>⭐ Points et bonus</summary>
- <p class="hint">${esc(ev.titre)} · 100 € + 10 % du bénéfice positif répartis selon les points. Les forfaits et les déplacements saisis sont conservés. ${ptCycleFerme(cle)?"Points figés.":"Points provisoires. Si le bénéfice ou les points changent, actualise chaque bonus avant paiement."}</p>
- <label>Bénéfice net de l’événement (€)<input type="number" step="0.01" value="${esc(String(benef))}" data-pt-benefice placeholder="À vérifier dans le bilan"></label>
- <div data-pt-resultat class="hint"></div>
- ${noms.map(n=>{const lignes=liste.filter(p=>p.fin&&normName(p.prenom)===normName(n)),pts=lignes.reduce((s,p)=>s+pointsDe(p),0);
- return pts?`<div class="pt-pers"><b>${esc(n)}</b><div>${lignes.some(p=>p.paye_le)?"Déjà réglé":ptAction(cle,n,pts)}</div></div>`:""}).join("")}</details>`;
+ if(!ev)return "";
+ return `<details class="pt-det fk-bonus" data-pt-calcul><summary>⭐ Points et bonus</summary><div data-pt-resultat aria-live="polite">Calcul en cours…</div></details>`;
 }
-function ptCalculer(el,cle){
- const v=el.querySelector("[data-pt-benefice]").valueAsNumber;
- const pts=pointages.filter(p=>p.fin&&ptCle(p)===cle).reduce((s,p)=>s+pointsDe(p),0);
- el.querySelector("[data-pt-resultat]").textContent=Number.isFinite(v)?`${pts} points · ${euro(Math.round(10000+Math.max(0,v)*10)/100)} à répartir`:"Indique le bénéfice net.";
+async function apercuBonus(box){
+ const panel=box.closest("[data-pt-panel]"),cle=panel?.dataset.ptCycle,ev=ptCiblePaie(cle),out=box.querySelector("[data-pt-resultat]");
+ if(!ev||!out)return;
+ if(DEMO||!isResp()){out.textContent="Calcul disponible pour les responsables connectés.";return}
+ out.textContent="Calcul en cours…";
+ try{
+ const {data:x,error}=await sb.rpc("fk_apercu_bonus",{p_ev:ev.id});
+ if(error||!x)throw error||Error();
+ const total=x.lignes.reduce((t,l)=>t+l.pts,0);
+ const lignes=x.lignes.sort((a,b)=>a.nom.localeCompare(b.nom,"fr")).map(l=>{
+ const p=ptLigne(cle,l.nom),inclus=p?.nb_points!=null,identique=inclus&&Number(p.bonus_points)===l.bonus&&p.nb_points===l.pts&&Number(p.benefice_points)===x.benefice;
+ const bouton=p?.paye?"Payé":identique?"✓ Intégré":x.ouvert?"En cours":`<button type="button" data-bonus-nom="${esc(l.nom)}">${inclus?"Actualiser":"Ajouter"}</button>`;
+ return `<div class="fk-brow"><strong>${esc(l.nom)}</strong><span>${l.pts}</span><b>${euro(l.bonus)}</b><span>${bouton}</span></div>`;
+ }).join("");
+ out.innerHTML=`<div class="fk-bcards"><div>Bénéfice avant bonus<b>${euro(x.benefice)}</b></div><div>À répartir<b>${euro(x.enveloppe)}</b></div><div>${total} points<b>${total?"≈ "+euro(x.enveloppe/total)+" / pt":"—"}</b></div></div>
+ <p class="hint">Calcul provisoire · ${euro(x.achats)} d’achats associés. Vérifie les frais avant d’ajouter les bonus.${x.ouvert?" Des pointages sont encore ouverts.":""}</p>
+ <details><summary>Détail du calcul</summary><p class="hint">Entrées ${euro(x.entrees)} + caisse ${euro(x.caisse)} − achats ${euro(x.achats)} − prestations hors bonus ${euro(x.bases)} − déplacements ${euro(x.km)}.</p><p class="hint">100 € + 10 % du bénéfice positif. Les ${euro(x.bonus)} de bonus déjà intégrés sont exclus du calcul. Si les frais changent, actualise les lignes concernées.</p></details>
+ <div class="fk-brow fk-bhead"><span>Équipe</span><span>Pts</span><span>Bonus</span><span>Prest.</span></div>${lignes||"<p>Aucun point terminé.</p>"}`;
+ }catch{out.textContent="Impossible de charger la comptabilité. Rouvre cette rubrique pour réessayer."}
 }
+document.addEventListener("toggle",e=>{if(e.target.matches?.("details[data-pt-calcul]")&&e.target.open)apercuBonus(e.target)},true);
 async function integrerBonus(btn){
  if(!isResp()||DEMO)return toast("Compte responsable connecté requis.");
  const panel=btn.closest("[data-pt-panel]"),cle=panel.dataset.ptCycle,ev=ptCiblePaie(cle);
  const box=panel.querySelector("[data-pt-calcul]");
  if(!ev||!box)return toast("Événement introuvable.");
- const input=box.querySelector("[data-pt-benefice]");
- if(!Number.isFinite(input.valueAsNumber)||!input.checkValidity()){
- box.open=true;input.focus();input.scrollIntoView({block:"center"});return toast("Indique le bénéfice net puis clique sur le membre.");
- }
- const args={p_ev:ev.id,p_nom:btn.dataset.bonusNom,p_benef:input.valueAsNumber};
+ const args={p_ev:ev.id,p_nom:btn.dataset.bonusNom,p_benef:null};
  btn.disabled=true;
  try{
  const {data:a,error}=await sb.rpc("fk_integrer_points",args);
  if(error)throw error;
- if(!confirm(`${ev.titre} · ${a.nom}\n${a.points} ⭐ sur ${a.total} · bénéfice ${euro(a.benefice)}\n\nPrestation de base : ${euro(a.base)}\nBonus : ${euro(a.bonus)}${a.avant?" (remplace "+euro(a.avant)+")":""}\nPrest. après ajout : ${euro(a.prest)}\nDéplacements : ${euro(a.km)}\nTotal : ${euro(+a.prest + +a.km)}\n\nEnregistrer sans marquer payé ?`))return;
+ if(!confirm(`${ev.titre} · ${a.nom}\n${a.points} ⭐ sur ${a.total} · bénéfice ${euro(a.benefice)}\n\nPrestation de base : ${euro(a.base)}\nBonus : ${euro(a.bonus)}${a.avant?" (remplace "+euro(a.avant)+")":""}\nPrest. après ajout : ${euro(a.prest)}\nDéplacements : ${euro(a.km)}\nTotal : ${euro(+a.prest + +a.km)}\n\nTous les frais sont-ils encodés ? Confirmer l’ajout sans marquer payé ?`))return;
  const r=await sb.rpc("fk_integrer_points",{...args,p_apercu:a});if(r.error)throw r.error;
  const bilan=$("bilanBody").contains(btn)?$("bilanBody").dataset.ev:null;
  await reload();await ptReload();
  if(bilan&&!$("bilanBg").classList.contains("hidden"))await openBilan(bilan);
  for(const p of document.querySelectorAll("[data-pt-panel]"))if(p.dataset.ptCycle===cle){
- const d=p.querySelector("[data-pt-calcul]");if(d){d.open=true;d.querySelector("[data-pt-benefice]").value=args.p_benef;ptCalculer(d,cle)}
+ const d=p.querySelector("[data-pt-calcul]");if(d){if(d.open)apercuBonus(d);else d.open=true}
  }
  toast(a.nom+" · Prest. "+euro(a.prest)+" · paiement en attente");
  }catch(err){toast(err.message||"Impossible de confirmer le bonus.")}finally{btn.disabled=false}
@@ -16990,7 +17005,7 @@ async function integrerBonus(btn){
   };
   $("ptfDel").onclick = async () => { const b = $("ptfDel"); if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Sûr ?"; setTimeout(() => { b.dataset.sure = ""; b.textContent = "Supprimer"; }, 3000); return; }
     try { await ptStore.supprimer($("ptfBg").dataset.id); $("ptfBg").classList.add("hidden"); toast("Pointage supprimé"); ptReload(); } catch (err) { $("ptfErr").textContent = "Erreur : " + (err.message || err); } };
-  document.addEventListener("input",e=>{if(!e.target.matches("[data-pt-benefice],[data-pt-fixe]"))return;const el=e.target.closest("[data-pt-calcul]"),panel=el?.closest("[data-pt-panel]");if(panel&&isResp())ptCalculer(el,panel.dataset.ptCycle);});
+
   document.addEventListener("change",e=>{const sel=e.target.closest("[data-pt-choix]"),panel=sel?.closest("[data-pt-panel]");if(!panel||!isResp())return;const [debut,fin]=panel.dataset.ptPeriode.split("|");ptChoixCycles.set(panel.dataset.ptPeriode,sel.value);panel.outerHTML=panelPointages(debut,fin,panel.dataset.ptAn==="1");});
   document.addEventListener("click", async (e) => {
     if (!isResp() || !e.target.closest("#statsBody, #ptRecap")) return;
