@@ -1939,7 +1939,17 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
 #evForm.paie-directe > #privSec,#evForm.paie-directe > #formTitle,#evForm.paie-directe #privSec>details{display:block!important}
 #evForm.paie-directe > .actions{display:flex!important;position:sticky;bottom:0}
 #evForm.paie-directe #kmCalc{width:100%}
-</style><style>#fkDirect[hidden],#fkDirect button[hidden]{display:none!important}#fkDirect{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}#fkDirect button{margin:0;min-height:44px;font-weight:700;white-space:normal}@media(min-width:740px){#fkDirect{grid-template-columns:repeat(4,1fr)}}</style></head>
+</style><style>#fkDirect[hidden],#fkDirect button[hidden]{display:none!important}#fkDirect{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}#fkDirect button{margin:0;min-height:44px;font-weight:700;white-space:normal}@media(min-width:740px){#fkDirect{grid-template-columns:repeat(4,1fr)}}</style><style>
+.fk-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;margin:12px 0}
+.fk-actions .sig,.fk-comptes-nav button{min-height:44px;margin:0;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+.fk-comptes-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;position:sticky;top:0;z-index:4;padding:5px 0;background:var(--bg,#fff)}
+.fk-comptes-nav button{border:0;border-radius:10px;font:inherit;font-weight:700;font-size:clamp(11px,3vw,15px);padding:3px 1px;color:#52277b;background:#f2ecfc;cursor:pointer}
+.fk-comptes-nav button:is(:hover,:focus-visible){color:white;background:#653591}
+#bilanBody .panel,#bilanBody [data-pt-calcul]{scroll-margin-top:70px}
+#bilanBody .resa-kpis small{display:block;line-height:1.4;margin-top:4px}
+#bilanBody .gains-l{flex-wrap:wrap;gap:4px}
+#bilanBody .gains-l>*{overflow-wrap:anywhere;max-width:100%}
+</style></head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="mag-svg-defs" aria-hidden="true" focusable="false">
     <symbol id="mag-icon-gem" viewBox="0 0 48 48">
@@ -2293,6 +2303,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
           <button type="button" class="btn ghost" id="expMonth">📥 Ce mois-ci</button>
           <button type="button" class="btn ghost" id="expYear">📥 Toute l'année</button>
         </div>
+        <div id="fkExportMore"><h3>Comptes des événements</h3><p class="hint">Par date de prestation, hors Nuit Magique. Entrées, caisse, tombola, frais, bonus et historique des comptages. Certains frais et paiements figurent aussi dans le CSV général. Ne cumule pas les deux exports.</p>
+        <div class="fk-actions"><button type="button" class="sig" id="fkCsvM">Événements du mois</button><button type="button" class="sig" id="fkCsvA">Événements de l’année</button></div></div>
       </div>
       </details>
     </section>
@@ -6363,6 +6375,65 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   });
 
   // ---------- 📥 Export comptable ----------
+  // Comptes par date de prestation. Pas de cumul des comptages avec les ventes.
+  function fkVentilerCompte(e,R,V,D,P){
+    const cents=x=>Math.round(Number(x||0)*100);
+    const somme=(a,k)=>a.reduce((t,v)=>t+cents(v[k]),0);
+    const ventes=V.filter(x=>!x.annulee);
+    const caisse=(t,m)=>somme(ventes.filter(v=>estVenteTombola(v)===t&&v.mode===m),"total");
+    const a=somme(R,"acompte_recu"),j=somme(R,"paye_jour"),v=somme(ventes,"total");
+    const frais=somme(D,"montant"),pre=somme(P,"prestation"),km=somme(P,"deplacement");
+    const indiv=somme(P,"bonus_personnel"),pts=somme(P,"bonus_points");
+    const modes=[caisse(false,"cash"),caisse(false,"sumup"),caisse(true,"cash"),caisse(true,"sumup")];
+    return [a,j,...modes,v-modes.reduce((t,x)=>t+x,0),a+j+v,frais,km,pre-indiv-pts,indiv,pts,a+j+v-frais-km-pre];
+  }
+  async function fkExportEvenements(liste,periode,bouton){
+    if(!peutConfirmerRemise()||bouton.disabled)return;
+    const groupe=liste.filter(e=>e.type_evenement==="evenement"&&!estHors(e)&&!estNM(e));
+    if(!groupe.length)return toast("Aucun événement pour cette période.");
+    if(DEMO||!navigator.onLine||resaFile().length||lsJ(VFILE,[]).length)return toast("Connecte-toi et synchronise la caisse et les réservations avant l’export.");
+    const ancien=bouton.textContent; bouton.disabled=true;bouton.textContent="Vérification…";
+    try{
+      const texte=v=>'"'+String(v??"").replace(/[\r\n]+/g," ").replace(/^(?=\s*[=+@-])/,"'").replace(/"/g,'""')+'"';
+      const montant=c=>(c/100).toFixed(2).replace(".",",");
+      const titres=["Acomptes","Entrées jour J","Ventes espèces hors tombola","Ventes SumUp hors tombola","Tombola espèces","Tombola SumUp","Autres modes caisse","Total encaissé","Achats associés","Déplacements","Prestations hors bonus","Bonus personnels","Bonus points","Résultat"];
+      const lignes=[["Date de prestation","Événement","Statut",...titres].map(texte).join(";")],tot=titres.map(()=>0);
+      const pieces=[],archives=[],annulations=[];
+      async function lire(table,cols,ids){
+        let rows=[];
+        for(let i=0;;i+=500){
+          const {data,error,count}=await sb.from(table).select(cols,{count:"exact"}).in("evenement_id",ids).order("id").range(i,i+499);
+          if(error||!data||count==null)throw Error(table);
+          rows.push(...data);if(rows.length===count)return rows;
+          if(data.length!==500||rows.length>count)throw Error(table);
+        }
+      }
+      for(let pos=0;pos<groupe.length;pos+=25){
+        const lot=groupe.slice(pos,pos+25),ids=lot.map(e=>e.id);
+        const tables=await Promise.all([lire("reservations","evenement_id,acompte_recu,paye_jour",ids),lire("ventes","id,evenement_id,mode,annulee,total,lignes,created_at",ids),lire("depenses","evenement_id,date,montant,categorie,description,ticket",ids),lire("paies","evenement_id,deplacement,prestation,bonus_points,bonus_personnel",ids),lire("comptages_caisse_archives","id,evenement_id,cree_le,nom,resultat",ids)]);
+        for(const e of lot){
+          const [R,V,D,P,A]=tables.map(rows=>rows.filter(x=>x.evenement_id===e.id));
+          const chiffres=fkVentilerCompte(e,R,V,D,P);
+          chiffres.forEach((v,i)=>tot[i]+=v);
+          lignes.push([texte(e.date),texte(e.titre),texte(e.statut),...chiffres.map(montant)].join(";"));
+          for(const d of D)pieces.push([texte(e.titre),texte(d.date),texte(d.categorie),texte(d.description),montant(Math.round(d.montant*100)),texte(d.ticket?"Oui":"Non")].join(";"));
+          for(const v of V)if(v.annulee||v.lignes?.some(l=>l.id==="regul-tombola"))annulations.push([texte(e.titre),texte(v.created_at),texte(v.id),texte(v.annulee?"Annulée hors recettes":"Régularisation incluse"),montant(Math.round(v.total*100))].join(";"));
+          for(const a of A.sort((a,b)=>a.cree_le.localeCompare(b.cree_le))){
+            const r=a.resultat||{};archives.push([texte(e.titre),texte(a.cree_le),texte(a.nom),texte(r.typeCaisse||"vente"),...[r.compte,r.fond,r.transfert,r.attendu,r.ecart].map(v=>v==null?"":montant(Math.round(v*100)))].join(";"));
+          }
+        }
+      }
+      if(!peutConfirmerRemise())return;
+      lignes.push(["TOTAL","","",...tot.map(montant)].join(";"),"","Achats associés déjà inclus dans le résultat","Événement;Date;Catégorie;Description;Montant;Justificatif présent",...pieces,"","Annulations et régularisations pour contrôle","Événement;Création;Identifiant;Traitement;Montant",...annulations,"","Historique des comptages sans cumul dans les recettes","Événement;Création;Libellé;Caisse;Compté;Fond;Transfert;Attendu;Écart",...archives);
+      const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\uFEFF"+lignes.join("\r\n")],{type:"text/csv;charset=utf-8"}));
+      a.download="fantasy-evenements-"+periode+".csv";document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);
+    }catch(err){console.error(err);toast("Lecture incomplète. Aucun export créé, réessaie en ligne.");}
+    finally{bouton.disabled=false;bouton.textContent=ancien;}
+  }
+  for(const [id,an] of [["fkCsvM",false],["fkCsvA",true]])$(id).onclick=()=>{
+    const pre=an?String(sY):sY+"-"+pad(sM+1);
+    fkExportEvenements(events.filter(e=>e.date?.startsWith(pre)),pre,$(id));
+  };
   function exporter(annee) {
     const pre = annee ? `${sY}` : `${sY}-${pad(sM + 1)}`;
     const evs = events.filter(e => e.date.startsWith(pre) && e.statut !== "annule").sort((a, b) => (a.date + (a.heure_debut || "")).localeCompare(b.date + (b.heure_debut || "")));
@@ -6714,7 +6785,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   });
   $("fEnc").addEventListener("click", () => { const ev = events.find(x => x.id === editingId); if (ev) { closeForm(); openEnc(ev); } });
   $("fSig").addEventListener("click", () => { const ev = events.find(x => x.id === editingId); if (ev) { closeForm(); openSignal(ev); } });
-  function closeForm() { const retour=retourComptes;retourComptes=null;$("evForm").classList.remove("paie-directe");if(retour)requestAnimationFrame(()=>openBilan(retour)); $("sheetBg").classList.add("hidden"); document.body.style.overflow = ""; }
+  function closeForm() { const retour=retourComptes;retourComptes=null;$("evForm").classList.remove("paie-directe");if(retour)requestAnimationFrame(()=>openBilan(retour,"fkPaie")); $("sheetBg").classList.add("hidden"); document.body.style.overflow = ""; }
 
   $("evForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -9113,7 +9184,9 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   const closeEvts = () => { $("evtsBg").classList.add("hidden"); document.body.style.overflow = ""; };
   $("evtsClose").onclick = closeEvts; $("evtsBg").addEventListener("click", (e) => { if (e.target.id === "evtsBg") closeEvts(); });
   $("evtsBody").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-qt]"); if (!b) return; const id = b.dataset.id, ev = events.find(x => String(x.id) === id); closeEvts();
+    const b = e.target.closest("[data-qt]"); if (!b) return; const id = b.dataset.id, ev = events.find(x => String(x.id) === id);
+    fkRetourEvenements=["bilan","achat","paiekm"].includes(b.dataset.qt)?{periode:evtsPeriode,texte:$("fkTrouverEvt").value,top:$("evtsBody").closest(".sheet").scrollTop}:null;
+    closeEvts();
     ({ dup:()=>ouvrirFkDup(id), retours:()=>ouvrirFkRetour(id,ev?.date<todayISO()?"bilan":"materiel"), montage:()=>ouvrirFkMontage(id), prep:()=>ouvrirFkPrep(id), livre: () => ouvrirLivreEvenement(id), resa: () => openResa(id), caisse: () => openCaisse(id), tourn: () => openTournante(id), der: () => openDeroule(id), bilan: () => openBilan(id), paiekm:()=>ouvrirPaieDirecte(ev,id), achat:()=>{if(ev&&isResp()&&!estNM(ev))openDep(null,ev.id)}, borne: () => ouvrirBorne(ev), fiche: () => openForm(ev) })[b.dataset.qt]();
   });
   $("gEvts").onclick = openEvts;
@@ -9264,6 +9337,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   function applyRole() {
     const r = isResp();
     $("fkDirect").hidden=!r;
+    $("fkExportMore").hidden=!peutConfirmerRemise();
     for(const b of $("fkDirect").querySelectorAll("[data-racc=gFin],[data-racc=gPaies]"))b.hidden=!peutConfirmerRemise();
     if (!r) {
       regieData = null;
@@ -13190,10 +13264,13 @@ ${url}
       }catch(err){if(v===version&&zone.isConnected)out.textContent="Comparaison indisponible : "+(err.message||err);}
     };
   }
-  async function openBilan(evId) {
+  let fkCompteVersion=0, fkRetourEvenements=null;
+  function fkFermerCompte(){++fkCompteVersion;$("bilanBg").classList.add("hidden");document.body.style.overflow="";}
+  async function openBilan(evId,ancre="") {
+    const version=++fkCompteVersion;
     const ev0 = events.find(e => String(e.id) === String(evId)); if (!ev0 || !isResp()) return;
     const base = normName(baseTitre(ev0.titre)), d0 = parseISO(ev0.date);
-    const groupe = events.filter(e => e.type_evenement === "evenement" && normName(baseTitre(e.titre)) === base && Math.abs(parseISO(e.date) - d0) <= 15 * 864e5);
+    const groupe = events.filter(e => e.type_evenement === "evenement" && estNM(e)===estNM(ev0) && normName(baseTitre(e.titre)) === base && Math.abs(parseISO(e.date) - d0) <= 15 * 864e5);
     const main = groupe.find(e => !/montage|r[ée]p[ée]tition|g[ée]n[ée]rale/i.test(e.titre || "")) || ev0, ids = new Set(groupe.map(e => String(e.id)));
     $("bilanBody").innerHTML = `<h2>💰 Comptabilité · ${esc(baseTitre(main.titre))}</h2><p class="hint">Calcul…</p>`; $("bilanBg").classList.remove("hidden"); document.body.style.overflow = "hidden";
     let R = [], V = [], lectureIncomplete=false;
@@ -13205,6 +13282,7 @@ ${url}
     const invitations=R.reduce((t,r,i)=>t+(r.invitation===true?C[i].actives:0),0);
     // 🛒 caisse
     const bilanMouvements=await mouvementsCaisses(main);
+    if(version!==fkCompteVersion||!isResp())return;
     const Vok = V.filter(v => !v.annulee), caisse = Vok.reduce((t, v) => t + +v.total, 0), cash = Vok.filter(v => v.mode === "cash").reduce((t, v) => t + +v.total, 0);
     const parCategorie = new Map();
     const categoriesCaisse = { boisson: "Bar", boutique: "Boutique", photo: "Photos" };
@@ -13224,13 +13302,13 @@ ${url}
     const placesEnPlus=tarif>0?Math.ceil(manque/tarif):null;
     $("bilanBody").innerHTML = `<h2>💰 Comptabilité · ${esc(baseTitre(main.titre))}</h2>
       <p class="hint" style="margin-top:0">${groupe.map(e => `${parseISO(e.date).toLocaleDateString("fr-BE", { weekday: "short", day: "numeric", month: "short" })} ${/montage/i.test(e.titre) ? "(montage)" : ""}`).join(" · ")}</p>
-      <div class="resa-kpis"><div><b style="color:${res >= 0 ? "#17714f" : "#b4123c"}">${euro(res)}</b><small>résultat (encaissé − dépenses − équipe)</small>${entrees>0 ? `<small>Marge sur encaissements · ${(100*res/entrees).toLocaleString("fr-BE",{maximumFractionDigits:1})} %</small>` : ""}</div>
+      <div class="resa-kpis"><div><b style="color:${res >= 0 ? "#17714f" : "#b4123c"}">${euro(res)}</b><small>Résultat après les frais et les paies enregistrés</small>${entrees>0 ? `<small>Marge sur encaissements · ${(100*res/entrees).toLocaleString("fr-BE",{maximumFractionDigits:1})} %</small>` : ""}</div>
         ${reste ? `<div><b style="color:#b4123c">${euro(reste)}</b><small>💰 encore à réclamer</small></div>` : ""}<div><b>${presents}/${places}</b><small>présents / places${bebes ? ` + ${bebes} bébé${bebes > 1 ? "s" : ""}` : ""}</small></div></div>
       ${lectureIncomplete?`<p class="alert-bar gold">⚠️ Lecture incomplète : certaines données n’ont pas pu être récupérées. Les totaux ne sont pas définitifs.</p>`:""}
       ${futur&&!lectureIncomplete?`<div class="panel"><h3>📈 Prévision sur les réservations actuelles</h3>${ligne("Recettes déjà encaissées",euro(entrees))}${ligne("Soldes encore attendus",euro(reste))}${ligne("Dépenses + équipe enregistrées",euro(sorties))}${ligne("Résultat prévisionnel",euro(estimation))}${placesEnPlus!==null?ligne("Places supplémentaires au tarif plein pour couvrir les frais connus",placesEnPlus):""}<p class="hint">Estimation si tous les soldes sont payés. Hors ventes futures et frais non encore encodés. Les places offertes ne produisent pas de recettes.</p></div>`:""}
       ${!estNM(main) ? absencesAccueil(R.filter(r=>String(r.evenement_id)===String(main.id)),main) : ""}
-      <div class="panel"><h3>🎟️ Réservations</h3>${ligne(`${R.length} réservation${R.length > 1 ? "s" : ""} · ${places} places`, "")}${invitations?ligne("🎁 Places offertes",invitations):""}${ligne("Encaissé (acomptes + jour J)", euro(encResa))}${reste ? ligne("Reste à réclamer", euro(reste), "color:#b4123c") : ""}${avoirs ? ligne("Avoirs donnés (excusés)", euro(avoirs)) : ""}</div>
-      <div class="panel"><h3>🛒 Caisse</h3>${ligne(`${Vok.length} vente${Vok.length > 1 ? "s" : ""}`, euro(caisse))}${ligne("💶 Cash", euro(cash))}${ligne("💳 SumUp", euro(r2(caisse - cash)))}
+      <div class="panel" id="fkEntrees"><h3>🎟️ Réservations</h3>${ligne(`${R.length} réservation${R.length > 1 ? "s" : ""} · ${places} places`, "")}${invitations?ligne("🎁 Places offertes",invitations):""}${ligne("Encaissé (acomptes + jour J)", euro(encResa))}${reste ? ligne("Reste à réclamer", euro(reste), "color:#b4123c") : ""}${avoirs ? ligne("Avoirs donnés (excusés)", euro(avoirs)) : ""}</div>
+      <div class="panel" id="fkVentes"><h3>🛒 Caisse</h3>${ligne(`${Vok.length} vente${Vok.length > 1 ? "s" : ""}`, euro(caisse))}${ligne("💶 Cash", euro(cash))}${ligne("💳 SumUp", euro(r2(caisse - cash)))}
         ${[...parCategorie].map(([cat, montant]) => ligne(esc(cat), euro(r2(montant)))).join("")}
         ${statsPhotos.photos?`<details style="margin:8px 0"><summary style="cursor:pointer;font-weight:650">📸 ${statsPhotos.photos} photo${statsPhotos.photos>1?"s":""} vendue${statsPhotos.photos>1?"s":""} · ${euro(statsPhotos.recettes)}</summary>${ligne("Packs de 3",statsPhotos.packs)}${ligne("Photos individuelles",statsPhotos.unitaires)}<p class="hint">Recettes déjà incluses dans les ventes en caisse.</p></details>`:""}
         ${Object.entries(parProd).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, t]) => ligne(esc(k), euro(r2(t)))).join("")}</div>
@@ -13242,35 +13320,58 @@ ${url}
       <button type="button" class="btn primary" data-achat-evt>＋ Ajouter un achat</button>
       <p class="hint">Achat associé à ${esc(ev0.titre||"cet événement")} · ${esc(fmtLong(ev0.date))}. Le même ticket figure dans les finances générales.</p>
       ${tickets(dep).map(ligneTicket).join("")||'<p class="hint">Aucun ticket associé.</p>'}</div>
-      <div class="panel"><h3>👛 Équipe</h3>${ligne("Prestations", euro(prest))}${ligne("Déplacements (km, parking, billets)", euro(depl))}</div>
-      <div class="panel"><h3>👥 Paiements et déplacements</h3>
+      <div class="panel"><h3>👛 Équipe</h3>${ligne("Prestations, bonus inclus", euro(prest))}${ligne("dont bonus personnels",euro(paies.reduce((t,p)=>t+Number(p.bonus_personnel||0),0)))}${ligne("dont bonus des points",euro(paies.reduce((t,p)=>t+Number(p.bonus_points||0),0)))}${ligne("Déplacements (km, parking, billets)", euro(depl))}</div>
+      <div class="panel" id="fkPaie"><h3>👥 Paiements et déplacements</h3>
       ${groupe.map(e=>`<button type="button" class="sig" data-fin-event="${esc(e.id)}">✏️ Paie et km · ${esc(e.titre||fmtLong(e.date))}</button>
       ${(e.paies||[]).map(p=>ligne(esc(p.prenom)+"<br><small>"+euro(+p.prestation||0)+" + "+euro(+p.deplacement||0)+" de déplacement</small>",euro(totPaie(p))+(e.date<=todayISO()&&["confirme","termine"].includes(e.statut)&&totPaie(p)>0?`<br><button type="button" class="sig" data-g-paie-id="${esc(e.id)}" data-g-paie-nom="${esc(p.prenom)}" data-g-paie-to="${p.paye?0:1}">${p.paye?"✅ Payé · annuler":"Marquer payé"}</button>`:""))).join("")}`).join("")}
       <p class="hint">Valider un paiement prévient le membre. Aucun virement n’est effectué.</p>
       <div data-pt-panel data-pt-cycle="${esc(ptCleEv(main))}">${ptCalculPanel(ptCleEv(main),pointages.filter(p=>ptCle(p)===ptCleEv(main)))}</div></div>`;
     $("bilanBody").dataset.ev=evId;
-    $("bilanBody").querySelector("h2").insertAdjacentHTML("afterend",`<div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="sig" data-achat-evt>🧾 Ajouter un achat</button>${peutConfirmerRemise()&&!estNM(main)?'<button type="button" class="sig" data-fin-event="'+esc(main.id)+'">🚗 Déplacements et paie</button>':''}<button type="button" class="sig" data-vers-equipe>⭐ Points et paiements</button></div>`);
-    $("bilanBody").onclick=e=>{
+    const corps=$("bilanBody");
+    const onglets=[["fkEntrees","Entrées"],["fkVentes","Caisse"],["achatsEvenement","Frais"],["fkPaie","Équipe"],["points","Points"]];
+    corps.querySelector("h2").insertAdjacentHTML("afterend",`<nav class="fk-comptes-nav" aria-label="Aller à une rubrique du bilan">${onglets.map(([id,t])=>'<button type="button" data-fk-zone="'+id+'">'+t+'</button>').join("")}</nav>
+      <div class="fk-actions"><button type="button" class="sig" data-achat-evt>🧾 Ajouter un achat</button>${peutConfirmerRemise()&&!estNM(main)?'<button type="button" class="sig" data-fin-event="'+esc(main.id)+'">🚗 Déplacements et paie</button><button type="button" class="sig" data-fk-export>📥 Export des comptes</button>':''}</div>
+      <p class="hint">Vérifie les recettes et les frais. Enregistre ensuite les déplacements et bonus personnels avant de répartir les points. Marque les paiements après versement.</p>`);
+    const aller=id=>{
+      const cible=id==="points"?corps.querySelector("[data-pt-calcul]"):$(id);
+      if(!cible)return toast("Aucun calcul de points disponible pour cet événement.");
+      if(id==="points")cible.open=true;
+      cible.scrollIntoView({block:"start"});
+    };
+    corps.closest(".sheet").scrollTop=0;
+    if(ancre)requestAnimationFrame(()=>{if(version===fkCompteVersion)aller(ancre)});
+    corps.onclick=e=>{
       if(!isResp())return;
-      if(e.target.closest("[data-vers-equipe]"))return $("achatsEvenement").nextElementSibling.scrollIntoView({block:"start"});
+      const zone=e.target.closest("[data-fk-zone]"),csv=e.target.closest("[data-fk-export]");
+      if(zone)return aller(zone.dataset.fkZone);
+      if(csv)return fkExportEvenements(groupe,main.date+"-"+main.id,csv);
       const edit=e.target.closest("[data-dep-ed]"),add=e.target.closest("[data-achat-evt]");
       if(edit||add){
         const d=edit?depenses.find(x=>String(x.id)===edit.dataset.depEd):null;
         if(edit&&!d)return;
-        $("bilanClose").click();openDep(d,ev0.id);return;
+        fkFermerCompte();openDep(d,ev0.id);return;
       }
       if(e.target.closest("[data-ticket]"))return clicDep(e);
       const fiche=e.target.closest("[data-fin-event]");
       if(fiche){
         const cible=events.find(x=>String(x.id)===fiche.dataset.finEvent);
         if(!cible)return;
-        $("bilanClose").click();if(peutConfirmerRemise()&&!estNM(cible))return ouvrirPaieDirecte(cible,evId);openForm(cible);
+        fkFermerCompte();if(peutConfirmerRemise()&&!estNM(cible))return ouvrirPaieDirecte(cible,evId);openForm(cible);
         requestAnimationFrame(()=>{document.querySelector('[data-fiche-tab="finances"]')?.click();$("privSec").querySelector("details").open=true;$("paieList").scrollIntoView({block:"center"})});
       }
     };
     if(!lectureIncomplete)ajouterComparaisonBilan(main,groupe);
   }
-  $("bilanClose").onclick = () => { $("bilanBg").classList.add("hidden"); document.body.style.overflow = ""; };
+  $("bilanClose").onclick = () => {
+    fkFermerCompte();
+    if(fkRetourEvenements && isResp()){
+      const {top,periode,texte}=fkRetourEvenements;
+      evtsPeriode=periode;$("fkTrouverEvt").value=texte;afficherEvts();
+      $("evtsBg").classList.remove("hidden");document.body.style.overflow="hidden";
+      $("evtsBody").closest(".sheet").scrollTop=top;
+    }
+    fkRetourEvenements=null;
+  };
   $("evtBilan").onclick = () => { if (editingId) { const id = editingId; closeForm(); openBilan(id); } };
 
   // ---------- 🧾 Ticket ESC/POS (imprimante 80 mm MUNBYN) ----------
@@ -15751,7 +15852,7 @@ ${url}
   const closeDep = () => {
     $("depBg").classList.add("hidden"); document.body.style.overflow = "";
     const id=retourAchat;retourAchat=null;
-    if(id)openBilan(id);
+    if(id)openBilan(id,"achatsEvenement");
   };
   $("depCancel").onclick = closeDep;
   $("depBg").addEventListener("click", (e) => { if (e.target.id === "depBg") closeDep(); });
