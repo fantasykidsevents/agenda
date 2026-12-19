@@ -1923,6 +1923,17 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
 .fk-brow button{background:#7034a3;border:0;border-radius:18px;color:white;font:inherit;font-weight:700;min-height:36px;padding:6px 10px;cursor:pointer}
 .fk-brow button:disabled{opacity:.55}
 @media(max-width:480px){.fk-bonus{padding:7px}.fk-brow{font-size:12px;grid-template-columns:minmax(0,1fr) 24px 62px 76px}.fk-brow button{padding:5px}}
+</style><style>
+#depForm #depLignes{container-type:inline-size;min-width:0}
+#depForm #depLignes .dl{display:grid!important;grid-template-columns:minmax(0,1fr) 7.5rem 44px;gap:8px;align-items:center;margin-bottom:10px}
+#depForm #depLignes .dl > :is(select,input,button){box-sizing:border-box;width:100%!important;min-width:0!important;max-width:100%!important;margin:0!important;min-height:44px}
+#depForm #depLignes .dl select{overflow:hidden;text-overflow:ellipsis}
+#depForm #depLignes .dl select:only-child{grid-column:1/-1}
+#depForm #depLignes .dl button{padding:0!important}
+@container (max-width:390px){
+ #depForm #depLignes .dl{grid-template-columns:minmax(0,1fr) 44px;border-bottom:1px solid #9777b832;padding-bottom:10px}
+ #depForm #depLignes .dl select{grid-column:1/-1}
+}
 </style></head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="mag-svg-defs" aria-hidden="true" focusable="false">
@@ -15662,17 +15673,24 @@ ${url}
     if (seule) depLignes[0].montant = tot;
     const reparti = depLignes.reduce((t, l) => t + num(l.montant), 0), reste = Math.round((tot - reparti) * 100) / 100;
     $("depLignes").innerHTML = depLignes.map((l, i) => `<div class="dl${l.categorie ? "" : " ac"}">
-        <select data-lcat="${i}">${optCats(l.categorie)}</select>
-        ${seule ? "" : `<input type="text" inputmode="decimal" data-lmt="${i}" value="${l.montant ? (+l.montant).toFixed(2).replace(".", ",") : ""}" placeholder="0,00" />
+        <select aria-label="Catégorie ${i+1}" data-lcat="${i}">${optCats(l.categorie)}</select>
+        ${seule ? "" : `<input type="text" inputmode="decimal" aria-label="Montant ${i+1}" data-lmt="${i}" value="${l.montant ? (+l.montant).toFixed(2).replace(".", ",") : ""}" placeholder="0,00" />
         <button type="button" data-ldel="${i}" aria-label="Retirer">✕</button>`}</div>`).join("")
       + `<button type="button" class="btn ghost" id="depAddLigne" style="width:100%;margin-top:6px">➕ ${seule ? "Plusieurs catégories sur ce ticket ?" : "Ajouter une catégorie"}</button>`
-      + (!seule ? `<p class="hint" id="depReste" style="margin:6px 0 0;font-weight:600;color:${Math.abs(reste) < 0.005 ? "#17714f" : "#b45309"}">${Math.abs(reste) < 0.005 ? "✅ Tout est réparti" : reste > 0 ? `Reste à répartir : ${euro(reste)}` : `Trop réparti de ${euro(-reste)}`}</p>` : "");
+      + '<p class="hint" id="depReste" aria-live="polite" style="margin:6px 0 0;font-weight:600"></p>';
+    majReste();
   }
-  function majReste() {
-    const p = $("depReste"); if (!p) return;
-    const tot = num($("depMontant").value), reste = Math.round((tot - depLignes.reduce((t, l) => t + num(l.montant), 0)) * 100) / 100;
-    p.style.color = Math.abs(reste) < 0.005 ? "#17714f" : "#b45309";
-    p.textContent = Math.abs(reste) < 0.005 ? "✅ Tout est réparti" : reste > 0 ? `Reste à répartir : ${euro(reste)}` : `Trop réparti de ${euro(-reste)}`;
+  function majReste(){
+    const p=$("depReste");if(!p)return;
+    const total=num($("depMontant").value);
+    const reste=Math.round((total-depLignes.reduce((s,l)=>s+num(l.montant),0))*100)/100;
+    const libre=depLignes.reduce((s,l)=>s+(!l.categorie&&num(l.montant)>0?num(l.montant):0),0);
+    const alertes=[];
+    if(libre>0)alertes.push(euro(libre)+" à classer · choisis une catégorie");
+    if(reste>0)alertes.push(euro(reste)+" à répartir");
+    if(reste<0)alertes.push(euro(-reste)+" en trop");
+    p.style.color=alertes.length?"#a14b08":"#17714f";
+    p.textContent=alertes.length?"⚠️ "+alertes.join(" · "):total>0?"✅ Tout est réparti et classé":"";
   }
   $("depLignes").addEventListener("change", (e) => { const s = e.target.closest("[data-lcat]"); if (s) {
     const i=+s.dataset.lcat;
@@ -15691,7 +15709,7 @@ ${url}
     const d = e.target.closest("[data-ldel]");
     if (d) { depLignes.splice(+d.dataset.ldel, 1); renderLignes(); }
   });
-  $("depMontant").addEventListener("input", () => { if (depLignes.length === 1) depLignes[0].montant = num($("depMontant").value); else majReste(); });
+  $("depMontant").addEventListener("input", () => { if (depLignes.length === 1) depLignes[0].montant = num($("depMontant").value); majReste(); });
 
   function choixAchat(liste,cible,jour){
     const disponibles=liste.filter(e=>e.date&&e.statut!=="annule");
@@ -15895,7 +15913,7 @@ ${url}
       if (r.magasin && !$("depDesc").value.trim()) $("depDesc").value = r.magasin;
       depLignes = r.lignes.map(l => ({ categorie: l.categorie, montant: l.montant })); renderLignes();
       box.className = "lecture ok";
-      box.innerHTML = `✅ ${texteDirect ? "Facture lue" : "Ticket lu"} : <b>${euro(r.total)}</b>${r.date ? " · " + parseISO(r.date).toLocaleDateString("fr-BE") : ""}${r.lignes.filter(l => l.categorie).length ? ` · ${r.lignes.filter(l => l.categorie).length} catégorie${r.lignes.filter(l => l.categorie).length > 1 ? "s" : ""} trouvée${r.lignes.filter(l => l.categorie).length > 1 ? "s" : ""}` : ""}<br><small>${r.aClasser > 0.004 ? `❓ ${euro(r.aClasser)} à classer : choisissez la catégorie ci-dessous. ` : ""}Vérifiez avant d'enregistrer 👀</small>`;
+      box.innerHTML = `✅ ${texteDirect ? "Facture lue" : "Ticket lu"} : <b>${euro(r.total)}</b>${r.date ? " · " + parseISO(r.date).toLocaleDateString("fr-BE") : ""}${r.lignes.filter(l => l.categorie).length ? ` · ${r.lignes.filter(l => l.categorie).length} catégorie${r.lignes.filter(l => l.categorie).length > 1 ? "s" : ""} trouvée${r.lignes.filter(l => l.categorie).length > 1 ? "s" : ""}` : ""}<br><small>Vérifiez le magasin et les catégories avant d'enregistrer 👀</small>`;
     } catch (err) {
       box.className = "lecture ko"; box.innerHTML = `😕 Je n'ai pas réussi à lire ce ticket (${esc(err.message || "illisible")}). Encodez le total à la main.`;
     }
