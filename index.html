@@ -12795,6 +12795,26 @@ ${url}
       if(!estHors(ev)) {
         const fin=actions.querySelector("[data-fin]");
         fin.disabled=!A.mouvements.verifie;
+        if(type==="tombola" && ecart>0 && A.mouvements.verifie && !DEMO && peutConfirmerRemise()){
+          const b=document.createElement("button");
+          b.type="button"; b.className="btn ghost";
+          b.textContent="Valider les ventes en espèces non encodées · "+euro(ecart);
+          actions.before(b);
+          b.onclick=async()=>{
+            if(b.disabled || cxEv!==ev || clotureMode!==type)return;
+            if(!navigator.onLine || lsJ(VFILE,[]).length)return toast("Synchronise les ventes avant validation.");
+            if(!confirm((ev.titre||"Tombola")+"\nEspèces déjà enregistrées : "+euro(recettes)+"\nAjouter "+euro(ecart)+" de ventes tombola ?\nConfirme uniquement si tout cet écart correspond à des ventes non encodées et si toutes les caisses sont synchronisées."))return;
+            b.disabled=true; fin.disabled=true;
+            try{
+              const {error}=await sb.rpc("valider_cash_tombola",{ev:ev.id,montant:ecart,compte,fond,transfert});
+              if(error)throw error;
+              toast("Ventes enregistrées. Termine le comptage pour actualiser le PDF.");
+            }catch(err){toast(err.message||"Vérifie la caisse avant de réessayer.");}
+            if(cxEv!==ev)return;
+            const liste=await caisseStore.ventes(ev.id);
+            if(cxEv===ev){ventes=liste;if(caisseTab==="cloture")await renderCloture();}
+          };
+        }
         const outils=document.createElement("div");
         outils.innerHTML=`<details class="panel"><summary>Transfert de monnaie</summary>
           <form><label>Sens du transfert<select name="source"><option value="vente">Ventes vers tombola</option><option value="tombola">Tombola vers ventes</option></select></label>
