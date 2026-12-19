@@ -1934,6 +1934,11 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
  #depForm #depLignes .dl{grid-template-columns:minmax(0,1fr) 44px;border-bottom:1px solid #9777b832;padding-bottom:10px}
  #depForm #depLignes .dl select{grid-column:1/-1}
 }
+</style><style>
+#evForm.paie-directe > :not(#privSec,#formTitle,#formErr,.actions,.grab),#evForm.paie-directe > #ficheTabs,#evForm.paie-directe > .actions > :not(#saveBtn,#cancelBtn),#evForm.paie-directe #privSec>details>:not(#parkBox,#kmBox,#paieList,.after-btns:has(#kmCalc)){display:none!important}
+#evForm.paie-directe > #privSec,#evForm.paie-directe > #formTitle,#evForm.paie-directe #privSec>details{display:block!important}
+#evForm.paie-directe > .actions{display:flex!important;position:sticky;bottom:0}
+#evForm.paie-directe #kmCalc{width:100%}
 </style></head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="mag-svg-defs" aria-hidden="true" focusable="false">
@@ -5514,7 +5519,25 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     document.querySelector('.tab[data-view="regie"]')?.click();
     window.scrollTo({top:0,behavior:"auto"});
   });
+  let retourComptes=null;
+  function ouvrirPaieDirecte(ev,id){
+    if(!ev||!peutConfirmerRemise()||estNM(ev))return;
+    openForm(ev);
+    retourComptes=id;
+    $("evForm").classList.add("paie-directe");
+    $("formTitle").textContent="🚗 Déplacements et paie · "+ev.titre;
+    $("privSec").querySelector("details").open=true;
+    $("evForm").scrollTop=0;
+    requestAnimationFrame(()=>{
+      if(!retourComptes)return;
+      document.querySelector('[data-fiche-tab="finances"]')?.click();
+      $("privSec").querySelector("details").open=true;
+      $("evForm").scrollTop=0;
+    });
+  }
   function openForm(ev, date) {
+    retourComptes=null;
+    $("evForm").classList.remove("paie-directe");
     optSel = { ...((ev && ev.options) || {}) }; devisApres = false;
     $("personnages_client").value = String(ev?.options?.personnages_client || "");
     $("optFold").open = false;
@@ -6688,7 +6711,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   });
   $("fEnc").addEventListener("click", () => { const ev = events.find(x => x.id === editingId); if (ev) { closeForm(); openEnc(ev); } });
   $("fSig").addEventListener("click", () => { const ev = events.find(x => x.id === editingId); if (ev) { closeForm(); openSignal(ev); } });
-  function closeForm() { $("sheetBg").classList.add("hidden"); document.body.style.overflow = ""; }
+  function closeForm() { const retour=retourComptes;retourComptes=null;$("evForm").classList.remove("paie-directe");if(retour)requestAnimationFrame(()=>openBilan(retour)); $("sheetBg").classList.add("hidden"); document.body.style.overflow = ""; }
 
   $("evForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -6806,6 +6829,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("saveBtn").disabled = true;
     try {
       await store.save(ev);
+      if(retourComptes){await reload();closeForm();toast("Déplacements et paie enregistrés");return;}
       if (devisApres && editingId) { devisApres = false; envoyerDevis(editingId); }
       selDay = ev.date; const d = parseISO(ev.date); curY = d.getFullYear(); curM = d.getMonth();
       closeForm(); toast(ev.type_evenement === "montage" ? "🛠️ Montage enregistré" : ev.type_evenement === "repetition" ? (editingId ? "🎭 Répétition modifiée !" : "🎭 Répétition ajoutée !") : ev.type_evenement === "evenement" ? (editingId ? "✨ Événement modifié !" : "🎪 Événement ajouté !") : ev.type_evenement === "contrat_pro" ? (editingId ? "💼 Contrat pro modifié !" : "💼 Contrat pro ajouté !") : editingId ? "✨ Animation modifiée !" : "🪄 Animation ajoutée !"); if (ev.statut === "confirme" && avantStatut !== "confirme") celebrerMagie("Prestation confirmée !"); else poof(editingId ? "✨ Magique !" : "🪄 Abracadabra !"); await reload();
@@ -9052,7 +9076,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const avenir=tous.filter(e=>e.statut!=="termine"&&e.date>=t).sort((a,b)=>a.date.localeCompare(b.date));
     const l=evtsPeriode==="passes"?passes:avenir;
     for(const b of $("evtsOnglets").querySelectorAll("[data-evts-periode]")){const p=b.dataset.evtsPeriode;b.setAttribute("aria-pressed",String(p===evtsPeriode));b.textContent=p==="passes"?`Événements passés (${passes.length})`:`À venir (${avenir.length})`;}
-    const outils = {"resa":["🎟️","Réservations"],"caisse":["🛒","Caisse"],"tourn":["🔄","Tournante"],"der":["📜","Déroulé"],"livre":["📖","Livre d’or"],"bilan":["📊","Bilan"],"prep":["📋","Vérifications"],"montage":["🛠️","Montage"],"retours":["📝","Retours internes"],"borne":["📟","Borne"],"fiche":["📝","Fiche"],"dup":["📋","Dupliquer"]};
+    const outils = {"resa":["🎟️","Réservations"],"caisse":["🛒","Caisse"],"tourn":["🔄","Tournante"],"der":["📜","Déroulé"],"livre":["📖","Livre d’or"],"bilan":["💰",peutConfirmerRemise()?"Comptes et bilan":"Bilan"],"prep":["📋","Vérifications"],"montage":["🛠️","Montage"],"retours":["📝","Retours internes"],"borne":["📟","Borne"],"fiche":["📝","Fiche"],"dup":["📋","Dupliquer"]};
     const grille = (ev, noms) => '<div class="evt-tiles" style="margin-top:8px">' + noms.map(n => {
       const [icone, titre] = outils[n];
       return `<button type="button" class="evt-tile" data-qt="${n}" data-id="${esc(ev.id)}"><span>${icone}</span>${titre}</button>`;
@@ -9060,7 +9084,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("evtsBody").innerHTML = l.length ? l.map(e => {
       const fini = e.statut === "termine" || e.date < todayISO();
       return `<div class="mine-head" style="margin-bottom:10px"><b>${esc(e.titre || "Événement")}</b><br><small style="text-transform:capitalize">${esc(fmtLong(e.date))}${e.heure_debut ? " · " + hhmm(e.heure_debut) : ""}</small><br>${fini ? (()=>{const p=placesDispo(e);return p?`<span class="evt-places">🎟️ ${p.reservees}/${p.capacite} places réservées</span>`:`<span class="hint">🎟️ Réservations : actualisation…</span>`;})() : placesResume(e)}
-      ${isResp()&&!estNM(e)?`<button type="button" class="btn ghost" style="width:100%;margin-top:10px" data-qt="achat" data-id="${esc(e.id)}">🧾 Ajouter un achat</button>`:""}
+      ${isResp()&&!estNM(e)?`<button type="button" class="btn ghost" style="width:100%;margin-top:10px" data-qt="achat" data-id="${esc(e.id)}">🧾 Ajouter un achat</button>${peutConfirmerRemise()?`<button type="button" class="btn primary" style="width:100%;margin-top:8px" data-qt="paiekm" data-id="${esc(e.id)}">🚗 Déplacements et paie</button>`:""}`:""}
       ${fini ? grille(e, ["resa","livre","caisse","bilan","retours","prep"]) + '<details><summary>Autres outils</summary>' + grille(e, ["montage","tourn","der","borne","fiche","dup"]) + '</details>' : grille(e, Object.keys(outils))}</div>`;
     }).join("")
       : `<p class="hint">${evtsPeriode==="passes"?"Aucun événement passé dans l’agenda.":"Aucun événement à venir dans l’agenda."}</p>`;
@@ -9079,7 +9103,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   $("evtsClose").onclick = closeEvts; $("evtsBg").addEventListener("click", (e) => { if (e.target.id === "evtsBg") closeEvts(); });
   $("evtsBody").addEventListener("click", (e) => {
     const b = e.target.closest("[data-qt]"); if (!b) return; const id = b.dataset.id, ev = events.find(x => String(x.id) === id); closeEvts();
-    ({ dup:()=>ouvrirFkDup(id), retours:()=>ouvrirFkRetour(id,ev?.date<todayISO()?"bilan":"materiel"), montage:()=>ouvrirFkMontage(id), prep:()=>ouvrirFkPrep(id), livre: () => ouvrirLivreEvenement(id), resa: () => openResa(id), caisse: () => openCaisse(id), tourn: () => openTournante(id), der: () => openDeroule(id), bilan: () => openBilan(id), achat:()=>{if(ev&&isResp()&&!estNM(ev))openDep(null,ev.id)}, borne: () => ouvrirBorne(ev), fiche: () => openForm(ev) })[b.dataset.qt]();
+    ({ dup:()=>ouvrirFkDup(id), retours:()=>ouvrirFkRetour(id,ev?.date<todayISO()?"bilan":"materiel"), montage:()=>ouvrirFkMontage(id), prep:()=>ouvrirFkPrep(id), livre: () => ouvrirLivreEvenement(id), resa: () => openResa(id), caisse: () => openCaisse(id), tourn: () => openTournante(id), der: () => openDeroule(id), bilan: () => openBilan(id), paiekm:()=>ouvrirPaieDirecte(ev,id), achat:()=>{if(ev&&isResp()&&!estNM(ev))openDep(null,ev.id)}, borne: () => ouvrirBorne(ev), fiche: () => openForm(ev) })[b.dataset.qt]();
   });
   $("gEvts").onclick = openEvts;
   $("gRegie").onclick = () => document.querySelector('.tab[data-view="regie"]')?.click();
@@ -13209,7 +13233,7 @@ ${url}
       <p class="hint">Valider un paiement prévient le membre. Aucun virement n’est effectué.</p>
       <div data-pt-panel data-pt-cycle="${esc(ptCleEv(main))}">${ptCalculPanel(ptCleEv(main),pointages.filter(p=>ptCle(p)===ptCleEv(main)))}</div></div>`;
     $("bilanBody").dataset.ev=evId;
-    $("bilanBody").querySelector("h2").insertAdjacentHTML("afterend",'<button type="button" class="sig" data-achat-evt>🧾 Ajouter un achat</button> <button type="button" class="sig" data-vers-equipe>👥 Paies, km et points</button>');
+    $("bilanBody").querySelector("h2").insertAdjacentHTML("afterend",`<div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="sig" data-achat-evt>🧾 Ajouter un achat</button>${peutConfirmerRemise()&&!estNM(main)?'<button type="button" class="sig" data-fin-event="'+esc(main.id)+'">🚗 Déplacements et paie</button>':''}<button type="button" class="sig" data-vers-equipe>⭐ Points et paiements</button></div>`);
     $("bilanBody").onclick=e=>{
       if(!isResp())return;
       if(e.target.closest("[data-vers-equipe]"))return $("achatsEvenement").nextElementSibling.scrollIntoView({block:"start"});
@@ -13224,7 +13248,7 @@ ${url}
       if(fiche){
         const cible=events.find(x=>String(x.id)===fiche.dataset.finEvent);
         if(!cible)return;
-        $("bilanClose").click();openForm(cible);
+        $("bilanClose").click();if(peutConfirmerRemise()&&!estNM(cible))return ouvrirPaieDirecte(cible,evId);openForm(cible);
         requestAnimationFrame(()=>{document.querySelector('[data-fiche-tab="finances"]')?.click();$("privSec").querySelector("details").open=true;$("paieList").scrollIntoView({block:"center"})});
       }
     };
