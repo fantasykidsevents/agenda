@@ -4133,6 +4133,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     try { events = await store.list(); }
     catch (e) { console.error(e); ok = false; }
     await Promise.all([
+      fkLireDevisAccueil().catch(e=>console.warn("Suivi des devis",e.code)),
       chargerSuivisAnticipes().catch(e => console.warn("Suivi anticipé",e)),
       chargerPlacesDispo().catch(e => console.warn("Places des événements",e)),
     ]);
@@ -5356,6 +5357,32 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
 
 
   // 🧭 Centre de contrôle : uniquement des actions déduites des données réelles.
+  const fkDevisAccueil=new Map();
+  let fkSeqDevisAccueil=0;
+  function fkActionDemande(e,d){
+    const etat=e.suivi_client?.etat;
+    if(etat==="echec_question")return ["⚠️","Envoi à vérifier","Vérifier la question dans les échanges",0];
+    if(["question","relance_question","envoi_question"].includes(etat))return ["📩","Réponse à vérifier","Consulter les échanges Gmail avant de relancer",1];
+    if(d?.accepte_le)return ["✅","Devis accepté","Vérifier la réservation",0];
+    if(d?.reponse_client==="refuse")return ["📩","Devis refusé","Consulter la réponse",0];
+    if(d?.reponse_client==="modification")return ["💬","Modification demandée","Consulter la réponse",0];
+    if(etat==="reponse"||d?.reponse_client||(d?.devis_reponses_externes?.envoi&&Date.parse(d.devis_reponses_externes.envoi)===Date.parse(d.envoye_le)))return ["📩","Réponse reçue","Vérifier la suite à donner",0];
+    if(d?.envoye_le||etat==="devis")return null;
+    return ["📨","Demande à traiter","Vérifier la disponibilité et préparer le devis",0];
+  }
+  async function fkLireDevisAccueil(){
+    const seq=++fkSeqDevisAccueil;
+    if(!isResp()||DEMO||!sb){fkDevisAccueil.clear();return;}
+    const ids=events.filter(e=>e.statut==="en_attente"&&e.date>=todayISO()&&estClient(e)).map(e=>e.id);
+    const liste=[];
+    for(let i=0;i<ids.length;i+=60){
+      const {data,error}=await sb.from("devis").select("evenement_id,envoye_le,accepte_le,reponse_client,devis_reponses_externes(envoi)").in("evenement_id",ids.slice(i,i+60));
+      if(error)throw error;
+      liste.push(...(data||[]));
+    }
+    if(seq!==fkSeqDevisAccueil||!isResp())return;
+    fkDevisAccueil.clear();for(const d of liste)fkDevisAccueil.set(String(d.evenement_id),d);
+  }
   function renderCentreControle() {
     const box = $("centreControle"); if (!box) return;
     if (!isResp() || view !== "mine") { box.classList.add("hidden"); return; }
@@ -5372,8 +5399,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
           ajouter(e,"💜",e.anticipation.statut==="reconfirmee" ? "Intérêt reconfirmé · "+titre : "Demande anticipée à traiter · "+titre,
             date+" · Vérifier la disponibilité avant le devis",0);
       } else if (estClient(e) && e.statut === "en_attente") {
-        if(["question","relance_question","envoi_question","echec_question"].includes(e.suivi_client?.etat)) ajouter(e,"📩","Réponse client attendue · "+titre,date+" · Vérifier les échanges Gmail avant la clôture",1);
-        else ajouter(e, "📨", "Demande à traiter · " + titre, date + " · Confirmer ou mettre en attente depuis la fiche", 0);
+        const action=fkActionDemande(e,fkDevisAccueil.get(String(e.id)));
+        if(action)ajouter(e,action[0],action[1]+" · "+titre,date+" · "+action[2],action[3]);
       }
       if (e.type_evenement === "animation" && e.statut === "confirme" && !anims(e).length) ajouter(e, "🎭", "Équipe à attribuer · " + titre, date + " · Aucun membre affecté", 0);
       if (estClient(e) && e.statut === "confirme" && +e.acompte > 0 && !e.acompte_paye) ajouter(e, "💶", "Acompte à vérifier · " + titre, date + " · " + euro(e.acompte), 1);
@@ -5934,7 +5961,19 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     try { const { data, error } = await sb.functions.invoke("notifier", { body: { type: "DEVIS", evId: id } });
       if (error || !data?.ok) throw error || new Error(data?.erreur || "erreur");
       toast("📨 Devis envoyé au client !"); magicBurst();
-      const ev=events.find(x=>String(x.id)===String(id)); if(ev)renderDevis(ev);
+      const ev=events.find(x=>String(x.id)===String(id));
+      if(ev){
+        ++fkSeqDevisAccueil;
+        fkDevisAccueil.set(String(id),{envoye_le:new Date().toISOString()});
+        ev.suivi_client={...ev.suivi_client,etat:"devis"};
+        renderCentreControle();
+        try{
+          const {data:fresh}=await sb.from("evenements").select("suivi_client").eq("id",id).maybeSingle();
+          const cible=events.find(x=>String(x.id)===String(id));
+          if(cible&&fresh){cible.suivi_client=fresh.suivi_client;if(String(editingId)===String(id)){preparerSuiviClient(cible);renderDevis(cible);}}
+          await fkLireDevisAccueil();renderCentreControle();
+        }catch(e){console.warn("Actualisation après devis",e.code);}
+      }
       if(!$("gDevisPanel").classList.contains("hidden"))chargerSuiviDevis().catch(console.warn);
     }
     catch (err) { toast("Erreur devis : " + (err.message || err)); }
@@ -7059,7 +7098,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       $("echangesClientMessage").value="";$("echangesClientModele").value="";
       err.textContent=action==="reponse"?(data.suivi?"Réponse enregistrée · suivi arrêté.":"Réponse enregistrée."):(suivi&&!data.suivi?"Mail accepté par Gmail · suivi non activé (vérifie le suivi existant).":data.suivi?"Mail accepté par Gmail · suivi activé.":"Mail accepté par Gmail.");
       await chargerEchangesClient();
-      if(data.suivi){const {data:fresh}=await sb.from("evenements").select("suivi_client").eq("id",ev.id).maybeSingle();if(fresh&&echangesClientEv===ev){ev.suivi_client=fresh.suivi_client;preparerSuiviClient(ev);}}
+      if(data.suivi){const {data:fresh}=await sb.from("evenements").select("suivi_client").eq("id",ev.id).maybeSingle();if(fresh&&echangesClientEv===ev){ev.suivi_client=fresh.suivi_client;preparerSuiviClient(ev);renderCentreControle();}}
     }catch(e){err.textContent=(e.message||"Action impossible")+". Vérifie Gmail et actualise l’historique avant de réessayer.";}
     finally{b.disabled=false;}
   };
@@ -18183,6 +18222,7 @@ async function integrerBonus(btn){
   }
   function showLogin() {
     fkParcours.length=0;fkRetourDisponible();
+    ++fkSeqDevisAccueil;fkDevisAccueil.clear();
     ++fkPaieSession;mesPaies=[];fkMesPaiesErreur=false;
     fkRetourEvenements=null;retourComptes=null;retourAchat=null;
     fkFermerCompte();
