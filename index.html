@@ -1939,7 +1939,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
 #evForm.paie-directe > #privSec,#evForm.paie-directe > #formTitle,#evForm.paie-directe #privSec>details{display:block!important}
 #evForm.paie-directe > .actions{display:flex!important;position:sticky;bottom:0}
 #evForm.paie-directe #kmCalc{width:100%}
-</style></head>
+</style><style>#fkDirect[hidden],#fkDirect button[hidden]{display:none!important}#fkDirect{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}#fkDirect button{margin:0;min-height:44px;font-weight:700;white-space:normal}@media(min-width:740px){#fkDirect{grid-template-columns:repeat(4,1fr)}}</style></head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="mag-svg-defs" aria-hidden="true" focusable="false">
     <symbol id="mag-icon-gem" viewBox="0 0 48 48">
@@ -2180,7 +2180,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     <!-- Vue Chiffres (responsables) -->
     <section id="viewStats" class="hidden">
       <div class="fk-gestion-heading"><div><span class="fk-kicker">FANTASY KIDS EVENTS · ESPACE RESPONSABLE</span><h2>✨ Mon bureau</h2><p>Les bons outils, au bon endroit.</p></div><span class="fk-gestion-spark" aria-hidden="true">✦</span></div>
-<div class="fk-gestion-search"><label for="gRechercheOutil">Trouver un outil</label><input id="gRechercheOutil" type="search" placeholder="Rechercher : devis, caisse, costumes…" autocomplete="off"><p id="gRechercheVide" class="hint hidden" role="status">Aucun outil correspondant.</p></div>
+<div id="fkDirect" class="fk-direct"><button type="button" class="sig" data-racc="gTodoHome">📋 À faire</button><button type="button" class="sig" data-racc="gEvts">🎪 Événements</button><button type="button" class="sig" data-racc="gFin">💶 Finances</button><button type="button" class="sig" data-racc="gPaies">👥 Paiements</button></div><div class="fk-gestion-search"><label for="gRechercheOutil">Trouver un outil</label><input id="gRechercheOutil" type="search" placeholder="Rechercher : devis, caisse, costumes…" autocomplete="off"><p id="gRechercheVide" class="hint hidden" role="status">Aucun outil correspondant.</p></div>
 <div class="simple-groups" id="simpleGestion"><details class="simple-group"><summary>📋 À faire</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gTodoHome"><span>📋</span>Mes tâches à traiter</button><button type="button" class="evt-tile" id="gGardien"><span>🛡️</span>Contrôles à vérifier</button><button type="button" id="gDevis" class="evt-tile" >📜 Devis clients · Réponses et relances</button></div></details><details class="simple-group"><summary>🎭 Prestations</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gBilans"><span>📝</span>Bilans</button><button type="button" class="evt-tile" id="gIncidents"><span>⚠️</span>Incidents</button><button type="button" class="evt-tile hidden" id="fkTrash" style="grid-column:1/-1"><span>🗑️</span>Corbeille des demandes</button></div></details><details class="simple-group"><summary>🎪 Événements</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gEvts"><span>🎪</span>Événements</button><button type="button" id="gRegie" class="evt-tile" >🎛️ Régie des événements</button><button type="button" id="gPromo" class="evt-tile" >🎟️ Codes promo · Événements</button></div></details><details class="simple-group"><summary>👥 Équipe</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gEquipe"><span>👥</span>Équipe</button><button type="button" class="evt-tile" id="gInfos"><span>📣</span>Infos équipe</button><button type="button" class="evt-tile" id="gPolls"><span>🗳️</span>Sondages</button><button type="button" class="evt-tile" id="gHeures"><span>⏱️</span>Heures & points</button><button type="button" class="evt-tile" id="gIdeas"><span>💡</span>Boîte à idées</button></div></details><details class="simple-group"><summary>👤 Clients</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gClients"><span>👤</span>Clients</button><button type="button" class="evt-tile" id="gEmails"><span>📧</span>E-mails</button></div></details><details class="simple-group"><summary>💶 Finances</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gFin"><span>💶</span>Finances</button><button type="button" class="evt-tile" id="gPaies"><span>👛</span>Paiements équipe</button><button type="button" class="evt-tile" id="gExport"><span>📥</span>Export compta</button><a href="factures.html" class="evt-tile" >🧾 Factures & devis · Créer, consulter et imprimer</a></div></details><details class="simple-group"><summary>🛒 Caisse</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gCaissePresta"><span>💰</span>Caisse des prestations</button><button type="button" class="evt-tile" id="gCaisseLibre"><span>🛒</span>Caisse hors événement</button><button type="button" class="evt-tile" id="gComptageLibre"><span>💶</span>Dernier comptage hors événement</button></div></details><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="gStock"><span>🎨</span>Stock</button></div><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="gReserve"><span>🍫</span>Réserve bar &amp; buffet<b id="gReserveN" class="res-badge"></b></button></div><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="gCourses"><span>🛒</span>Liste de courses<b id="gCoursesN" class="res-badge" style="background:#8a3cf7"></b></button></div><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="costBtn"><span>👗</span>Costumes</button></div><details class="simple-group"><summary>📊 Statistiques</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gMagiqueMensuel"><span>✨</span>Bilan mensuel</button></div></details><details class="simple-group"><summary>📖 Documentation</summary><div class="g-tiles"><button type="button" class="evt-tile" id="guideBtn"><span>📖</span>Guide</button><button type="button" class="evt-tile" id="gGrimoire"><span>📖✨</span>Grimoires des membres</button></div></details><div class="g-tiles simple-direct"><button type="button" class="evt-tile" id="gReglages"><span>⚙️</span>Réglages</button></div></div>
       <section id="gPromoPanel" class="panel hidden" aria-label="Codes promo">
         <div class="hc-head"><h3>🎟️ Codes promo</h3><div class="after-btns"><button type="button" class="sig" id="gPromoRefresh">Actualiser</button><button type="button" class="sig" id="gPromoClose">Fermer</button></div></div>
@@ -2563,7 +2563,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
 <!-- ============ 🎪 ÉVÉNEMENTS (accès rapide aux outils) ============ -->
 <div id="clocheBg" class="sheet-bg hidden"><div class="sheet"><div class="grab"></div><h2>🔔 Mes notifications</h2><div id="clocheBody"></div>
   <div class="actions"><button type="button" class="btn primary" id="clocheClose">Fermer</button></div></div></div>
-<div id="evtsBg" class="sheet-bg hidden"><div class="sheet"><div class="grab"></div><h2>🎪 Événements</h2><div id="evtsOnglets" class="fk-evts-tabs" role="group" aria-label="Période des événements"><button type="button" data-evts-periode="avenir" aria-pressed="true">À venir</button><button type="button" data-evts-periode="passes" aria-pressed="false">Événements passés</button></div><div id="evtsBody"></div>
+<div id="evtsBg" class="sheet-bg hidden"><div class="sheet"><div class="grab"></div><h2>🎪 Événements</h2><div id="evtsOnglets" class="fk-evts-tabs" role="group" aria-label="Période des événements"><button type="button" data-evts-periode="avenir" aria-pressed="true">À venir</button><button type="button" data-evts-periode="passes" aria-pressed="false">Événements passés</button></div><input id="fkTrouverEvt" type="search" aria-label="Filtrer les événements" placeholder="Nom ou date de l’événement" style="margin:12px 0"><div id="evtsBody"></div>
   <div class="actions"><button type="button" class="btn primary" id="evtsClose">Fermer</button></div></div></div>
 <!-- ============ 📣 INFORMATIONS IMPORTANTES DE L'ÉQUIPE ============ -->
 <div id="infosBg" class="sheet-bg hidden">
@@ -3699,7 +3699,10 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       // mais les animations restent limitées aux membres affectés.
       const visibles = data.filter(jeVoisEv);
       if (estVraiResponsable()) {
-        const [{ data: pv }, { data: pa }] = await Promise.all([sb.from("evenements_prive").select("*"), sb.from("paies").select("*")]);
+        const [{ data: pv }, { data: pa }, coffres] = await Promise.all([sb.from("evenements_prive").select("*"), sb.from("paies").select("*"),sb.from("fk_comptage_prive").select("id,detail")]);
+        const comptes=new Map((coffres.data||[]).map(x=>[x.id,x.detail]));
+        for(const e of visibles)if(comptes.has(e.id)) e.caisse_config={...cfgCaisse(e),_cloture:comptes.get(e.id)};
+        if(coffres.error && coffres.error.code!=="PGRST205")console.warn("Comptages privés indisponibles",coffres.error.code);
         const P = new Map((pv || []).map(x => [x.id, x]));
         visibles.forEach(e => { const p = P.get(e.id); if (p) PRIV.forEach(k => e[k] = p[k]); e.paies = (pa || []).filter(x => x.evenement_id === e.id); });
       }
@@ -8631,6 +8634,11 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   $("rgClose").onclick = closeRg; $("rgBg").addEventListener("click", (e) => { if (e.target.id === "rgBg") closeRg(); });
   $("gReglages").onclick = openRg;
   $("gTodoHome").onclick=()=>{document.querySelector('.tab[data-view="mine"]').click();$("centreControle").scrollIntoView({behavior:reduceMotion?"auto":"smooth",block:"start"});};
+  $("fkDirect").addEventListener("click",e=>{
+    const id=e.target.closest("[data-racc]")?.dataset.racc;
+    if(!id||!isResp()||(["gFin","gPaies"].includes(id)&&!peutConfirmerRemise()))return;
+    $(id)?.click();
+  });
   const gRechercheOutil=$("gRechercheOutil"), gMenu=$("simpleGestion");
   const normaliserOutil=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
   let groupesAvantRecherche=null;
@@ -8644,7 +8652,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       const titre=g.querySelector("summary")?.textContent||"";
       let visibles=0;
       for(const b of g.querySelectorAll(".evt-tile")){
-        const ok=!mots.length||correspond(titre+" "+b.textContent);
+        const alias={gFin:"ticket justificatif frais achat dépense dépenses bénéfice comptabilité",gEvts:"bal km trajet déplacement déplacements bonus bilan tombola réservation",gPaies:"paie rémunération payer salaire",gExport:"comptable csv",gHeures:"pointage montage heures"};
+        const ok=!mots.length||correspond(titre+" "+b.textContent+" "+(alias[b.id]||""));
         b.toggleAttribute("data-fk-outil-masque",!ok);
         if(ok&&!b.classList.contains("hidden"))visibles++;
       }
@@ -9074,7 +9083,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const tous=events.filter(e=>e.type_evenement==="evenement"&&e.statut!=="annule"&&!estHors(e)&&!estNM(e));
     const passes=tous.filter(e=>e.statut==="termine"||e.date<t).sort((a,b)=>b.date.localeCompare(a.date));
     const avenir=tous.filter(e=>e.statut!=="termine"&&e.date>=t).sort((a,b)=>a.date.localeCompare(b.date));
-    const l=evtsPeriode==="passes"?passes:avenir;
+    const filtreEvt=normaliserOutil($("fkTrouverEvt").value);
+    const l=(evtsPeriode==="passes"?passes:avenir).filter(e=>normaliserOutil([e.titre,e.date,fmtLong(e.date),e.date.split("-").reverse().join("/")].join(" ")).includes(filtreEvt));
     for(const b of $("evtsOnglets").querySelectorAll("[data-evts-periode]")){const p=b.dataset.evtsPeriode;b.setAttribute("aria-pressed",String(p===evtsPeriode));b.textContent=p==="passes"?`Événements passés (${passes.length})`:`À venir (${avenir.length})`;}
     const outils = {"resa":["🎟️","Réservations"],"caisse":["🛒","Caisse"],"tourn":["🔄","Tournante"],"der":["📜","Déroulé"],"livre":["📖","Livre d’or"],"bilan":["💰",peutConfirmerRemise()?"Comptes et bilan":"Bilan"],"prep":["📋","Vérifications"],"montage":["🛠️","Montage"],"retours":["📝","Retours internes"],"borne":["📟","Borne"],"fiche":["📝","Fiche"],"dup":["📋","Dupliquer"]};
     const grille = (ev, noms) => '<div class="evt-tiles" style="margin-top:8px">' + noms.map(n => {
@@ -9087,11 +9097,12 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       ${isResp()&&!estNM(e)?`<button type="button" class="btn ghost" style="width:100%;margin-top:10px" data-qt="achat" data-id="${esc(e.id)}">🧾 Ajouter un achat</button>${peutConfirmerRemise()?`<button type="button" class="btn primary" style="width:100%;margin-top:8px" data-qt="paiekm" data-id="${esc(e.id)}">🚗 Déplacements et paie</button>`:""}`:""}
       ${fini ? grille(e, ["resa","livre","caisse","bilan","retours","prep"]) + '<details><summary>Autres outils</summary>' + grille(e, ["montage","tourn","der","borne","fiche","dup"]) + '</details>' : grille(e, Object.keys(outils))}</div>`;
     }).join("")
-      : `<p class="hint">${evtsPeriode==="passes"?"Aucun événement passé dans l’agenda.":"Aucun événement à venir dans l’agenda."}</p>`;
+      : `<p class="hint">${filtreEvt?"Aucun résultat dans cette période.":evtsPeriode==="passes"?"Aucun événement passé dans l’agenda.":"Aucun événement à venir dans l’agenda."}</p>`;
   }
   $("evtsOnglets").addEventListener("click",e=>{const b=e.target.closest("[data-evts-periode]");if(!b)return;evtsPeriode=b.dataset.evtsPeriode;afficherEvts();});
+  $("fkTrouverEvt").addEventListener("input",afficherEvts);
   function openEvts() {
-    evtsPeriode="avenir";afficherEvts();
+    evtsPeriode="avenir";$("fkTrouverEvt").value="";afficherEvts();
     $("evtsBg").classList.remove("hidden"); document.body.style.overflow = "hidden";
     // Une ouverture de ce panneau vérifie à nouveau les réservations Wix et
     // manuelles, même si l'agenda était déjà affiché depuis longtemps.
@@ -9252,6 +9263,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   // ================= Rôle (responsable / animateur) =================
   function applyRole() {
     const r = isResp();
+    $("fkDirect").hidden=!r;
+    for(const b of $("fkDirect").querySelectorAll("[data-racc=gFin],[data-racc=gPaies]"))b.hidden=!peutConfirmerRemise();
     if (!r) {
       regieData = null;
       $("regieBody").replaceChildren(); $("regieStatus").textContent = "";
@@ -12584,15 +12597,17 @@ ${url}
 
   // ---------- 💶 Clôture de caisse : fond + comptage des billets et pièces → écart ----------
   const COUPURES = [500, 200, 100, 50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01];
-  const LS_CLO = (id) => "fk_cloture_" + id;
-  function clotureDe(ev) { const c = cfgCaisse(ev)._cloture || {}; const l = lsJ(LS_CLO(ev.id), null); return l && (!c.maj || l.maj > c.maj) ? l : c; }
+  const LS_CLO = (id) => (DEMO?"fk_demo_cloture_":"fk_cloture_") + id;
+  function clotureDe(ev) { if(!peutConfirmerRemise())return {}; const c = cfgCaisse(ev)._cloture || {}; const l = lsJ(LS_CLO(ev.id), null); return l && (!c.maj || l.maj > c.maj) ? l : c; }
   async function sauverCloture(o) {
+    if(!peutConfirmerRemise())return;
     o = { ...o, maj: new Date().toISOString(), par: chatMe() }; lsS(LS_CLO(cxEv.id), o);
     const c = { ...cfgCaisse(cxEv), _cloture: o };
     try { if (!navigator.onLine && !DEMO) throw new Error("network"); await store.patch(cxEv.id, { caisse_config: c }); cxEv.caisse_config = c; }
     catch (err) { if (!erreurReseau(err)) toast("Erreur : " + (err.message || err)); }   // hors ligne : gardé sur la tablette, renvoyé plus tard
   }
   window.addEventListener("online", async () => {   // clôtures faites hors ligne → envoyées au retour du réseau
+    if(!peutConfirmerRemise())return;
     for (const ev of events) { const l = lsJ(LS_CLO(ev.id), null), c = cfgCaisse(ev)._cloture || {};
       if (l && (!c.maj || l.maj > c.maj)) { try { const cc = { ...cfgCaisse(ev), _cloture: l }; await store.patch(ev.id, { caisse_config: cc }); ev.caisse_config = cc; } catch (e) {} } }
   });
@@ -13189,6 +13204,7 @@ ${url}
     const encResa = R.reduce((t, r) => t + (+r.acompte_recu || 0) + (+r.paye_jour || 0), 0), reste = C.reduce((t, c) => t + c.reste, 0), avoirs = C.reduce((t, c) => t + c.avoir, 0);
     const invitations=R.reduce((t,r,i)=>t+(r.invitation===true?C[i].actives:0),0);
     // 🛒 caisse
+    const bilanMouvements=await mouvementsCaisses(main);
     const Vok = V.filter(v => !v.annulee), caisse = Vok.reduce((t, v) => t + +v.total, 0), cash = Vok.filter(v => v.mode === "cash").reduce((t, v) => t + +v.total, 0);
     const parCategorie = new Map();
     const categoriesCaisse = { boisson: "Bar", boutique: "Boutique", photo: "Photos" };
@@ -13218,10 +13234,10 @@ ${url}
         ${[...parCategorie].map(([cat, montant]) => ligne(esc(cat), euro(r2(montant)))).join("")}
         ${statsPhotos.photos?`<details style="margin:8px 0"><summary style="cursor:pointer;font-weight:650">📸 ${statsPhotos.photos} photo${statsPhotos.photos>1?"s":""} vendue${statsPhotos.photos>1?"s":""} · ${euro(statsPhotos.recettes)}</summary>${ligne("Packs de 3",statsPhotos.packs)}${ligne("Photos individuelles",statsPhotos.unitaires)}<p class="hint">Recettes déjà incluses dans les ventes en caisse.</p></details>`:""}
         ${Object.entries(parProd).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, t]) => ligne(esc(k), euro(r2(t)))).join("")}</div>
-      ${(() => { const c = cfgCaisse(main)._cloture || lsJ(LS_CLO(main.id), null); if (!c || c.fond == null || !c.comptage) return "";
-        const compte = r2(COUPURES.reduce((t, x) => t + x * (+c.comptage[x] || 0), 0)), cashV = Vok.filter(v => v.mode === "cash").reduce((t, v) => t + +v.total, 0);
-        const cashA = c.accueil !== false ? R.filter(r => r.mode_paiement === "cash").reduce((t, r) => t + (+r.paye_jour || 0), 0) : 0, ec = r2(compte - (+c.fond + cashV + cashA));
-        return `<div class="panel"><h3>💶 Clôture de caisse</h3>${ligne("Compté à la fin", euro(compte))}${ligne("Écart", Math.abs(ec) < 0.005 ? "✅ juste" : (ec > 0 ? "+" : "") + euro(ec), Math.abs(ec) < 0.005 ? "color:#17714f" : "color:#b4123c")}</div>`; })()}
+      ${(() => { const c = clotureDe(main); if (!c.comptage || !bilanMouvements.verifie || lectureIncomplete) return "";
+        const compte = r2(COUPURES.reduce((t, x) => t + x * (+c.comptage[x] || 0), 0)), cashV = Vok.filter(v => v.evenement_id===main.id && !estVenteTombola(v) && v.mode === "cash").reduce((t, v) => t + +v.total, 0);
+        const cashA = c.accueil !== false ? R.filter(r => r.evenement_id===main.id && r.mode_paiement === "cash").reduce((t, r) => t + (+r.paye_jour || 0), 0) : 0, ec = r2(compte - (fondCaisseDe(c) + netTransferts(bilanMouvements.lignes,"vente") + cashV + cashA));
+        return `<div class="panel"><h3>💶 Comptage des ventes hors tombola</h3>${ligne("Comptage en cours", euro(compte))}${ligne("Écart", Math.abs(ec) < 0.005 ? "✅ juste" : (ec > 0 ? "+" : "") + euro(ec), Math.abs(ec) < 0.005 ? "color:#17714f" : "color:#b4123c")}</div>`; })()}
       <div class="panel" id="achatsEvenement"><h3>🧾 Achats et dépenses · ${euro(depTot)}</h3>
       <button type="button" class="btn primary" data-achat-evt>＋ Ajouter un achat</button>
       <p class="hint">Achat associé à ${esc(ev0.titre||"cet événement")} · ${esc(fmtLong(ev0.date))}. Le même ticket figure dans les finances générales.</p>
