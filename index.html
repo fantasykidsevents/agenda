@@ -1949,6 +1949,27 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
 #bilanBody .resa-kpis small{display:block;line-height:1.4;margin-top:4px}
 #bilanBody .gains-l{flex-wrap:wrap;gap:4px}
 #bilanBody .gains-l>*{overflow-wrap:anywhere;max-width:100%}
+</style><style>
+#fkStart{border:1px solid var(--line,#e3d8f3);border-radius:18px;background:var(--card,#fff);padding:14px;margin:10px 0 14px}
+#fkStart label{margin:0 0 8px;font-size:1.04rem;font-weight:800}
+#fkStart input,#fkTrouverEvt{margin:0;width:100%;min-width:0;font-size:16px;box-sizing:border-box}
+#fkStartLinks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-top:10px}
+#fkStartLinks button,#fkMatches button{cursor:pointer;min-height:44px;border:0;border-radius:12px;padding:8px;font:inherit;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
+#fkStartLinks button{background:#efe8fb;color:#562b7b;font-size:.92rem}
+#fkMatches{max-height:46vh;overflow:auto;padding:4px 0;overscroll-behavior:contain}
+#fkMatches button{display:block;width:100%;text-align:left;background:transparent;color:inherit}
+#fkMatches button:is(:hover,:focus-visible),#fkStartLinks button:is(:hover,:focus-visible){background:#67349a;color:#fff}
+#fkMatches small,.fk-etape small{display:block;font-weight:400;font-size:.85em;margin-top:4px;line-height:1.4}
+.fk-result{display:flex;align-items:center;border-top:1px solid var(--line,#e5dded);gap:8px}
+#fkMatches .fk-result button[data-fk-compte]{width:auto;background:#ede4fb;color:#54227e}
+.fk-evt-main{margin:12px 0 4px}
+.fk-evt-main>.btn{width:100%;min-height:46px}
+.fk-evt-main .fk-actions{margin:8px 0}
+#evtsBody .fk-etape{margin-top:8px;border-top:1px solid var(--line,#ded4ed);padding:4px 0}
+#evtsBody .fk-etape summary{font-weight:800;cursor:pointer;padding:9px 4px;min-height:44px}
+#evtsBody .fk-etape small{margin-left:18px}
+@media(max-width:520px){#fkStartLinks{grid-template-columns:repeat(2,minmax(0,1fr))}#evtsBody .evt-tile{overflow-wrap:anywhere;font-size:13px;padding:8px 2px}#evtsBody .evt-tiles{gap:6px}#fkStartLinks button{font-size:14px}}
+@media(prefers-reduced-motion:reduce){#fkStart *,#evtsBody *,#bilanBody *{scroll-behavior:auto!important;transition:none!important}}
 </style></head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="mag-svg-defs" aria-hidden="true" focusable="false">
@@ -2022,7 +2043,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <button class="tab on" data-view="cal"><i>📅</i> Agenda</button>
       <button class="tab hidden" data-view="regie" id="regieTab"><i>🎛️</i> Régie</button>
       <button class="tab hidden" data-view="list"><i>📋</i> Liste</button>
-      <button class="tab" data-view="mine"><i>⭐</i> Mon espace</button>
+      <button class="tab" aria-label="Accueil et mon espace" data-view="mine"><i>⭐</i> Accueil</button>
       <button class="tab" data-view="pt"><i>⏱️</i> Pointage</button>
       <button class="tab" data-view="chat" id="chatTab"><i>💬</i> Chat</button>
       <button class="tab hidden" data-view="stats" id="statsTab"><i>📊</i> Gestion</button>
@@ -2100,6 +2121,12 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     <section id="viewMine" class="hidden">
       <button type="button" class="m-preview-exit hidden" id="memberPreviewExit" aria-label="Revenir en mode responsable">👑 Retour responsable</button>
       <div class="mine-head" id="mineHead"></div>
+      <section id="fkStart" hidden aria-label="Accueil">
+        <label for="fkRecherche">Accès rapide</label>
+        <input type="search" id="fkRecherche" autocomplete="off" placeholder="Rechercher…">
+        <div id="fkMatches" hidden aria-live="polite"></div>
+        <nav id="fkStartLinks" aria-label="Mes raccourcis principaux"></nav>
+      </section>
       <div id="centreControle" class="centre-controle hidden" aria-label="Mon centre de contrôle"></div>
       <div id="modeAccueil" class="mode-accueil hidden" aria-label="Mes prestations du jour"></div>
       <div id="anticipationsPanel" class="anticipations-panel hidden" aria-label="Suivi des demandes anticipées"></div>
@@ -5091,7 +5118,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       }
     }catch(e){box.textContent="Impossible de charger la corbeille. Réessayez.";}
   };
-  function render() { $("fkTrash").classList.toggle("hidden",DEMO||!isResp()); if(!isResp())$("fkTrashDialog").close(); appliquerSaisonFantasy(); majWho(); majCloche(); modeNuit(); renderThemePreviewUI(); renderBirthdaySurprise(); renderNext(); renderMagicAdminWelcome(); renderAccueilPerso(); renderModeAccueil(); renderCentreControle(); renderAnticipationsPanel(); renderGestionnaireAlertes(); view === "cal" ? renderCal() : view === "list" ? renderList() : view === "stats" ? renderStats() : view === "chat" ? renderChatList() : view === "pt" ? renderPtVue() : view === "regie" ? renderRegie() : renderMine(); if (chatLoaded) chatBadges(); }
+  function render() { $("fkTrash").classList.toggle("hidden",DEMO||!isResp()); if(!isResp())$("fkTrashDialog").close(); appliquerSaisonFantasy(); majWho(); majCloche(); modeNuit(); renderThemePreviewUI(); renderBirthdaySurprise(); renderNext(); renderMagicAdminWelcome(); fkAccueilRender(); renderAccueilPerso(); renderModeAccueil(); renderCentreControle(); renderAnticipationsPanel(); renderGestionnaireAlertes(); view === "cal" ? renderCal() : view === "list" ? renderList() : view === "stats" ? renderStats() : view === "chat" ? renderChatList() : view === "pt" ? renderPtVue() : view === "regie" ? renderRegie() : renderMine(); if (chatLoaded) chatBadges(); }
   const raccourcisFantasy=[["gDevis","📜","Devis"],["gEvts","🎪","Événements"],["gFin","💶","Compta"],["pt","⏱️","Pointage"],["gPaies","👛","Paies"],["gClients","👤","Clients"],["gStock","📦","Stock"],["gEquipe","👥","Équipe"],["gBilans","📊","Bilans"],["gGardien","🛡️","Contrôles"]];
   const cleAccueilFantasy=()=> "fk_accueil_perso:"+String(currentUser?.email||myMember()?.email||(DEMO?chatMe():"")).toLowerCase();
   function prefsAccueilFantasy(){try{return JSON.parse(localStorage.getItem(cleAccueilFantasy())||"{}")||{};}catch(_){return {};}}
@@ -8713,6 +8740,66 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   const gRechercheOutil=$("gRechercheOutil"), gMenu=$("simpleGestion");
   const normaliserOutil=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
   let groupesAvantRecherche=null;
+  const fkAlias={gFin:"ticket justificatif frais achat dépense dépenses bénéfice comptabilité",gEvts:"bal km kilomètres trajet déplacement déplacements bonus bilan tombola réservation",gPaies:"paie rémunération payer salaire",gExport:"comptable csv",gHeures:"pointage montage heures"};
+  function fkAccueilRender(){
+    const zone=$("fkStart"),champ=$("fkRecherche");
+    if(view!=="mine"){zone.hidden=true;return;}
+    zone.hidden=false;
+    const contexte=[currentUser?.id,chatMe(),isResp(),isGest(),apercuMembre].join("/");
+    if(zone.dataset.contexte!==contexte){champ.value="";zone.dataset.contexte=contexte;}
+    const liens=isResp()?[["centreControle","À faire"],["gEvts","Événements"],...(peutConfirmerRemise()?[["gFin","Finances"]]:[]),["perso","Raccourcis"]]:[["memberTodo","Mes tâches"],["myInfosBtn","Infos équipe"],["myPollsBtn","Sondages"],["guideBtn2","Guide"]];
+    $("fkStartLinks").innerHTML=liens.map(([id,t])=>'<button type="button" data-fk-cible="'+id+'">'+t+'</button>').join("");
+    champ.placeholder=isResp()?"Prestation, client, personnage ou outil…":"Mes prestations, personnages, outils…";
+    fkRechercheRapide();
+  }
+  function fkMissionsVisibles(e){
+    if(estHors(e)||!jeVoisEv(e))return false;
+    return isGest()||(!["annule","en_attente"].includes(e.statut)&&anims(e).some(a=>normName(a)===normName(chatMe())));
+  }
+  function fkRechercheRapide(){
+    const zone=$("fkMatches"),mot=normaliserOutil($("fkRecherche").value);
+    zone.replaceChildren();zone.hidden=!mot;
+    if(!mot||view!=="mine")return;
+    const termes=mot.split(/\s+/),ok=x=>{const t=normaliserOutil(x);return termes.every(k=>t.includes(k))};
+    const out=[];
+    const commun=[["memberPlanning","Mon planning"],["indFold","Mes indisponibilités"],["memberGainsFold","Mes paiements et gains"],["memberTenuesFold","Mes tenues et perruques"],["myInfosBtn","Infos équipe"],["myPollsBtn","Sondages"],["guideBtn2","Guide"],["musicOpenBtn","Musiques"],["myCostBtn","Costumes"]];
+    const outils=isResp()?[...$("simpleGestion").querySelectorAll("button[id]")].filter(b=>!b.classList.contains("hidden")).map(b=>[b.id,b.textContent.trim()]):[];
+    for(const [id,t] of [...commun,...outils]){
+      if(!ok(t+" "+(fkAlias[id]||""))||!$(id))continue;
+      out.push('<button type="button" data-fk-cible="'+id+'">'+esc(t)+'</button>');
+      if(out.length>=5)break;
+    }
+    const jour=todayISO();
+    const liste=events.filter(e=>fkMissionsVisibles(e)&&ok([e.titre,e.theme,e.date,(e.date||"").split("-").reverse().join("/"),e.options?.personnages_client,e.statut,isGest()?e.enfant:"",isResp()?e.parent:""].join(" "))).sort((a,b)=>(a.date<jour)-(b.date<jour)||(a.date<jour?b.date.localeCompare(a.date):a.date.localeCompare(b.date)));
+    for(const e of liste.slice(0,12)){
+      const detail=esc(fmtLong(e.date)+" · "+(STATUTS[e.statut]?.label||e.statut||""));
+      out.push(`<div class="fk-result"><button type="button" data-fk-ouvrir="${esc(e.id)}">${esc(e.titre||e.enfant||e.theme||"Prestation")}<small>${detail}</small></button>${peutConfirmerRemise()&&e.type_evenement==="evenement"&&!estNM(e)?'<button type="button" data-fk-compte="'+esc(e.id)+'">Comptes</button>':""}</div>`);
+    }
+    zone.innerHTML=out.join("")+(liste.length>12?'<small>Précise ta recherche pour voir les autres résultats.</small>':"")||'<p class="hint">Aucun résultat.</p>';
+  }
+  $("fkRecherche").addEventListener("input",fkRechercheRapide);
+  $("fkStart").addEventListener("click",ev=>{
+    const b=ev.target.closest("button");if(!b)return;
+    const id=b.dataset.fkCible;
+    if(id){
+      const cible=$(id==="perso"?"fkAccueilPerso":id);
+      if(!cible)return;
+      if(cible.closest("#simpleGestion")){
+        if(!isResp())return;
+        if(id==="gEvts")return openEvts();
+        document.querySelector('.tab[data-view="stats"]').click();
+        $("gRechercheOutil").value="";filtrerOutils();cible.click();return;
+      }
+      if(cible.tagName==="BUTTON")return cible.click();
+      if(cible.tagName==="DETAILS")cible.open=true;
+      for(let n=cible.parentElement;n;n=n.parentElement)if(n.tagName==="DETAILS")n.open=true;
+      cible.scrollIntoView({block:"start"});return;
+    }
+    const e=events.find(x=>String(x.id)===(b.dataset.fkOuvrir||b.dataset.fkCompte));
+    if(!e||!fkMissionsVisibles(e))return;
+    if(b.dataset.fkCompte&&peutConfirmerRemise())return openBilan(e.id);
+    if(isGest())openForm(e);else openJour(e);
+  });
   function filtrerOutils(){
     const mots=normaliserOutil(gRechercheOutil.value).split(/\s+/).filter(Boolean);
     const groupes=[...gMenu.children];
@@ -8723,7 +8810,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       const titre=g.querySelector("summary")?.textContent||"";
       let visibles=0;
       for(const b of g.querySelectorAll(".evt-tile")){
-        const alias={gFin:"ticket justificatif frais achat dépense dépenses bénéfice comptabilité",gEvts:"bal km trajet déplacement déplacements bonus bilan tombola réservation",gPaies:"paie rémunération payer salaire",gExport:"comptable csv",gHeures:"pointage montage heures"};
+        const alias=fkAlias;
         const ok=!mots.length||correspond(titre+" "+b.textContent+" "+(alias[b.id]||""));
         b.toggleAttribute("data-fk-outil-masque",!ok);
         if(ok&&!b.classList.contains("hidden"))visibles++;
@@ -9162,11 +9249,16 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       const [icone, titre] = outils[n];
       return `<button type="button" class="evt-tile" data-qt="${n}" data-id="${esc(ev.id)}"><span>${icone}</span>${titre}</button>`;
     }).join("") + '</div>';
+    const ouvertes=new Set([...$("evtsBody").querySelectorAll(".fk-etape[open]")].map(d=>d.querySelector("[data-id]")?.dataset.id+"/"+d.dataset.etape));
     $("evtsBody").innerHTML = l.length ? l.map(e => {
       const fini = e.statut === "termine" || e.date < todayISO();
       return `<div class="mine-head" style="margin-bottom:10px"><b>${esc(e.titre || "Événement")}</b><br><small style="text-transform:capitalize">${esc(fmtLong(e.date))}${e.heure_debut ? " · " + hhmm(e.heure_debut) : ""}</small><br>${fini ? (()=>{const p=placesDispo(e);return p?`<span class="evt-places">🎟️ ${p.reservees}/${p.capacite} places réservées</span>`:`<span class="hint">🎟️ Réservations : actualisation…</span>`;})() : placesResume(e)}
-      ${isResp()&&!estNM(e)?`<button type="button" class="btn ghost" style="width:100%;margin-top:10px" data-qt="achat" data-id="${esc(e.id)}">🧾 Ajouter un achat</button>${peutConfirmerRemise()?`<button type="button" class="btn primary" style="width:100%;margin-top:8px" data-qt="paiekm" data-id="${esc(e.id)}">🚗 Déplacements et paie</button>`:""}`:""}
-      ${fini ? grille(e, ["resa","livre","caisse","bilan","retours","prep"]) + '<details><summary>Autres outils</summary>' + grille(e, ["montage","tourn","der","borne","fiche","dup"]) + '</details>' : grille(e, Object.keys(outils))}</div>`;
+      <div class="fk-evt-main">
+        ${peutConfirmerRemise()?'<button type="button" class="btn primary" data-qt="bilan" data-id="'+esc(e.id)+'">💰 Comptes et bilan</button>':grille(e,["bilan"])}
+        ${isResp()?'<div class="fk-actions"><button type="button" class="sig" data-qt="achat" data-id="'+esc(e.id)+'">🧾 Ajouter un achat</button>'+(peutConfirmerRemise()?'<button type="button" class="sig" data-qt="paiekm" data-id="'+esc(e.id)+'">🚗 Déplacements et paie</button>':"")+'</div>':""}
+      </div>
+      ${grille(e,fini?["resa","livre","caisse"]:["resa","prep","caisse"])}
+      ${[["prep","Préparation",fini?["fiche","prep","montage","der"]:["fiche","montage","der"]],["jour","Jour J",["tourn","borne",...(fini?[]:["livre"])]],["apres","Après l’événement",["retours","dup"]]].map(([k,t,noms])=>`<details class="fk-etape" data-etape="${k}" ${ouvertes.has(String(e.id)+"/"+k)?"open":""}><summary>${t}<small>${noms.map(n=>outils[n][1]).join(" · ")}</small></summary>${grille(e,noms)}</details>`).join("")}</div>`;
     }).join("")
       : `<p class="hint">${filtreEvt?"Aucun résultat dans cette période.":evtsPeriode==="passes"?"Aucun événement passé dans l’agenda.":"Aucun événement à venir dans l’agenda."}</p>`;
   }
@@ -9337,6 +9429,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   function applyRole() {
     const r = isResp();
     $("fkDirect").hidden=!r;
+    $("fkRecherche").value="";$("fkMatches").replaceChildren();$("fkStartLinks").replaceChildren();
     $("fkExportMore").hidden=!peutConfirmerRemise();
     for(const b of $("fkDirect").querySelectorAll("[data-racc=gFin],[data-racc=gPaies]"))b.hidden=!peutConfirmerRemise();
     if (!r) {
@@ -18373,13 +18466,15 @@ function init() {
   const style=document.createElement("style");
   style.textContent=`
     #ficheTabs[data-fiche-hidden="yes"]{display:flex!important}
-    #ficheTabs{display:flex;gap:7px;overflow-x:auto;padding:8px 1px 12px;margin:3px 0 10px;scrollbar-width:thin;position:sticky;top:0;z-index:8;background:var(--bg,#fff)}
+    #ficheTabs{display:flex;flex-wrap:wrap;gap:7px;overflow-x:auto;padding:8px 1px 12px;margin:3px 0 10px;scrollbar-width:thin;position:sticky;top:0;z-index:8;background:var(--bg,#fff)}
     #ficheTabs button{flex:0 0 auto;border:1px solid #d8c6ea;background:#fff;color:#603881;border-radius:12px;padding:10px 13px;font-size:13px;font-weight:800;cursor:pointer;white-space:nowrap}
     #ficheTabs button[aria-selected="true"]{background:#7544bb;color:#fff;border-color:#7544bb}
     #evForm > [data-fiche-tab-section][data-fiche-hidden="yes"]{display:none!important}
     #ficheResume{border-radius:13px;border:1px solid #e0d0ee;background:#f7f3ff;padding:10px 12px;margin:7px 0;font-size:13px;line-height:1.5;color:#513376;overflow-wrap:anywhere}
     #evForm > .actions{position:sticky;bottom:0;z-index:7;background:var(--bg,#fff);padding:10px 0 max(10px,env(safe-area-inset-bottom));border-top:1px solid #e8dcec}
-    @media(max-width:600px){#ficheTabs button{font-size:12px;padding:9px 11px}}
+    @media(max-width:600px){#ficheTabs{gap:4px;padding-block:5px!important}#ficheTabs button{font-size:12px;padding:7px 2px;flex:1 1 30%;min-height:40px;white-space:normal}#evForm input,#evForm select,#evForm textarea{scroll-margin-block:110px 85px}}
+    #evForm:not(.paie-directe) #ficheResume:not(:empty){border-left:4px solid #8352bb}
+    #evForm:not(.paie-directe) #ficheResume .fk-actions{white-space:normal;margin-bottom:0}
   `;
   document.head.appendChild(style);
   const resume=document.createElement("div");resume.id="ficheResume";resume.setAttribute("aria-label","Résumé de la prestation");
@@ -18391,7 +18486,11 @@ function init() {
   for(const [id,label] of labels){
     let button=nav.querySelector(`[data-fiche-tab="${id}"]`);
     if(!button){button=document.createElement("button");button.type="button";button.dataset.ficheTab=id;button.textContent=label;if(id==="echanges")button.classList.add("hidden");nav.appendChild(button);}
-    button.addEventListener("click",()=>select(id));
+    button.addEventListener("click",()=>{
+      select(id);
+      const haut=nav.getBoundingClientRect().top-form.getBoundingClientRect().top;
+      if(haut<8)form.scrollTop=0;
+    });
   }
   function value(id){return document.getElementById(id)?.value?.trim()||""}
   function summary(){
@@ -18419,6 +18518,15 @@ function init() {
     if(value("animateurs")) lignes.push("👥 " + value("animateurs"));
     resume.style.whiteSpace="pre-line";
     resume.textContent=lignes.filter(Boolean).join("\n");
+    if(type==="evenement"&&form.dataset.fkResponsable==="1"){
+      const liens=document.createElement("div");liens.className="fk-actions";
+      for(const [titre,onglet,cible] of [["Équipe","animation","addAnim"],["Déplacements et paie","finances","kmCalc"]]){
+        const btn=document.createElement("button");btn.type="button";btn.className="sig";btn.textContent=titre;
+        btn.onclick=()=>jump(top(cible)?.dataset.ficheTabSection||onglet,cible);
+        liens.append(btn);
+      }
+      resume.append(liens);
+    }
   }
   // Indication explicite pour les prestations qui n'ont pas encore d'actions de fin.
   const suiviInfo=document.createElement("p");
