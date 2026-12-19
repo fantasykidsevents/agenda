@@ -3761,11 +3761,17 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       if (priv) {
         if (!id) { const { error: e1 } = await sb.from("evenements_prive").upsert({ id: evId, ...priv }); if (e1) throw e1; }
         if (paies) {
+          if(peutConfirmerRemise() && (ev.type_evenement==="evenement" || paies.some(p=>+p.bonus_personnel>0))){
+            const lignes=paies.map(p => ({ bonus_personnel:p.bonus_personnel||0,motif_bonus:p.motif_bonus||null, prenom: p.prenom,
+              deplacement: p.deplacement || 0, prestation: p.prestation || 0, bonus_points:p.bonus_points||0,nb_points:p.nb_points??null,benefice_points:p.benefice_points??null, paye: !!p.paye, paye_le: p.paye_le || null }));
+            const {error}=await sb.rpc("fk_sauver_paies_bonus",{ev:evId,lignes}); if(error)throw error;
+          }else{
           const { error: e2 } = await sb.from("paies").delete().eq("evenement_id", evId); if (e2) throw e2;
           if (paies.length) {
             const { error: e3 } = await sb.from("paies").insert(paies.map(p => ({ evenement_id: evId, prenom: p.prenom,
               deplacement: p.deplacement || 0, prestation: p.prestation || 0, bonus_points:p.bonus_points||0,nb_points:p.nb_points??null,benefice_points:p.benefice_points??null, paye: !!p.paye, paye_le: p.paye_le || null })));
             if (e3) throw e3;
+          }
           }
         }
       }
@@ -6755,7 +6761,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     ev.paies = picked.map(p => paieMap.get(normName(p.nom)) || { prenom: p.nom, deplacement: 0, prestation: 0 })
       .map(p => ({ ...p, prenom: picked.find(x => normName(x.nom) === normName(p.prenom))?.nom || p.prenom }))
       .filter(p => (+p.deplacement || 0) + (+p.prestation || 0) > 0);
-    for(const p of paieMap.values())if(p.nb_points!=null&&!ev.paies.some(x=>normName(x.prenom)===normName(p.prenom)))ev.paies.push({...p});
+    for(const p of paieMap.values())if((p.nb_points!=null||+p.bonus_personnel>0)&&!ev.paies.some(x=>normName(x.prenom)===normName(p.prenom)))ev.paies.push({...p});
     const optionsTarifs = Object.fromEntries(Object.entries(optSel).filter(([k]) => k !== "personnages_client"));
     const personnagesChoisis = $("personnages_client").value.trim();
     ev.options = ["evenement", "repetition", "montage", "contrat_pro"].includes(ev.type_evenement) ? null
@@ -7852,27 +7858,47 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   // ---------- Paie (responsables) ----------
   let paieMap = new Map(), soldeTouched = false;
   function renderPaie() {
-    if (!picked.length && ![...paieMap.values()].some(p=>p.nb_points!=null)) { $("paieList").innerHTML = `<p class="hint">Ajoutez d'abord les animateurs.</p>`; return; }
+    if (!picked.length && ![...paieMap.values()].some(p=>p.nb_points!=null||+p.bonus_personnel>0)) { $("paieList").innerHTML = `<p class="hint">Ajoutez d'abord les animateurs.</p>`; return; }
     let tot = 0;
     const rows = picked.map((p, i) => {
       const r = paieMap.get(normName(p.nom)) || { prenom: p.nom, deplacement: "", prestation: "" };
       const t = (+r.deplacement || 0) + (+r.prestation || 0); tot += t;
       return `<div class="paie-row"><b>${esc(p.nom)}${r.paye ? " ✅" : ""}${r.nb_points!=null?`<small style="display:block">${r.nb_points} ⭐ · +${euro(r.bonus_points)}</small>`:""}</b>
         <input data-paie="${i}" data-k="deplacement" type="number" step="0.01" min="0" inputmode="decimal" value="${r.deplacement ?? ""}" placeholder="0" />
-        <input data-paie="${i}" data-k="prestation" type="number" step="0.01" min="0" inputmode="decimal" value="${r.prestation ?? ""}" placeholder="0" />
-        <span>${t ? euro(t) : "–"}</span></div>`;
+        <input data-paie="${i}" data-k="prestation" type="number" step="0.01" min="0" inputmode="decimal" value="${+r.bonus_personnel?r2(+r.prestation-r.bonus_personnel):r.prestation??""}" placeholder="0" />
+        <span>${t ? euro(t) : "–"}</span></div>
+        ${peutConfirmerRemise()&&($("type_evenement").value==="evenement"||+r.bonus_personnel)?`<details data-perso-row="${i}" style="margin:2px 0 12px;padding:6px 12px;background:var(--soft,#f6f1ff);border-radius:12px">
+        <summary style="cursor:pointer;font-weight:700">🎁 Bonus personnel ${+r.bonus_personnel?"+ "+euro(r.bonus_personnel):""}</summary>
+        <label>Bonus de ${esc(p.nom)} (€)<input type="number" step="0.01" min="0" inputmode="decimal" placeholder="0" data-perso="${i}" value="${+r.bonus_personnel||""}" ${r.paye?"disabled":""}></label>
+        <label>Motif facultatif<input data-motif="${i}" maxlength="100" placeholder="Script, danse, décor…" value="${esc(r.motif_bonus||"")}" ${r.paye?"disabled":""}></label>
+        <small>Ajouté au total en plus de la prestation et des points. Enregistre la fiche avant de calculer les points.</small></details>`:""}`;
     }).join("");
-    const horsEquipe=[...paieMap.values()].filter(r=>r.nb_points!=null&&!picked.some(p=>normName(p.nom)===normName(r.prenom)));
-    const extras=horsEquipe.map(r=>{const t=totPaie(r);tot+=t;return `<div class="paie-row"><b>${esc(r.prenom)}<small style="display:block">${r.nb_points} ⭐ · bonus</small></b><span>${euro(r.deplacement)}</span><span>${euro(r.prestation)}</span><span>${euro(t)}</span></div>`}).join("");
+    const horsEquipe=[...paieMap.values()].filter(r=>(r.nb_points!=null||+r.bonus_personnel>0)&&!picked.some(p=>normName(p.nom)===normName(r.prenom)));
+    const extras=horsEquipe.map(r=>{const t=totPaie(r);tot+=t;return `<div class="paie-row"><b>${esc(r.prenom)}<small style="display:block">${r.nb_points??0} ⭐${+r.bonus_personnel ? " · bonus personnel "+euro(r.bonus_personnel):""}</small></b><span>${euro(r.deplacement)}</span><span>${euro(r.prestation)}</span><span>${euro(t)}</span></div>`}).join("");
     $("paieList").innerHTML = `<div class="paie-row paie-head"><span style="text-align:left">Qui</span><span>Déplac.</span><span>Prest.</span><span>Total</span></div>` + rows + extras +
       `<div class="paie-row"><b>Total équipe</b><i></i><i></i><span>${euro(tot)}</span></div>`;
   }
   $("paieList").addEventListener("change", (e) => {
+    const d=e.target.dataset, idx=d.perso??d.motif;
+    if(idx!=null){
+      const nom=picked[idx].nom,key=normName(nom),r=paieMap.get(key)||{prenom:nom,prestation:0,deplacement:0};
+      if(r.paye||!peutConfirmerRemise())return;
+      if(d.motif!=null){r.motif_bonus=e.target.value.trim();paieMap.set(key,r);return;}
+      if(!e.target.validity.valid){e.target.value=r.bonus_personnel||"";toast("Montant positif avec deux décimales maximum.");return;}
+      const montant=+e.target.value;
+      r.prestation=r2((+r.prestation||0)-(+r.bonus_personnel||0)+montant);
+      r.bonus_personnel=montant;paieMap.set(key,r);
+      const row=e.target.closest("details");
+      row.querySelector("summary").textContent="🎁 Bonus personnel "+(montant?"+ "+euro(montant):"");
+      row.previousElementSibling.lastElementChild.textContent=euro(totPaie(r));
+      $("paieList").lastElementChild.lastElementChild.textContent=euro(r2(picked.reduce((t,p)=>t+totPaie(paieMap.get(normName(p.nom))||{}),0)+[...paieMap.values()].filter(x=>(x.nb_points!=null||+x.bonus_personnel>0)&&!picked.some(p=>normName(p.nom)===normName(x.prenom))).reduce((t,x)=>t+totPaie(x),0)));
+      return;
+    }
     const i = e.target.dataset.paie; if (i == null) return;
     const nom = picked[i].nom, key = normName(nom);
     const r = paieMap.get(key) || { prenom: nom, deplacement: 0, prestation: 0 };
     if(e.target.dataset.k==="prestation"&&r.nb_points!=null&&+e.target.value<+r.bonus_points){toast("La prestation inclut déjà le bonus des points.");renderPaie();return;}
-    r[e.target.dataset.k] = e.target.value === "" ? 0 : +e.target.value; paieMap.set(key, r); renderPaie();
+    r[e.target.dataset.k] = r2(+e.target.value+(d.k==="prestation"?(+r.bonus_personnel||0):0)); paieMap.set(key, r); renderPaie();
   });
   const autoSolde = () => { const p = +$("prix").value || 0, a = +$("acompte").value || 0; return p ? Math.round(Math.max(0, p - ($("acompte_paye").checked ? a : 0)) * 100) / 100 : null; };
   $("contratProPrix").addEventListener("input", () => { $("prix").value = $("contratProPrix").value; $("prix").dispatchEvent(new Event("input")); });
@@ -8234,6 +8260,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if (swapIdx != null && picked[swapIdx]) {
       const ancien = picked[swapIdx].nom, old = paieMap.get(normName(ancien));
       picked[swapIdx] = { ...picked[swapIdx], nom };
+      if(+old?.bonus_personnel>0||old?.nb_points!=null){picked[swapIdx].nom=ancien;toast("Retire les bonus avant de remplacer cette personne.");return;}
       paieMap.delete(normName(ancien));
       if (old && !old.paye) paieMap.set(normName(nom), { prenom: nom, deplacement: 0, prestation: old.prestation || 0 });
       else if (old) paieMap.set(normName(ancien), old);   // déjà payé : on garde la ligne de l'ancien
