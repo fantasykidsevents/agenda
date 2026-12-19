@@ -1970,7 +1970,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
 #evtsBody .fk-etape small{margin-left:18px}
 @media(max-width:520px){#fkStartLinks{grid-template-columns:repeat(2,minmax(0,1fr))}#evtsBody .evt-tile{overflow-wrap:anywhere;font-size:13px;padding:8px 2px}#evtsBody .evt-tiles{gap:6px}#fkStartLinks button{font-size:14px}}
 @media(prefers-reduced-motion:reduce){#fkStart *,#evtsBody *,#bilanBody *{scroll-behavior:auto!important;transition:none!important}}
-</style></head>
+</style><style>#fkRoute:not([hidden]){display:flex;margin-bottom:8px}#fkRevenir{min-height:42px;padding:8px 14px}#fkStart[hidden],#fkRoute[hidden],#fkExportMore[hidden]{display:none!important}</style></head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="mag-svg-defs" aria-hidden="true" focusable="false">
     <symbol id="mag-icon-gem" viewBox="0 0 48 48">
@@ -2064,6 +2064,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <span class="mood-icon" id="themeMoodIcon" aria-hidden="true"></span>
       <span class="mood-copy"><b id="themeMoodTitle"></b><small id="themeMoodSubtitle"></small></span>
     </div>
+    <div id="fkRoute" hidden><button type="button" class="sig" id="fkRevenir"></button></div>
     <div class="filters">
       <input id="fSearch" type="search" placeholder="🔎 Rechercher une prestation" />
       <select id="fAnim"><option value="">Tous les animateurs</option></select>
@@ -7109,12 +7110,34 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   $("sheetBg").addEventListener("click", (e) => { if (e.target.id === "sheetBg") closeForm(); });
 
   // ================= Événements UI =================
+  const fkParcours=[];
+  let fkRetourVue=false;
+  function fkOnglet(id){return document.querySelector('.tab[data-view="'+id+'"]:not(.hidden)');}
+  function fkRetourDisponible(){
+    while(fkParcours.length&&!fkOnglet(fkParcours[fkParcours.length-1].id))fkParcours.pop();
+    const p=fkParcours[fkParcours.length-1];
+    $("fkRoute").hidden=!p;
+    $("fkRevenir").textContent=p?"‹ Retour · "+fkOnglet(p.id).textContent.trim():"";
+  }
+  $("fkRevenir").onclick=()=>{
+    fkRetourDisponible();
+    const p=fkParcours.pop();if(!p)return;
+    fkRetourVue=true;
+    try{fkOnglet(p.id)?.click()}finally{fkRetourVue=false}
+    requestAnimationFrame(()=>window.scrollTo({top:p.top,behavior:"auto"}));
+  };
   document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", (ev) => {
     if (b.dataset.view === "regie" && !isResp()) return;
     if (ev.isTrusted) { const r = b.getBoundingClientRect(); magicBurst(r.left + r.width / 2, r.top + r.height / 2); }
     document.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x === b));
     document.querySelectorAll('input[name="vueAg"]').forEach(r => r.checked = r.value === b.dataset.view);
+    if(!fkRetourVue&&view!==b.dataset.view&&fkOnglet(view)){
+      if(fkParcours[fkParcours.length-1]?.id===b.dataset.view)fkParcours.pop();
+      else fkParcours.push({id:view,top:window.scrollY});
+      if(fkParcours.length>10)fkParcours.shift();
+    }
     view = b.dataset.view;
+    fkRetourDisponible();
     $("viewCal").classList.toggle("hidden", view !== "cal");
     $("viewRegie").classList.toggle("hidden", view !== "regie");
     $("viewList").classList.toggle("hidden", view !== "list");
@@ -9277,7 +9300,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   $("evtsClose").onclick = closeEvts; $("evtsBg").addEventListener("click", (e) => { if (e.target.id === "evtsBg") closeEvts(); });
   $("evtsBody").addEventListener("click", (e) => {
     const b = e.target.closest("[data-qt]"); if (!b) return; const id = b.dataset.id, ev = events.find(x => String(x.id) === id);
-    fkRetourEvenements=["bilan","achat","paiekm"].includes(b.dataset.qt)?{periode:evtsPeriode,texte:$("fkTrouverEvt").value,top:$("evtsBody").closest(".sheet").scrollTop}:null;
+    fkRetourEvenements=["bilan","achat","paiekm","resa","caisse"].includes(b.dataset.qt)?{id,depuis:b.dataset.qt,periode:evtsPeriode,texte:$("fkTrouverEvt").value,top:$("evtsBody").closest(".sheet").scrollTop}:null;
     closeEvts();
     ({ dup:()=>ouvrirFkDup(id), retours:()=>ouvrirFkRetour(id,ev?.date<todayISO()?"bilan":"materiel"), montage:()=>ouvrirFkMontage(id), prep:()=>ouvrirFkPrep(id), livre: () => ouvrirLivreEvenement(id), resa: () => openResa(id), caisse: () => openCaisse(id), tourn: () => openTournante(id), der: () => openDeroule(id), bilan: () => openBilan(id), paiekm:()=>ouvrirPaieDirecte(ev,id), achat:()=>{if(ev&&isResp()&&!estNM(ev))openDep(null,ev.id)}, borne: () => ouvrirBorne(ev), fiche: () => openForm(ev) })[b.dataset.qt]();
   });
@@ -11023,7 +11046,10 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("resaBg").classList.remove("hidden"); document.body.style.overflow = "hidden";
   }
   const closeResa = () => { $("resaBg").classList.add("hidden"); document.body.style.overflow = ""; resaEv = null; };
-  $("resaClose").onclick = closeResa;
+  $("resaClose").onclick = () => {
+    const retour=fkRetourEvenements?.depuis==="resa"&&String(resaEv?.id)===fkRetourEvenements.id;
+    closeResa();if(retour)fkRetourListeEvt();
+  };
   $("evtResa").onclick = () => { if (editingId) { const id = editingId; closeForm(); openResa(id); } };
   $("evtLivre").onclick=()=>{if(editingId&&isResp()){const id=editingId;closeForm();ouvrirLivreEvenement(id);}};
   document.addEventListener("click", (e) => { const b = e.target.closest("[data-resa-accueil]"); if (b) { e.stopPropagation(); const id = b.dataset.resaAccueil; if (typeof closeJour === "function") closeJour(); openResa(id, "accueil"); } }, true);
@@ -12172,7 +12198,10 @@ ${url}
     renderCaisse(); $("caisseBg").classList.remove("hidden"); document.body.style.overflow = "hidden"; lancerSuiviCaisse();
   }
   const closeCaisse = async () => { if(document.documentElement.classList.contains("poste-caisse")) return; arreterSuiviCaisse(); viderPhotoBrouillonCaisse(); $("caisseBg").classList.add("hidden"); document.body.style.overflow = ""; cxEv = null; try { ventesTout = await caisseStore.tout(); } catch (e) {} render(); };
-  $("caisseClose").onclick = closeCaisse;
+  $("caisseClose").onclick = () => {
+    const retour=fkRetourEvenements?.depuis==="caisse"&&String(cxEv?.id)===fkRetourEvenements.id;
+    closeCaisse();if(retour&&$("caisseBg").classList.contains("hidden"))fkRetourListeEvt();
+  };
   $("evtCaisse").onclick = () => { if (editingId) { const id = editingId; closeForm(); openCaisse(id); } };
   document.addEventListener("click", (e) => { const b = e.target.closest("[data-caisse]"); if (b && !b.closest("#caisseBg")) { e.stopPropagation(); closeJour(); openCaisse(b.dataset.caisse); } }, true);
   $("caisseTabs").addEventListener("change", (e) => {
@@ -13361,6 +13390,7 @@ ${url}
   function fkFermerCompte(){++fkCompteVersion;$("bilanBg").classList.add("hidden");document.body.style.overflow="";}
   async function openBilan(evId,ancre="") {
     const version=++fkCompteVersion;
+    if(fkRetourEvenements&&String(evId)!==fkRetourEvenements.id)fkRetourEvenements=null;
     const ev0 = events.find(e => String(e.id) === String(evId)); if (!ev0 || !peutConfirmerRemise()) return;
     const base = normName(baseTitre(ev0.titre)), d0 = parseISO(ev0.date);
     const groupe = events.filter(e => e.type_evenement === "evenement" && estNM(e)===estNM(ev0) && normName(baseTitre(e.titre)) === base && Math.abs(parseISO(e.date) - d0) <= 15 * 864e5);
@@ -13455,8 +13485,8 @@ ${url}
     };
     if(!lectureIncomplete)ajouterComparaisonBilan(main,groupe);
   }
-  $("bilanClose").onclick = () => {
-    fkFermerCompte();
+  $("bilanClose").onclick = () => {fkFermerCompte();fkRetourListeEvt();};
+  function fkRetourListeEvt(){
     if(fkRetourEvenements && isResp()){
       const {top,periode,texte}=fkRetourEvenements;
       evtsPeriode=periode;$("fkTrouverEvt").value=texte;afficherEvts();
@@ -18152,6 +18182,7 @@ async function integrerBonus(btn){
     }
   }
   function showLogin() {
+    fkParcours.length=0;fkRetourDisponible();
     ++fkPaieSession;mesPaies=[];fkMesPaiesErreur=false;
     fkRetourEvenements=null;retourComptes=null;retourAchat=null;
     fkFermerCompte();
