@@ -5412,13 +5412,57 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if(seq!==fkSeqDevisAccueil||!isResp())return;
     fkDevisAccueil.clear();for(const d of liste)fkDevisAccueil.set(String(d.evenement_id),d);
   }
+  let ccFactures=[],ccFacturesEtat="",ccFacturesDate=0,ccFacturesVersion=0;
+  async function lireFacturesSansEnvoi(){
+    const lignes=[];
+    for(let start=0;;start+=100){
+      const {data,error}=await sb.from("factures_fantasy")
+        .select("id,numero,nom:contenu->client->>nom,created_at")
+        .in("statut",["emise","payee"]).is("archive_le",null)
+        .order("id").range(start,start+99);
+      if(error)throw error;
+      lignes.push(...data.filter(r=>r.numero));
+      if(data.length<100)break;
+    }
+    const sujet=r=>"Votre facture "+r.numero+" – Fantasy Kids Events";
+    const envoyes=new Set();
+    for(let j=0;j<lignes.length;j+=25){
+      const sujets=lignes.slice(j,j+25).map(sujet);
+      for(let k=0;;k+=100){
+        const {data,error}=await sb.from("fantasy_emails_journal").select("sujet")
+          .eq("statut","accepte").eq("fournisseur","gmail").in("sujet",sujets).order("id").range(k,k+99);
+        if(error)throw error;
+        data.forEach(l=>envoyes.add(l.sujet));
+        if(data.length<100)break;
+      }
+    }
+    return lignes.filter(r=>!envoyes.has(sujet(r))).map(r=>({
+      facture:r.id,date:r.created_at,priorite:1,icone:"📧",
+      nom:"Facture à envoyer · "+r.numero+(r.nom?" · "+r.nom:""),
+      detail:"Aucun envoi enregistré dans l’app · Vérifier avant d’envoyer"
+    }));
+  }
+  async function refreshFacturesCC(force=false){
+    if(DEMO||!isResp()||view!=="mine"||(!force&&Date.now()-ccFacturesDate<60000))return;
+    const version=++ccFacturesVersion;
+    ccFacturesDate=Date.now();
+    let items=[],etat="";
+    try{items=await lireFacturesSansEnvoi()}catch{etat="Suivi des envois de factures indisponible."}
+    if(version!==ccFacturesVersion||!isResp())return;
+    ccFactures=items;ccFacturesEtat=etat;ccFacturesDate=Date.now();
+    if(view==="mine")renderCentreControle();
+  }
+  window.addEventListener("pageshow",e=>{if(e.persisted)refreshFacturesCC(true)});
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshFacturesCC(true)});
   function renderCentreControle() {
     const box = $("centreControle"); if (!box) return;
+    if(!isResp()){ccFacturesVersion++;ccFactures=[];ccFacturesEtat="";ccFacturesDate=0;box.replaceChildren();}
     if (!isResp() || view !== "mine") { box.classList.add("hidden"); return; }
     const auj = todayISO(), in14 = parseISO(auj); in14.setDate(in14.getDate() + 14);
     const limiteFiche = iso(in14);
     const prochaines = events.filter(e => e.date >= auj && e.statut !== "annule" && e.statut !== "termine");
-    const actions = [];
+    refreshFacturesCC();
+    const actions = [...ccFactures];
     const ajouter = (ev, icone, nom, detail, priorite) => actions.push({ id: String(ev.id), date: ev.date, icone, nom, detail, priorite, cible: "fiche" });
     prochaines.forEach(e => {
       const titre = e.titre || e.enfant || "Animation";
@@ -5447,16 +5491,18 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const paiements=events.filter(e=>["confirme","termine"].includes(e.statut)&&e.date<=auj).flatMap(e=>(e.paies||[]).filter(p=>!p.paye&&totPaie(p)>0)).length;
     const tenues=nbPasPrets(),conflits=nbConflitsCostumes(),ck=evsCK().map(e=>scoreCK(e)).reduce((n,[a,b])=>n+Math.max(0,b-a),0);
     const totalActions=actions.length+stockCount+paiements+tenues+conflits+ck;
-    const ligne = a => `<button class="cc-action" type="button" data-cc-event="${esc(a.id)}" data-cc-cible="${a.cible}"><span class="cc-icon" aria-hidden="true">${a.icone}</span><span><b>${esc(a.nom)}</b><small>${esc(a.detail)}</small></span><span class="cc-arrow" aria-hidden="true">›</span></button>`;
+    const ligne = a => `<button class="cc-action" type="button" ${a.facture?`data-cc-facture="${esc(a.facture)}"`:`data-cc-event="${esc(a.id)}" data-cc-cible="${a.cible}"`}><span class="cc-icon" aria-hidden="true">${a.icone}</span><span><b>${esc(a.nom)}</b><small>${esc(a.detail)}</small></span><span class="cc-arrow" aria-hidden="true">›</span></button>`;
     box.classList.remove("hidden");
     const etaitOuvert=!!box.querySelector(".cc-more[open]"),stockOuvert=!!box.querySelector("[data-stock-alert][open]");
     box.innerHTML = `<div class="cc-head"><h2>📋 À faire <span class="cc-count ${totalActions ? "" : "ok"}">${totalActions ? totalActions + " à traiter" : "Aucune tâche détectée"}</span></h2><button type="button" class="cc-refresh" id="ccRefresh" title="Recharger les données de l'agenda">↻ Actualiser</button></div>
-      <p class="cc-summary">Tes priorités au même endroit. Ouvre une action pour la traiter.</p>
+      <p class="cc-summary">Tes priorités au même endroit. Ouvre une action pour la traiter.</p>${ccFacturesEtat?`<p class="hint">${ccFacturesEtat}</p>`:""}
       ${bandeauCK()}${tenues?`<button type="button" class="alert-cible" data-cost-open>🧺 ${tenues} tenue(s) à préparer <span class="fleche">›</span></button>`:""}${conflits?`<button type="button" class="alert-cible" data-cost-open>⚠️ ${conflits} conflit(s) de costume <span class="fleche">›</span></button>`:""}${stockRappelHtml()}<div class="after-btns" style="margin-bottom:8px"><button type="button" class="sig" data-cc-tool="gDevis">📜 Devis et relances</button><button type="button" class="sig" data-cc-tool="gPaies">👛 Paiements équipe${paiements?" ("+paiements+")":""}</button><button type="button" class="sig" data-cc-tool="gGardien">🛡️ Contrôles</button></div>
       ${actions.length ? `<div class="cc-items">${actions.slice(0,3).map(ligne).join("")}</div>${actions.length > 3 ? `<details class="cc-more" ${etaitOuvert?"open":""}><summary>Voir les ${actions.length - 3} autres actions</summary><div class="cc-items" style="margin-top:9px">${actions.slice(3).map(ligne).join("")}</div></details>` : ""}` : `<div class="cc-empty"><p style="margin:9px 0 0">Aucune autre action détectée dans les prestations.</p></div>`}`;
     if(stockOuvert){const d=box.querySelector("[data-stock-alert]");if(d)d.open=true;}
   }
   $("centreControle").addEventListener("click", async ev => {
+    const facture=ev.target.closest("[data-cc-facture]");
+    if(facture&&isResp()){location.href="factures.html?facture="+encodeURIComponent(facture.dataset.ccFacture);return;}
     const tool=ev.target.closest("[data-cc-tool]");if(tool){document.querySelector('.tab[data-view="stats"]').click();$(tool.dataset.ccTool)?.click();return;}
     const b = ev.target.closest("[data-cc-event]");
     if (b) { const e = events.find(x => String(x.id) === b.dataset.ccEvent); if (!e) { toast("Cette fiche n'est plus disponible."); return; } if(b.dataset.ccCible==="resa"){openResa(e.id);return;} openForm(e);const label=b.querySelector("b")?.textContent||"";const target=label.startsWith("Réponse client attendue")?["echanges","echangesClientZone"]:label.startsWith("Photos")?["suivi","fPhotosLien"]:label.startsWith("Bilan")?["suivi","afterBox"]:label.startsWith("Acompte")?["finances","acompte_paye"]:label.startsWith("Équipe")?["animation","addAnim"]:label.startsWith("Matériel")?["animation","materiel_manquant"]:label.startsWith("Fiche client")?["client","ficheBox"]:null;if(target)setTimeout(()=>window.FantasyFicheTabs?.select(...target),100);return; }
