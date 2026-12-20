@@ -2406,6 +2406,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <label for="proClientTva">Numéro de TVA du client (si applicable)</label>
       <input id="proClientTva" type="text" placeholder="Ex. BE 0123.456.789" autocomplete="off" />
       <button type="button" class="btn ghost resp-only hidden" id="proDevisBtn" style="margin-top:10px;width:100%">📄 Préparer un devis pour ce contrat</button>
+      <div id="proFactures" class="resp-only hidden" aria-live="polite"></div>
     </div>
     <div id="themeBox" class="hidden">
       <label for="theme_app">🎨 Thème de l'app ce jour-là</label>
@@ -8008,6 +8009,49 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("siteAffichageHint").textContent=rouge?"🔴 Événements et spectacles : date toujours complète sur le site. Une annulation libère la date si aucune autre prestation ne la bloque.":orange?"Auto : 🟠 selon les personnages, même après confirmation. 🔴 seulement si tu le choisis. Masquer reste disponible.":"Auto : couleur selon le statut du montage.";
     champs.forEach(r=>{r.checked=r.value===$("site_affichage").value;r.disabled=rouge;});
   }
+  async function afficherFacturesPro(zone, ids, creation=false) {
+    const token = Symbol();
+    zone.fkRequest = token;
+    zone.replaceChildren();
+    const keys = [...new Set(ids.map(String).filter(id=>/^[a-z0-9-]+$/i.test(id)))];
+    zone.classList.toggle("hidden", !keys.length || !isResp() || DEMO);
+    if (!keys.length || !isResp() || DEMO) return;
+    const actuel = () => zone.fkRequest === token && isResp() && zone.isConnected;
+    const bouton = (texte,url) => {
+      const a=document.createElement("a");
+      a.className="btn ghost"; a.style.cssText="display:block;margin:6px 0;text-align:center;white-space:normal";
+      a.textContent=texte; a.href=url; zone.append(a);
+    };
+    const titre=document.createElement("h4");
+    titre.textContent="🧾 Factures pro"; zone.append(titre);
+    if(creation) bouton("＋ Préparer une facture","factures.html?event="+encodeURIComponent(keys[0]));
+    try {
+      const liste=keys.join(",");
+      const {data,error}=await sb.from("factures_fantasy")
+        .select("id,numero,statut,source_evenement_id,contact:contenu->client->>contact_pro_id,nom:contenu->client->>nom,created_at")
+        .or("source_evenement_id.in.("+liste+"),contenu->client->>contact_pro_id.in.("+liste+")")
+        .order("created_at",{ascending:false});
+      if(!actuel())return;
+      if(error)throw error;
+      const rows=data.filter(r=>keys.includes(String(r.contact||r.source_evenement_id)));
+      if(!rows.length){zone.append("Aucune facture liée.");return;}
+      const sujet=r=>"Votre facture "+r.numero+" – Fantasy Kids Events";
+      const sujets=rows.filter(r=>r.numero).map(sujet);
+      const logs=sujets.length?await sb.from("fantasy_emails_journal").select("sujet,cree_le,destinataire")
+        .eq("statut","accepte").eq("fournisseur","gmail").in("sujet",sujets).order("cree_le",{ascending:false}):{data:[]};
+      if(!actuel())return;
+      for(const row of rows){
+        const label=({emise:"Émise",payee:"Payée",brouillon:"Brouillon"})[row.statut]||row.statut;
+        bouton([row.numero||"Facture",row.nom,label].filter(Boolean).join(" · "),"factures.html?facture="+encodeURIComponent(row.id));
+        if(!row.numero)continue;
+        const log=logs.data?.find(l=>l.sujet===sujet(row));
+        const p=document.createElement("p");p.className="hint";
+        p.textContent=log?"📧 Envoi accepté par Gmail le "+new Date(log.cree_le).toLocaleString("fr-BE")+" · "+log.destinataire:
+          logs.error?"Suivi indisponible":"Aucun envoi enregistré";
+        zone.append(p);
+      }
+    } catch { if(actuel())zone.append("Factures indisponibles pour le moment."); }
+  }
   function appliquerType() {
     const type = $("type_evenement").value, evt = estEvt(), repete = type === "repetition", pro = type === "contrat_pro";
     afficherRegleDateSite();
@@ -8022,6 +8066,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("evForm").classList.toggle("mode-evt", evt);
     $("evForm").classList.toggle("mode-pro", pro);
     $("proDevisBtn").classList.toggle("hidden", !pro || !editingId || !isResp());
+    afficherFacturesPro($("proFactures"), pro && editingId ? [editingId] : [], true);
     $("contratProPrix").value = $("prix").value;
     $("argentSummary").innerHTML = pro ? '💰 Montant du contrat & paie <small class="lock">🔒 responsables</small>' : '💰 Argent : prix, acompte & paie <small class="lock">🔒 responsables</small>';
     $("titre").placeholder = type === "montage" ? "Ex. Installation de la salle" : repete ? "Ex. Répétition La Nuit Magique" : pro ? "Ex. Prestation au centre commercial" : evt ? "Ex. Le Bal de Noël" : "Ex. Anniversaire – Elsa & Rumi – Bierwart";
@@ -9028,6 +9073,9 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <p class="hint" style="margin:8px 0">⭐ Les avantages de fidélité seront ajoutés quand l'app clients sera reliée à ces dossiers. Aucun solde d'étoiles n'est inventé.</p>
       ${aVenir.length ? `<div class="hc-section">📅 À venir (${aVenir.length})</div>${aVenir.map(hcLigne).join("")}` : ""}
       ${anciennes.length ? `<div class="hc-section">🕰️ Historique (${anciennes.length})</div>${anciennes.map(hcLigne).join("")}` : ""}`;
+    const factures=document.createElement("div");
+    zone.querySelector(".hc-contact").after(factures);
+    afficherFacturesPro(factures,client.items.filter(l=>l.genre==="animation"&&l.evenement?.type_evenement==="contrat_pro").map(l=>l.id));
   }
   function hcAfficherListe() {
     const q = normName($("hcSearch").value.trim()), trouvés = hcProfils.filter(p => !q || p.recherche.includes(q));
