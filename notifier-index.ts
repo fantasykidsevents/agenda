@@ -183,8 +183,20 @@ async function journaliserEmail(
     console.warn("Journal e-mails momentanément indisponible :", (e as Error)?.message || String(e));
   }
 }
+// Signature visuelle commune aux messages clients et internes.
+function avecLogoFantasy(html: string, texte: string) {
+  const contenu = html || esc(texte || "").replace(/\r?\n/g, "<br>");
+  if (/<img\b[^>]*\bsrc\s*=\s*["'][^"']*\/logo\.png(?:[?#][^"']*)?["']/i.test(contenu)) return contenu;
+  const logo = (APP_URL || "https://fantasykidsevents.github.io/agenda") + "/logo.png";
+  const entete = '<div style="text-align:center;padding:14px 0 12px"><img src="' + esc(logo) + '" width="110" alt="Fantasy Kids Events" style="display:block;width:110px;max-width:70%;height:auto;margin:0 auto;border:0"></div>';
+  return /<body\b[^>]*>/i.test(contenu)
+    ? contenu.replace(/<body\b[^>]*>/i, ouverture => ouverture + entete)
+    : entete + contenu;
+}
+
 async function envoyerEmail(to, sujet, html, texte, pj = [], options: { canal?: "client" | "interne" } = {}) {
   const canal = options.canal || "interne";
+  html = avecLogoFantasy(html, texte);
   try {
     if (canal === "client") {
       // Les messages aux clients restent envoyés par Gmail et apparaissent dans
