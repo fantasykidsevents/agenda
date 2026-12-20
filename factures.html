@@ -115,6 +115,8 @@
 fantasykidsevents@gmail.com</textarea>
    <label for="regime">Mention / régime de TVA</label><input id="regime" value="Régime particulier de franchise des petites entreprises — TVA non applicable">
    <h3>Destinataire</h3>
+   <div id="proPicker"><label for="proContact">Reprendre un contact pro</label><select id="proContact"><option value="">Choisir un contrat pro…</option></select></div>
+   <label for="clientEmail">E-mail de facturation</label><input id="clientEmail" type="email" placeholder="comptabilite@entreprise.be">
    <label for="clientName">Nom du client *</label><input id="clientName" placeholder="Nom de la personne ou de l'entreprise">
    <label for="clientAddress">Adresse complète *</label><textarea id="clientAddress" placeholder="Rue, numéro, code postal et ville"></textarea>
    <label for="clientTva">N° de TVA du client (si applicable)</label><input id="clientTva">
@@ -125,7 +127,10 @@ fantasykidsevents@gmail.com</textarea>
    <div id="proDecisionPanel" hidden style="margin-top:15px;border:1px solid #dbc7f2;border-radius:14px;padding:12px"><h3>Réponse du client</h3><p id="proDecisionStatus" class="note"></p><div class="controls"><button type="button" id="proWait">🟠 En attente</button><button type="button" id="proAccept">🟢 Accepté</button><button type="button" id="proRefuse">🔴 Refusé</button><button type="button" class="primary" id="proConvert" hidden>🧾 Transformer en facture</button></div><p class="note">La réponse est enregistrée manuellement. La conversion ne crée qu’un brouillon de facture.</p></div><p class="note" id="lockNote">Une facture émise est définitive : ses montants et coordonnées ne peuvent plus être modifiés. Le bouton « Télécharger PDF » crée directement un fichier au format A4.</p>
   </section>
  </div>
- <aside id="paperWrap"><div class="controls"><button class="primary" id="pdf">📄 Télécharger PDF A4</button><button id="printPdf">🖨️ Ouvrir pour imprimer</button><button id="originalPdf" type="button" hidden>📁 Copie PDF originale</button><span class="note" id="docStatus">Aperçu du brouillon</span></div>
+ <aside id="paperWrap"><div class="controls" id="mailPanel" hidden>
+   <label for="mailTo">Envoyer la facture PDF à</label><input type="email" id="mailTo" required>
+   <button class="primary" type="button" id="sendInvoice">📧 Envoyer la facture</button>
+   <span id="mailResult" role="status"></span></div><div class="controls"><button class="primary" id="pdf">📄 Télécharger PDF A4</button><button id="printPdf">🖨️ Ouvrir pour imprimer</button><button id="originalPdf" type="button" hidden>📁 Copie PDF originale</button><span class="note" id="docStatus">Aperçu du brouillon</span></div>
   <div id="paper">
    <div class="paper-head"><div><h2 id="pTitle">FACTURE</h2><p class="subtitle">De la magie plein les yeux</p></div><img src="logo.png" alt="Fantasy Kids Events"></div>
    <div class="paper-content"><div class="paper-client"><div><h3>CLIENT</h3><b id="pClient"></b><p id="pClientAddress"></p><span id="pClientTva"></span></div><div class="paper-meta"><b>n° :</b> <span id="pNumber"></span><br><b>date :</b> <span id="pDate"></span></div></div><p id="pServiceDate" class="note"></p>
@@ -160,9 +165,9 @@ fantasykidsevents@gmail.com</textarea>
   if(!/^-?(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(v))return NaN;
   return input.dataset.remise==='oui'?-Math.abs(Number(v)):Number(v);
  }
- function getForm(){return {emetteur:{nom:$('issuerName').value.trim(),tva:$('issuerTva').value.trim(),iban:$('issuerIban').value.trim(),adresse:$('issuerAddress').value.trim(),contact:$('issuerContact').value.trim()},client:{nom:$('clientName').value.trim(),adresse:$('clientAddress').value.trim(),tva:$('clientTva').value.trim()},regime_tva:$('regime').value.trim(),type_prix:$('priceType').value,lignes:[...$('lines').querySelectorAll('.line-edit')].map(row=>({description:row.querySelector('.desc').value.trim(),quantite:Number(row.querySelector('.qty').value),prix:prixSaisi(row.querySelector('.amount'))})),date_prestation:$('date').value,echeance:$('due').value,note:$('notes').value.trim()};}
+ function getForm(){return {emetteur:{nom:$('issuerName').value.trim(),tva:$('issuerTva').value.trim(),iban:$('issuerIban').value.trim(),adresse:$('issuerAddress').value.trim(),contact:$('issuerContact').value.trim()},client:{email:$('clientEmail').value.trim(),nom:$('clientName').value.trim(),adresse:$('clientAddress').value.trim(),tva:$('clientTva').value.trim()},regime_tva:$('regime').value.trim(),type_prix:$('priceType').value,lignes:[...$('lines').querySelectorAll('.line-edit')].map(row=>({description:row.querySelector('.desc').value.trim(),quantite:Number(row.querySelector('.qty').value),prix:prixSaisi(row.querySelector('.amount'))})),date_prestation:$('date').value,echeance:$('due').value,note:$('notes').value.trim()};}
  function setForm(doc={}){const issuer=doc.emetteur||{},client=doc.client||{};
-  for(const [id,v] of Object.entries({issuerName:issuer.nom,issuerTva:issuer.tva,issuerIban:issuer.iban,issuerAddress:issuer.adresse,issuerContact:issuer.contact,regime:doc.regime_tva,clientName:client.nom,clientAddress:client.adresse,clientTva:client.tva,date:doc.date_prestation,due:doc.echeance,notes:doc.note,priceType:doc.type_prix}))if(v!==undefined&&v!==null)$(id).value=v;
+  for(const [id,v] of Object.entries({issuerName:issuer.nom,issuerTva:issuer.tva,issuerIban:issuer.iban,issuerAddress:issuer.adresse,issuerContact:issuer.contact,regime:doc.regime_tva,clientEmail:client.email||"",clientName:client.nom,clientAddress:client.adresse,clientTva:client.tva,date:doc.date_prestation,due:doc.echeance,notes:doc.note,priceType:doc.type_prix}))if(v!==undefined&&v!==null)$(id).value=v;
   drawLines(doc.lignes?.length?doc.lignes:[{description:'Prestation',quantite:1,prix:0}]);preview();}
  function drawLines(lines){$('lines').innerHTML='';for(const l of lines)addLine(l);}
  function addLine(l={description:'',quantite:1,prix:0},remise=Number(l.prix)<0){const row=document.createElement('div');row.className='line-edit'+(remise?' remise':'');
@@ -177,9 +182,19 @@ fantasykidsevents@gmail.com</textarea>
   $('pIssuer').textContent=[shown.emetteur?.nom,shown.emetteur?.adresse,shown.emetteur?.contact,shown.emetteur?.iban?`IBAN : ${shown.emetteur.iban}`:''].filter(Boolean).join('\n');
   $('pRegime').textContent=shown.regime_tva||'';$('pLegal').textContent=`${shown.emetteur?.nom||''} · N° d'entreprise / TVA : ${shown.emetteur?.tva||''}`;
   $('docStatus').textContent=selected?(selected.statut==='brouillon'?'Aperçu non finalisé':selected.numero+' · '+(selected.statut==='payee'?'payée':selected.statut==='annule'?'annulé':mode==='devis'?'finalisé':'émise')):'Aperçu non finalisé';}
- function editable(yes){readonly=!yes;document.querySelectorAll('#app input,#app textarea').forEach(x=>x.disabled=!yes);$('priceType').disabled=!yes;$('event').disabled=!yes;$('addLine').disabled=!yes;$('addDiscount').disabled=!yes;for(const b of $('lines').querySelectorAll('button'))b.disabled=!yes;
+ function editable(yes){
+  $('proPicker').hidden=!yes;
+  $('mailPanel').hidden=mode!=='facture'||!['emise','payee'].includes(selected?.statut);
+  $('mailTo').value=$('clientEmail').value;
+  $('mailResult').textContent='';
+readonly=!yes;document.querySelectorAll('#app input,#app textarea').forEach(x=>x.disabled=!yes);$('mailTo').disabled=false;$('priceType').disabled=!yes;$('event').disabled=!yes;$('addLine').disabled=!yes;$('addDiscount').disabled=!yes;for(const b of $('lines').querySelectorAll('button'))b.disabled=!yes;
   $('save').disabled=!yes;$('issue').disabled=!yes;$('paid').disabled=mode==='devis'||!selected||selected.statut!=='emise';$('deleteDraft').hidden=!selected||selected.statut!=='brouillon';$('cancelQuote').hidden=mode!=='devis'||!selected||selected.statut!=='emis';$('originalPdf').hidden=!selected||selected.statut==='brouillon';}
- function selectDoc(row){selected=row;const d=row?.contenu||{};setForm(d);$('event').value=row?.source_evenement_id||'';editable(!row||row.statut==='brouillon');$('save').textContent=row?'💾 Enregistrer les modifications':'💾 Enregistrer le brouillon';preview();renderList();}
+ function selectDoc(row){selected=row;const d=row?.contenu||{};setForm(d);$('proContact').value='';
+ if(!d.client?.email && row?.source_evenement_id){
+   const linked=events.find(e=>String(e.id)===String(row.source_evenement_id));
+   if(linked?.type_evenement==='contrat_pro' && linked.parent && linked.parent===d.client?.nom)$('clientEmail').value=linked.email||'';
+ }
+ $('event').value=row?.source_evenement_id||'';editable(!row||row.statut==='brouillon');$('save').textContent=row?'💾 Enregistrer les modifications':'💾 Enregistrer le brouillon';preview();renderList();}
  function renderList(){$('list').innerHTML=docs.length?docs.map(x=>`<button class="entry ${selected?.id===x.id?'selected':''}" data-id="${h(x.id)}"><span><b>${h(x.numero||'En préparation')}</b><br><small>${h(x.contenu?.client?.nom||'Client non renseigné')}</small></span><span class="tag">${x.statut==='annule'?'Annulé':x.statut==='payee'?'Payée':['emise','emis'].includes(x.statut)?mode==='devis'?'Finalisé':'Émise':'Brouillon'}</span></button>`).join(''):(mode==='devis'?'Aucun devis créé.':'Aucune facture créée.');
   $('list').querySelectorAll('[data-id]').forEach(x=>x.onclick=()=>selectDoc(docs.find(d=>d.id===x.dataset.id)));if(mode==='facture')groupInvoiceArchives();else{for(const el of $('list').querySelectorAll('[data-id]')){const d=docs.find(x=>x.id===el.dataset.id);if(d?.statut==='emis'){const x=proSuivi.get(d.id);el.querySelector('.tag').textContent=x?.facture_id?'Facture liée':decisionLabel(x?.decision);}}}updateProDecision();}
 
@@ -210,11 +225,19 @@ fantasykidsevents@gmail.com</textarea>
  async function loadEvents(){const [{data,error},{data:priv, error:privateError},{data:fiches,error:ficheError}]=await Promise.all([sb.from('evenements').select('*').order('date',{ascending:false}).limit(500),sb.from('evenements_prive').select('*'),sb.from('fiches').select('evenement_id,reponses')]);if(error)throw error;if(privateError)throw privateError;if(ficheError)throw ficheError;
   const details=new Map((priv||[]).map(p=>[String(p.id),p]));const parFiche=new Map((fiches||[]).map(f=>[String(f.evenement_id),f.reponses||{}]));
   events=(data||[]).map(e=>{const p=details.get(String(e.id))||{},r=parFiche.get(String(e.id))||{};return {...e,...p,parent:p.parent||e.parent||r.client_nom||'',fiche_client_nom:r.client_nom||''};});
+  $('proContact').innerHTML='<option value="">Choisir un contrat pro…</option>'+events.filter(e=>e.type_evenement==='contrat_pro'&&e.parent).sort((a,b)=>a.parent.localeCompare(b.parent,'fr')).map(e=>'<option value="'+h(e.id)+'">'+h([e.parent,e.email,dateFR(e.date)].filter(Boolean).join(' · '))+'</option>').join('');
   $('event').innerHTML='<option value="">Facture libre / choisir une prestation</option>'+events.filter(e=>e.type_evenement==='animation'||e.type_evenement==='contrat_pro').map(e=>`<option value="${h(e.id)}">${h(dateFR(e.date))} · ${h(e.parent||e.titre||e.enfant||'Prestation')}</option>`).join('');}
- $('event').onchange=()=>{const e=events.find(x=>String(x.id)===$('event').value);if(!e)return; $('clientName').value=e.fiche_client_nom||e.parent||'';$('clientAddress').value=e.adresse||'';$('clientTva').value=e.client_tva||'';$('date').value=e.date||'';
+ $('proContact').onchange=()=>{
+   const e=events.find(e=>String(e.id)===$('proContact').value);
+   if(!e)return;
+   $('clientName').value=e.parent||'';$('clientAddress').value=e.adresse||'';
+   $('clientTva').value=e.client_tva||'';$('clientEmail').value=e.email||'';
+   preview();status('Coordonnées reprises. Vérifie l’adresse de facturation. La prestation et les montants restent inchangés.');
+ };
+ $('event').onchange=()=>{const e=events.find(x=>String(x.id)===$('event').value);if(!e)return; $('proContact').value='';$('clientEmail').value=e.email||''; $('clientName').value=e.fiche_client_nom||e.parent||'';$('clientAddress').value=e.adresse||'';$('clientTva').value=e.client_tva||'';$('date').value=e.date||'';
   $('notes').value=mode==='devis'?e.notes||'':'';
   const tarif=Number(e.prix||0)+Number(e.supplement||0);drawLines([{description:e.titre||e.theme||'Animation Fantasy Kids Events',quantite:1,prix:tarif}]);preview();status($('clientName').value?'Prestation reprise. Vérifie le client, le montant et les éventuels frais de déplacement avant de finaliser.':'Le nom du client est absent de l’agenda et de la fiche anniversaire : renseigne-le manuellement.',!$('clientName').value);};
- $('new').onclick=()=>{selected=null;$('clientName').value='';$('clientAddress').value='';$('clientTva').value='';$('date').value='';$('due').value='';$('notes').value='';$('event').value='';drawLines([{description:'Animation Fantasy Kids Events',quantite:1,prix:0}]);editable(true);renderList();preview();status('Nouveau brouillon prêt.');};
+ $('new').onclick=()=>{selected=null;$('proContact').value='';$('clientEmail').value='';$('clientName').value='';$('clientAddress').value='';$('clientTva').value='';$('date').value='';$('due').value='';$('notes').value='';$('event').value='';drawLines([{description:'Animation Fantasy Kids Events',quantite:1,prix:0}]);editable(true);renderList();preview();status('Nouveau brouillon prêt.');};
  $('kind').onchange=async()=>{mode=$('kind').value;selected=null;updateMode();try{await load();$('new').click();}catch(e){status('Pour activer les devis, exécute supabase_devis_contrats_pro.sql dans Supabase. '+e.message,true);}};
  $('refresh').onclick=async()=>{try{await load();status('Liste actualisée.');}catch(e){status(e.message,true)}};
  $('addDiscount').onclick=()=>{if(readonly)return;const row=addLine({description:'Remise',quantite:1,prix:0},true);const input=row.querySelector('.amount');input.focus();input.select();};
@@ -338,6 +361,23 @@ fantasykidsevents@gmail.com</textarea>
   }catch(e){status('Impossible de générer le PDF : '+e.message,true);}
   finally{button.disabled=false;button.textContent=former;}
  }
+ $('sendInvoice').onclick=async()=>{
+  const row=selected,btn=$('sendInvoice'),field=$('mailTo'),result=$('mailResult');
+  if(btn.disabled||mode!=='facture'||!['emise','payee'].includes(row?.statut)||!field.reportValidity())return;
+  const to=field.value.trim();
+  if(!confirm('Envoyer la facture '+row.numero+' de '+row.contenu.client.nom+' à '+to+' avec le PDF original en pièce jointe ?'))return;
+  btn.disabled=true;result.textContent='Envoi en cours…';
+  let message='Envoi non confirmé. Vérifie les messages envoyés dans Gmail avant de réessayer.';
+  try{
+   const {data,error}=await sb.functions.invoke('envoyer-facture',{body:{id:row.id,numero:row.numero,to}});
+   if(data?.ok)message='✅ Gmail a accepté la facture '+row.numero+' pour '+to+'.';
+   else if(error?.context?.json)message=(await error.context.json()).error||message;
+  }catch{}finally{
+   btn.disabled=false;
+   if(selected?.id===row.id&&mode==='facture')result.textContent=message;
+   else alert(message);
+  }
+ };
  $('pdf').onclick=()=>exportPdf('download');$('printPdf').onclick=()=>exportPdf('print');
  (async()=>{if(!sb){$('blocked').textContent='Configuration Supabase indisponible.';return;}
   const {data:{user},error}=await sb.auth.getUser();if(error||!user?.email){$('blocked').innerHTML='Connecte-toi d’abord à <a href="index.html">l’application Fantasy</a>, puis reviens ici.';return;}
