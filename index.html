@@ -9880,7 +9880,47 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     return entries.length ? entries.map(([k, v]) => `<div class="bar"><span class="l" title="${esc(k)}">${esc(k)}</span><span class="t"><i style="width:${Math.round(v / max * 100)}%"></i></span><span class="v">${fmtV(v)}</span></div>`).join("")
       : `<p class="hint">Pas encore de données.</p>`;
   }
-  function renderStats() {
+  let versionStatsFantasy=0;
+  async function lignesStatsFantasy(table,champs,cle,ids){
+    const rows=[];
+    for(let i=0;i<ids.length;i+=40){
+      for(let start=0;;start+=500){
+        const {data,error}=await sb.from(table).select(champs).in(cle,ids.slice(i,i+40)).order("id").range(start,start+499);
+        if(error)throw error;
+        rows.push(...data);
+        if(data.length<500)break;
+      }
+    }
+    return rows;
+  }
+  function recettesStatsFantasy(liste,reservations,ventesStats,factures){
+    const detail=new Map(liste.filter(e=>e.type_evenement==="evenement").map(e=>[String(e.id),{entrees:0,caisse:0,ventes:[],saisi:false}]));
+    for(const r of reservations){
+      const d=detail.get(String(r.evenement_id));if(!d)continue;
+      d.saisi=true;
+      if(!r.invitation)d.entrees=r2(d.entrees+(Number(r.acompte_recu)||0)+(Number(r.paye_jour)||0));
+    }
+    for(const v of ventesStats){
+      const d=detail.get(String(v.evenement_id));if(!d)continue;
+      d.saisi=true;
+      if(!v.annulee){d.caisse=r2(d.caisse+Number(v.total||0));d.ventes.push(v);}
+    }
+    const remises=new Map();
+    for(const e of liste.filter(e=>e.type_evenement==="contrat_pro")){
+      const docs=factures.filter(f=>String(f.source_evenement_id)===String(e.id)&&["emise","payee"].includes(f.statut));
+      if(docs.length!==1||!Array.isArray(docs[0].lignes))continue;
+      const valeurs=docs[0].lignes.map(l=>Number(l.prix)*Number(l.quantite));
+      const brut=r2(valeurs.reduce((t,v)=>t+Math.max(0,v),0)),net=r2(valeurs.reduce((t,v)=>t+v,0));
+      if(brut===r2(chiffreEvenement(e))&&net>=0&&net<brut)remises.set(String(e.id),r2(brut-net));
+    }
+    const caDe=arr=>r2(arr.reduce((t,e)=>{
+      const d=detail.get(String(e.id));
+      return t+(d?.saisi?d.entrees+d.caisse:chiffreEvenement(e)-(remises.get(String(e.id))||0));
+    },0));
+    return {detail,remises,caDe};
+  }
+  async function renderStats() {
+    const version=++versionStatsFantasy;
     if (!isResp()) return;
     const an = sMode === "annee", ym = an ? `${sY}-` : `${sY}-${pad(sM + 1)}`;
     $("sMonth").textContent = an ? String(sY) : new Date(sY, sM, 1).toLocaleDateString("fr-BE", { month: "long", year: "numeric" });
@@ -9889,8 +9929,29 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const month = ok.filter(e => e.date.startsWith(ym));
     statsListe = month;
     if (NMv) { $("statsBody").innerHTML = statsNuitMagique(month, an); return; }
-    const depListe = depenses.filter(d => (d.date || "").startsWith(ym)), depTot = depListe.reduce((t, d) => t + +d.montant, 0);
-    const caDe = (l) => l.reduce((t, e) => t + chiffreEvenement(e), 0);
+    const periode=ok.filter(e=>e.date>=String(sY-1)+"-01-01"&&e.date<String(sY+1)+"-01-01");
+    const ids=periode.filter(e=>e.type_evenement==="evenement").map(e=>e.id);
+    const pros=periode.filter(e=>e.type_evenement==="contrat_pro").map(e=>String(e.id));
+    let recettes;
+    try{
+      const data=DEMO?[resaStore._all(),await caisseStore.tout(),[]]:await Promise.all([
+        lignesStatsFantasy("reservations","id,evenement_id,acompte_recu,paye_jour,invitation","evenement_id",ids),
+        lignesStatsFantasy("ventes","id,evenement_id,total,mode,lignes,annulee","evenement_id",ids),
+        lignesStatsFantasy("factures_fantasy","id,source_evenement_id,statut,lignes:contenu->lignes","source_evenement_id",pros)
+      ]);
+      recettes=recettesStatsFantasy(periode,...data);
+    }catch(err){
+      if(version===versionStatsFantasy&&isResp())$("statsBody").innerHTML='<p class="hint">Recettes incomplètes. Actualise les statistiques pour recalculer le résultat.</p>';
+      return;
+    }
+    if(version!==versionStatsFantasy||!isResp())return;
+    const {caDe,detail,remises}=recettes;
+    const bilans=month.map(e=>detail.get(String(e.id))).filter(Boolean);
+    const entrees=r2(bilans.reduce((t,d)=>t+d.entrees,0)),caisse=r2(bilans.reduce((t,d)=>t+d.caisse,0));
+    const remisePro=r2(month.reduce((t,e)=>t+(remises.get(String(e.id))||0),0));
+    const prestations=month.filter(e=>!detail.get(String(e.id))?.saisi);
+    const nuitIds=new Set(events.filter(estNM).map(e=>String(e.id)));
+    const depListe=depenses.filter(d=>(d.date||"").startsWith(ym)&&!nuitIds.has(String(d.evenement_id))),depTot=depListe.reduce((t,d)=>t+Number(d.montant),0);
     // comparaison avec la même période l'an passé (pour l'année en cours : jusqu'à aujourd'hui)
     const t0 = todayISO(), enCours = an ? String(sY) === t0.slice(0, 4) : `${sY}-${pad(sM + 1)}` === t0.slice(0, 7);
     const ymAvant = an ? `${sY - 1}-` : `${sY - 1}-${pad(sM + 1)}`, borne = enCours ? `${sY - 1}${t0.slice(4)}` : "9999";
@@ -9898,15 +9959,15 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const caMaintenant = caDe(month.filter(e => !enCours || e.date <= t0));
     const evol = caAvant ? Math.round((caMaintenant - caAvant) / caAvant * 100) : null;
     const ca = caDe(month);
-    const nbPrix = month.filter(e => +e.prix).length;
-    const encaisseSolde = month.reduce((t, e) => t + montantSoldeEncaisse(e), 0);
-    const encaisseTat = month.reduce((t, e) => t + montantTatouagesEncaisses(e), 0);
+    const sansPrix=prestations.filter(e=>["animation","contrat_pro"].includes(e.type_evenement)&&!+e.prix).length;
+    const encaisseSolde = prestations.reduce((t, e) => t + montantSoldeEncaisse(e), 0);
+    const encaisseTat = prestations.reduce((t, e) => t + montantTatouagesEncaisses(e), 0);
     const encaisse = encaisseSolde + encaisseTat;
-    const aEncaisserSolde = month.filter(e => totalSolde(e) && (!e.solde_encaisse || e.solde_encaisse === "non")).reduce((t, e) => t + totalSolde(e), 0);
-    const aEncaisserTat = month.filter(e => totalTatouages(e) && !montantTatouagesEncaisses(e)).reduce((t, e) => t + totalTatouages(e), 0);
+    const aEncaisserSolde = prestations.filter(e => totalSolde(e) && (!e.solde_encaisse || e.solde_encaisse === "non")).reduce((t, e) => t + totalSolde(e), 0);
+    const aEncaisserTat = prestations.filter(e => totalTatouages(e) && !montantTatouagesEncaisses(e)).reduce((t, e) => t + totalTatouages(e), 0);
     const aEncaisser = aEncaisserSolde + aEncaisserTat;
-    const acomptesRecus = month.filter(e => e.acompte_paye).reduce((t, e) => t + (+e.acompte || 0), 0);
-    const acomptesAttendus = month.filter(e => e.statut === "confirme" && !e.acompte_paye).reduce((t, e) => t + (+e.acompte || 0), 0);
+    const acomptesRecus = prestations.filter(e => e.acompte_paye).reduce((t, e) => t + (+e.acompte || 0), 0);
+    const acomptesAttendus = prestations.filter(e => e.statut === "confirme" && !e.acompte_paye).reduce((t, e) => t + (+e.acompte || 0), 0);
     const caNonConfirme = caDe(month.filter(e => e.statut === "en_attente"));
     const paieTot = month.reduce((t, e) => t + (e.paies || []).reduce((a, p) => a + totPaie(p), 0), 0);
     const paieRestant = month.reduce((t, e) => t + (e.paies || []).filter(p => !p.paye).reduce((a, p) => a + totPaie(p), 0), 0);
@@ -9940,10 +10001,12 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       caMois.push([d.toLocaleDateString("fr-BE", { month: "short", year: "2-digit" }), caDe(ok.filter(e => e.date.startsWith(k)))]);
     }
     $("statsBody").innerHTML = `
-      <p class="hint" style="margin:0 0 12px">📌 Le chiffre d'affaires et le résultat sont des <b>estimations</b> calculées sur les prestations saisies${caNonConfirme ? `, dont ${euro(caNonConfirme)} de demandes encore en attente` : ""}. Les montants encaissés correspondent aux paiements marqués reçus dans l'app.</p>
+      <p class="hint" style="margin:0 0 12px">📌 Le chiffre d'affaires et le résultat sont des <b>estimations</b> calculées sur les prestations saisies${caNonConfirme ? `, dont ${euro(caNonConfirme)} de demandes encore en attente` : ""}. Les entrées et ventes sont comptées une seule fois, à la date de l’événement. Les achats restent à la date du ticket.</p>
       <div class="kpis">
-        <div class="kpi"><b>${euro(ca)}</b><span>chiffre d'affaires prévu${an ? " sur l'année" : ""}${nbPrix < month.length ? ` (${month.length - nbPrix} sans prix)` : ""}</span></div>
-        <div class="kpi"><b>${euro(acomptesRecus + encaisse)}</b><span>💶 total encaissé déclaré (acomptes + soldes + tatouages)</span></div>
+        <div class="kpi"><b>${euro(ca)}</b><span>chiffre d'affaires prévu${an ? " sur l'année" : ""}${sansPrix ? ` (${sansPrix} sans prix)` : ""}</span></div>
+        <div class="kpi"><b>${euro(acomptesRecus + encaisse + entrees + caisse)}</b><span>💶 total encaissé déclaré, événements inclus</span></div>
+        ${bilans.length?`<div class="kpi"><b>${euro(entrees)}</b><span>🎟️ dont entrées événements</span></div><div class="kpi"><b>${euro(caisse)}</b><span>🛒 dont ventes événements</span></div>`:""}
+        ${remisePro?`<div class="kpi"><b>− ${euro(remisePro)}</b><span>Remises pro déjà déduites du CA prévu</span></div>`:""}
         <div class="kpi"><b>${euro(acomptesAttendus)}</b><span>💳 acomptes à recevoir (prestations confirmées)</span></div>
         <div class="kpi"><b>${euro(aEncaisser)}</b><span>💰 soldes et tatouages non encore encaissés</span></div>
         <div class="kpi"><b>${euro(paieRestant)}</b><span>👥 rémunérations non encore marquées payées</span></div>
@@ -9962,7 +10025,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       ${aValiderTrajets()}
       ${panelPointages(an ? `${sY}-01-01` : `${sY}-${pad(sM + 1)}-01`, an ? `${sY}-12-31` : iso(new Date(sY, sM + 1, 0)), an)}
       ${panelDepenses(depListe, an)}
-      ${panelCaisse(ym, an)}
+      ${panelCaisse(bilans.flatMap(d=>d.ventes), an)}
       
       <div class="panel"><h3>👛 Paie ${an ? "de l'année" : "du mois"}</h3>${paieHtml || `<p class="hint">Aucune paie encodée ${an ? "cette année" : "ce mois-ci"}.</p>`}
         ${sansPaie ? `<p class="hint">⚠️ ${sansPaie} animation${sansPaie > 1 ? "s" : ""} passée${sansPaie > 1 ? "s" : ""} sans paie encodée.</p>` : ""}</div>
@@ -12296,14 +12359,13 @@ ${url}
   let caisseSuiviTimer = null, caisseSuiviChargement = false, caisseSuiviMaj = null;
   const estVenteTombola = (v) => !!((v.lignes || []).length && (v.lignes || []).every(l => l.cat === "tombola"));
   const caisseVentes = (tab) => ventes.filter(v => !v.annulee && (tab === "tombola" ? estVenteTombola(v) : !estVenteTombola(v)));
-  function panelCaisse(ym, an) {   // 🛒 à part des rentrées (pas dans le CA ni le bénéfice)
-    const V = ventesTout.filter(v => !v.annulee && String(v.created_at).slice(0, an ? 5 : 7) === (an ? ym : ym.slice(0, 7)));
+  function panelCaisse(V, an) {
     if (!V.length) return "";
     const tot = V.reduce((t, v) => t + +v.total, 0), cash = V.filter(v => v.mode === "cash").reduce((t, v) => t + +v.total, 0);
     const parEv = {}; V.forEach(v => { const e = events.find(x => String(x.id) === String(v.evenement_id)); const k = e ? `${e.titre} (${parseISO(e.date).toLocaleDateString("fr-BE", { day: "numeric", month: "short" })})` : "?"; parEv[k] = (parEv[k] || 0) + +v.total; });
     const parProd = {}; V.forEach(v => (v.lignes || []).forEach(l => parProd[l.nom] = (parProd[l.nom] || 0) + l.qte * l.prix));
     return `<div class="panel"><h3>🛒 Caisse des événements ${an ? "de l'année" : "du mois"} : ${euro(tot)}</h3>
-      <p class="hint" style="margin-top:0">À part : pas compté dans le chiffre d'affaires ni le bénéfice ci-dessus.</p>
+      <p class="hint" style="margin-top:0">Ces ventes sont déjà incluses dans le chiffre d’affaires et le résultat ci-dessus.</p>
       <div class="pt-pts"><div><b>${euro(cash)}</b><small>💶 cash</small></div><div><b>${euro(r2(tot - cash))}</b><small>💳 SumUp</small></div><div><b>${V.length}</b><small>ventes</small></div></div>
       ${Object.entries(parEv).map(([k, t]) => `<div class="gains-l"><span>${esc(k)}</span><b>${euro(r2(t))}</b></div>`).join("")}
       ${bars(Object.entries(parProd).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, t]) => [k, r2(t)]), (x) => euro(x))}</div>`;
