@@ -2403,6 +2403,9 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <div class="sec">🏢 Client professionnel</div>
       <label for="proClientNom">Nom du client / entreprise</label>
       <input id="proClientNom" type="text" placeholder="Ex. Hôtel Restaurant Charleroi Airport" />
+      <label for="proClientEmail">E-mail du client pro</label>
+      <input id="proClientEmail" type="email" inputmode="email" autocomplete="off" placeholder="contact@entreprise.be" />
+      <p class="hint">Adresse proposée lors de l’envoi de la facture. Tu pourras la modifier avant de confirmer.</p>
       <label for="proClientTva">Numéro de TVA du client (si applicable)</label>
       <input id="proClientTva" type="text" placeholder="Ex. BE 0123.456.789" autocomplete="off" />
       <button type="button" class="btn ghost resp-only hidden" id="proDevisBtn" style="margin-top:10px;width:100%">📄 Préparer un devis pour ce contrat</button>
@@ -5718,6 +5721,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     preparerSuiviClient(ev);
     preparerEchangesClient(ev);
     $("proClientNom").value = ev?.parent || "";
+    $("proClientEmail").value = ev?.email || "";
     $("proClientTva").value = ev?.client_tva || "";
     if (!ev) $("date").value = date || selDay || todayISO();
     document.querySelectorAll('input[name="enceinte"]').forEach(r => r.checked = r.value === ($("enceinte").value || ""));
@@ -6949,6 +6953,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if (!soldeTouched && (ev.solde == null || isResp())) ev.solde = autoSolde();
     if (ev.type_evenement === "contrat_pro") {
       ev.parent = $("proClientNom").value.trim() || null;
+      ev.email = $("proClientEmail").value.trim() || null;
       ev.client_tva = $("proClientTva").value.trim() || null;
       ev.prix = $("contratProPrix").value === "" ? null : Number($("contratProPrix").value);
       ev.acompte = null;
@@ -8111,6 +8116,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("driverRow").querySelector("label").textContent = pro ? "🚗 Qui conduit de Fantasy au client ?" : "🚗 Qui conduit ?";
     $("evForm").classList.toggle("mode-evt", evt);
     $("evForm").classList.toggle("mode-pro", pro);
+    $("proClientEmail").disabled = !pro || !isGest();
     $("proDevisBtn").classList.toggle("hidden", !pro || !editingId || !isResp());
     afficherFacturesPro($("proFactures"), pro && editingId ? [editingId] : [], true);
     $("contratProPrix").value = $("prix").value;
