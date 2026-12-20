@@ -2324,7 +2324,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         <h2 id="sMonth"></h2>
         <button id="sNext" aria-label="Mois suivant">›</button>
       </div>
-      <div id="statsBody"></div>
+      <button type="button" class="btn ghost" id="recalculStats">🔄 Recalculer les statistiques</button>
+      <div id="statsBody" aria-live="polite"></div>
       <div class="panel">
         <h3>📥 Export pour la comptabilité</h3>
         <p class="hint" style="margin-top:0">Fichier Excel (CSV) avec les animations, l'argent encaissé et la paie de chacun.</p>
@@ -9631,6 +9632,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       return;
     }
     if (qs.get("vue") === "reserve") { linkHandled = true; history.replaceState(null, "", location.pathname); setTimeout(() => openReserve(), 400); return; }
+    if(qs.get("vue")==="stats"&&qs.get("finances")==="1"&&isResp()&&peutConfirmerRemise()){linkHandled=true;history.replaceState(null,"",location.pathname);setTimeout(()=>{$("statsTab").click();$("gFin").click();},50);return;}
     if (qs.get("vue")) { const tb = document.querySelector(`.tab[data-view="${qs.get("vue")}"]`); linkHandled = true; history.replaceState(null, "", location.pathname); if (tb) setTimeout(() => tb.click(), 50); return; }
     if (qs.get("checklist")) { linkHandled = true; history.replaceState(null, "", location.pathname); setTimeout(openCK, 50); return; }
     if (qs.has("infos")) { const infoId=qs.get("infos"); linkHandled = true; history.replaceState(null, "", location.pathname); setTimeout(() => openInfosEquipe(infoId), 50); return; }
@@ -9881,6 +9883,16 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       : `<p class="hint">Pas encore de données.</p>`;
   }
   let versionStatsFantasy=0;
+  $("simpleFinanceDetail").addEventListener("toggle",()=>{
+    if($("simpleFinanceDetail").open && view==="stats" && isResp())renderStats();
+  });
+  $("recalculStats").onclick=async()=>{
+    if(!isResp())return;
+    const bouton=$("recalculStats");
+    bouton.disabled=true;
+    try{await reload();if(isResp()&&view==="stats")await renderStats();}
+    finally{bouton.disabled=false;}
+  };
   async function lignesStatsFantasy(table,champs,cle,ids){
     const rows=[];
     for(let i=0;i<ids.length;i+=40){
@@ -9929,6 +9941,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const month = ok.filter(e => e.date.startsWith(ym));
     statsListe = month;
     if (NMv) { $("statsBody").innerHTML = statsNuitMagique(month, an); return; }
+    $("statsBody").innerHTML='<p class="hint">Calcul des prestations, des entrées et des ventes…</p>';
     const periode=ok.filter(e=>e.date>=String(sY-1)+"-01-01"&&e.date<String(sY+1)+"-01-01");
     const ids=periode.filter(e=>e.type_evenement==="evenement").map(e=>e.id);
     const pros=periode.filter(e=>e.type_evenement==="contrat_pro").map(e=>String(e.id));
@@ -10001,6 +10014,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       caMois.push([d.toLocaleDateString("fr-BE", { month: "short", year: "2-digit" }), caDe(ok.filter(e => e.date.startsWith(k)))]);
     }
     $("statsBody").innerHTML = `
+      ${bilans.length?`<div class="panel"><h3>🎟️ Recettes des événements incluses · ${euro(r2(entrees+caisse))}</h3>
+      ${month.filter(e=>detail.has(String(e.id))).map(e=>{const d=detail.get(String(e.id));return '<p class="hint"><b>'+esc(e.titre||"Événement")+'</b> · Entrées '+euro(d.entrees)+' · Ventes '+euro(d.caisse)+'</p>'}).join("")}</div>`:""}
       <p class="hint" style="margin:0 0 12px">📌 Le chiffre d'affaires et le résultat sont des <b>estimations</b> calculées sur les prestations saisies${caNonConfirme ? `, dont ${euro(caNonConfirme)} de demandes encore en attente` : ""}. Les entrées et ventes sont comptées une seule fois, à la date de l’événement. Les achats restent à la date du ticket.</p>
       <div class="kpis">
         <div class="kpi"><b>${euro(ca)}</b><span>chiffre d'affaires prévu${an ? " sur l'année" : ""}${sansPrix ? ` (${sansPrix} sans prix)` : ""}</span></div>
