@@ -202,9 +202,10 @@ fantasykidsevents@gmail.com</textarea>
 readonly=!yes;document.querySelectorAll('#app input,#app textarea').forEach(x=>x.disabled=!yes);$('mailTo').disabled=false;$('priceType').disabled=!yes;$('event').disabled=!yes;$('addLine').disabled=!yes;$('addDiscount').disabled=!yes;for(const b of $('lines').querySelectorAll('button'))b.disabled=!yes;
   $('save').disabled=!yes;$('issue').disabled=!yes;$('paid').disabled=mode==='devis'||!selected||selected.statut!=='emise';$('deleteDraft').hidden=!selected||selected.statut!=='brouillon';$('cancelQuote').hidden=mode!=='devis'||!selected||selected.statut!=='emis';$('originalPdf').hidden=!selected||selected.statut==='brouillon';}
  function selectDoc(row){selected=row;const d=row?.contenu||{};setForm(d);$('proContact').dataset.link=d.client?.contact_pro_id||'';$('proContact').value=$('proContact').dataset.link;
- if(!d.client?.email && row?.source_evenement_id){
-   const linked=events.find(e=>String(e.id)===String(row.source_evenement_id));
-   if(linked?.type_evenement==='contrat_pro' && linked.parent && linked.parent===d.client?.nom)$('clientEmail').value=linked.email||'';
+ const contactId=d.client?.contact_pro_id||row?.source_evenement_id;
+ if(!d.client?.email?.trim() && contactId){
+   const linked=events.find(e=>String(e.id)===String(contactId));
+   if(linked?.type_evenement==='contrat_pro')$('clientEmail').value=linked.email?.trim()||'';
  }
  $('event').value=row?.source_evenement_id||'';editable(!row||row.statut==='brouillon');$('save').textContent=row?'💾 Enregistrer les modifications':'💾 Enregistrer le brouillon';preview();renderList();}
  function renderList(){$('list').innerHTML=docs.length?docs.map(x=>`<button class="entry ${selected?.id===x.id?'selected':''}" data-id="${h(x.id)}"><span><b>${h(x.numero||'En préparation')}</b><br><small>${h(x.contenu?.client?.nom||'Client non renseigné')}</small></span><span class="tag">${x.statut==='annule'?'Annulé':x.statut==='payee'?'Payée':['emise','emis'].includes(x.statut)?mode==='devis'?'Finalisé':'Émise':'Brouillon'}</span></button>`).join(''):(mode==='devis'?'Aucun devis créé.':'Aucune facture créée.');
