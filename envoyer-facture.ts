@@ -45,7 +45,7 @@ Deno.serve(async (req: Request) => {
     const result = await transport.sendMail({
       from:'"Fantasy Kids Events" <'+user+'>', to,
       subject:"Votre facture "+numero+" – Fantasy Kids Events",
-      text:"Bonjour,\n\nVous trouverez en pièce jointe votre facture "+numero+".\n\nMerci pour votre confiance !\n\nJordan Mahin\nFantasy Kids Events",
+      text:"Bonjour,\n\nUn grand merci d’avoir fait appel à notre équipe pour votre événement ! ✨\n\nVous trouverez en pièce jointe votre facture "+numero+". Si vous avez la moindre question, répondez simplement à ce mail, je vous aiderai avec plaisir.\n\nAu plaisir de partager de nouveaux moments magiques avec vous !\n\nBelle journée,\n\nJordan Mahin\nFantasy Kids Events",
       attachments:[{filename:"Facture-"+numero.replace(/[^\w.-]/g,"-")+".pdf",
         contentType:"application/pdf",content:Buffer.from(await pdf.data.arrayBuffer())}]
     });
