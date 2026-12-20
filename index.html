@@ -1970,7 +1970,23 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
 #evtsBody .fk-etape small{margin-left:18px}
 @media(max-width:520px){#fkStartLinks{grid-template-columns:repeat(2,minmax(0,1fr))}#evtsBody .evt-tile{overflow-wrap:anywhere;font-size:13px;padding:8px 2px}#evtsBody .evt-tiles{gap:6px}#fkStartLinks button{font-size:14px}}
 @media(prefers-reduced-motion:reduce){#fkStart *,#evtsBody *,#bilanBody *{scroll-behavior:auto!important;transition:none!important}}
-</style><style>#fkRoute:not([hidden]){display:flex;margin-bottom:8px}#fkRevenir{min-height:42px;padding:8px 14px}#fkStart[hidden],#fkRoute[hidden],#fkExportMore[hidden]{display:none!important}</style></head>
+</style><style>#fkRoute:not([hidden]){display:flex;margin-bottom:8px}#fkRevenir{min-height:42px;padding:8px 14px}#fkStart[hidden],#fkRoute[hidden],#fkExportMore[hidden]{display:none!important}</style><style>
+@media(max-width:760px){
+ #gPaiesBody table.rpiTable{display:block;min-width:0!important}
+ #gPaiesBody .rpiTable thead{display:none}
+ #gPaiesBody .rpiTable tbody{display:grid;gap:12px}
+ #gPaiesBody .rpiTable tr{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:12px;border:1px solid #d5bee9;border-radius:16px}
+ #gPaiesBody .rpiTable td{padding:3px!important;overflow-wrap:anywhere;min-width:0}
+ #gPaiesBody .rpiTable td:nth-child(4){grid-row:1;grid-column:1;font-size:17px;color:#823184}
+ #gPaiesBody .rpiTable td:first-child{grid-row:1;grid-column:2;text-align:right}
+ #gPaiesBody .rpiTable td:nth-child(5):before{content:"Prestation "}
+ #gPaiesBody .rpiTable td:nth-child(6):before{content:"Trajet "}
+ #gPaiesBody .rpiTable td:nth-child(7):before{content:"Total "}
+ #gPaiesBody .rpiTable td:nth-child(9),#gPaiesBody .rpiTable td:nth-child(10),#gPaiesBody .rpiTable td[colspan]{grid-column:1/-1}
+ #gPaiesBody .rpiTable td:nth-child(9):before{content:"RPI · ";font-weight:bold}
+ #gPaiesBody .rpiTable td button{width:100%}
+}
+</style></head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="mag-svg-defs" aria-hidden="true" focusable="false">
     <symbol id="mag-icon-gem" viewBox="0 0 48 48">
@@ -2304,6 +2320,9 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
           <button type="button" class="sig" id="gPaiesClose">✕ Fermer</button>
         </div>
         <p class="hint">Prestations confirmées et effectuées. La validation enregistre le paiement et prévient le membre, mais ne fait pas de virement.</p>
+        <label for="gRpiFiltre">📋 Suivi RPI</label>
+        <select id="gRpiFiltre"><option value="">Paiements</option><option value="a_encoder">À encoder ou à vérifier</option><option value="encode">Encodées</option><option value="sans_objet">Non concernées</option></select>
+        <p class="hint">Les filtres RPI incluent les prestations déjà payées. Ce suivi est interne et ne transmet aucune déclaration. Une modification de date ou de montant remet la ligne à vérifier.</p>
         <label class="check"><input type="checkbox" id="gPaiesHistory" /> Afficher aussi les paiements déjà effectués</label>
         <div class="row" style="margin:10px 0"><div><label for="gPaiesYear">📊 Année du bilan</label><select id="gPaiesYear"></select></div></div>
         <div class="row" style="margin:10px 0"><div><label for="gPaiesMonth">📅 Mois de la prestation</label><input type="month" id="gPaiesMonth" /></div><div><label for="gPaiesMember">👤 Membre</label><select id="gPaiesMember"><option value="">Tous les membres</option></select></div></div>
@@ -9346,9 +9365,63 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     }catch(err){toast("⚠️ Relance impossible : "+(err.message||err));b.disabled=false;}
   });
 
+  const cleRpi=(id,nom)=>JSON.stringify([String(id),nom]);
+  const rpiLibelles={a_encoder:"À encoder",encode:"Encodée",sans_objet:"Non concernée",revoir:"À vérifier",trajet:"Déplacement seul",indisponible:"Indisponible"};
+  let suiviRpi=new Map(),rpiPret=false,rpiSeq=0,rpiOccupe=false;
+  function etatRpi(e,p){
+    if(!(Number(p.prestation)>0))return "trajet";
+    if(!rpiPret)return "indisponible";
+    const r=suiviRpi.get(cleRpi(e.id,p.prenom));
+    if(!r||r.statut==="a_encoder")return "a_encoder";
+    return Number(r.prestation)===Number(p.prestation)&&r.date_prestation===e.date?r.statut:"revoir";
+  }
+  async function chargerRpi(){
+    if(!peutConfirmerRemise())return;
+    const seq=++rpiSeq;
+    rpiPret=false;
+    renderGestionPaies();
+    try{
+      const data=[];
+      if(!DEMO)for(let start=0;;start+=500){
+        const lot=await sb.from("suivi_rpi").select("*").order("evenement_id").order("prenom").range(start,start+499);
+        if(lot.error)throw lot.error;
+        data.push(...lot.data);
+        if(lot.data.length<500)break;
+      }
+      if(seq!==rpiSeq||!peutConfirmerRemise())return;
+      suiviRpi=new Map(data.map(r=>[cleRpi(r.evenement_id,r.prenom),r]));
+      rpiPret=true;
+    }catch{toast("Suivi RPI indisponible. Rouvre les paiements pour réessayer.");}
+    if(seq===rpiSeq&&peutConfirmerRemise())renderGestionPaies();
+  }
+  function champRpi(l){
+    if(!rpiPret||l.rpi==="trajet")return rpiLibelles[l.rpi];
+    const r=suiviRpi.get(cleRpi(l.evId,l.prenom));
+    const date=r?.modifie_le&&l.rpi==="encode"?new Date(r.modifie_le).toLocaleDateString("fr-BE"):"";
+    return '<select aria-label="RPI de '+esc(l.prenom)+'" data-rpi-id="'+esc(l.evId)+'" data-rpi-nom="'+esc(l.prenom)+'" '+(DEMO||rpiOccupe?'disabled':'')+' style="min-width:145px;padding:8px;border:1px solid #c6abe7;border-radius:12px;background:'+(l.rpi==="encode"?"#e1f7ed":l.rpi==="sans_objet"?"#f3f1fa":"#fff2d6")+';color:#32234a">'+(l.rpi==="revoir"?'<option selected disabled>À vérifier</option>':'')+["a_encoder","encode","sans_objet"].map(k=>'<option value="'+k+'" '+(l.rpi===k?'selected':'')+'>'+rpiLibelles[k]+'</option>').join("")+'</select>'+(date?'<br><small>Marquée le '+esc(date)+'</small>':'');
+  }
+  $("gPaiesBody").addEventListener("change",async ev=>{
+    const el=ev.target.closest("[data-rpi-id]");
+    if(!el||DEMO||rpiOccupe||!rpiPret||!peutConfirmerRemise())return;
+    const e=events.find(x=>String(x.id)===el.dataset.rpiId);
+    const p=e?.paies?.find(x=>x.prenom===el.dataset.rpiNom);
+    if(!p||!(+p.prestation>0))return renderGestionPaies();
+    const row={evenement_id:e.id,prenom:p.prenom,statut:el.value,prestation:+p.prestation,date_prestation:e.date,modifie_le:new Date().toISOString()};
+    rpiOccupe=true;el.disabled=true;
+    try{
+      const {data,error}=await sb.from("suivi_rpi").upsert(row,{onConflict:"evenement_id,prenom"}).select().single();
+      if(error)throw error;
+      suiviRpi.set(cleRpi(e.id,p.prenom),data);
+      toast("RPI · "+p.prenom+" · "+rpiLibelles[data.statut]);
+    }catch{toast("Statut RPI non enregistré. Réessaie.");}
+    finally{rpiOccupe=false;if(peutConfirmerRemise())renderGestionPaies();}
+  });
   function renderGestionPaies() {
-    if (!isResp()) return;
-    const historique=$("gPaiesHistory").checked, auj=todayISO();
+    if (!peutConfirmerRemise()) return;
+    const filtreRpi=$("gRpiFiltre").value;
+    $("gPaiesHistory").disabled=!!filtreRpi;
+    const historique=$("gPaiesHistory").checked||!!filtreRpi, auj=todayISO();
+    let aEncoder=0,encodes=0;
     const annees=new Set([String(new Date().getFullYear())]);
     for(const e of events){if(e.date)annees.add(e.date.slice(0,4));for(const p of e.paies||[])if(p.paye_le)annees.add(p.paye_le.slice(0,4));}
     const anneeAvant=$("gPaiesYear").value||String(new Date().getFullYear());
@@ -9378,11 +9451,15 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       for (const p of e.paies||[]) {
         if (membreFiltre && normName(p.prenom)!==membreFiltre) continue;
         const montant=r2((+p.prestation||0)+(+p.deplacement||0));
-        if (montant<=0 || (p.paye && !historique)) continue;
+        const rpi=etatRpi(e,p);
+        if(montant<=0)continue;
+        if(["a_encoder","revoir"].includes(rpi))aEncoder++;
+        if(rpi==="encode")encodes++;
+        if((p.paye&&!historique)||(filtreRpi&&filtreRpi!==rpi&&!(filtreRpi==="a_encoder"&&rpi==="revoir")))continue;
         const k=normName(p.prenom);
         const groupe=parPersonne.get(k)||{nom:p.prenom,lignes:[],du:0};
         const personnage=parseTeam(e.animateurs).find(a=>normName(a.nom)===k)?.role || "—";
-        groupe.lignes.push({evId:e.id,prenom:p.prenom,paye:!!p.paye,montant,date:e.date,titre:e.titre||e.theme||e.enfant||"Prestation",type:e.type_evenement==="animation"?(e.theme||"Animation"):e.type_evenement==="contrat_pro"?"Contrat pro":e.type_evenement==="montage"?"Montage":e.type_evenement==="repetition"?"Répétition":"Événement",personnage,depl:+p.deplacement||0,prest:+p.prestation||0,payeLe:p.paye_le});
+        groupe.lignes.push({rpi,evId:e.id,prenom:p.prenom,paye:!!p.paye,montant,date:e.date,titre:e.titre||e.theme||e.enfant||"Prestation",type:e.type_evenement==="animation"?(e.theme||"Animation"):e.type_evenement==="contrat_pro"?"Contrat pro":e.type_evenement==="montage"?"Montage":e.type_evenement==="repetition"?"Répétition":"Événement",personnage,depl:+p.deplacement||0,prest:+p.prestation||0,payeLe:p.paye_le});
         if (!p.paye) groupe.du=r2(groupe.du+montant);
         parPersonne.set(k,groupe);
       }
@@ -9391,7 +9468,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const lignes=groupes.flatMap(g=>g.lignes.map(l=>({...l,nom:g.nom}))).sort((a,b)=>b.date.localeCompare(a.date)||a.nom.localeCompare(b.nom,"fr"));
     const total=groupes.reduce((n,g)=>n+g.du,0);
     const dateFr=x=>x?x.split("-").reverse().join("/"):"—";
-    $("gPaiesBody").innerHTML=`<div class="mine-head" style="margin:10px 0">
+    $("gPaiesBody").innerHTML=`<div class="after-btns">${rpiPret?`<button class="sig" type="button" data-rpi-filtre="a_encoder">📋 À encoder ou vérifier (${aEncoder})</button><button type="button" class="sig" data-rpi-filtre="encode">✅ Encodées (${encodes})</button>`:"Suivi RPI indisponible"}</div><div class="mine-head" style="margin:10px 0">
       <h3 style="margin:0 0 8px">📊 Bilan des paiements ${esc(annee)} · toute l'équipe</h3>
       <div class="kpi-row" style="display:flex;flex-wrap:wrap;gap:10px">
         <div class="kpi" style="flex:1;min-width:140px"><b>${euro(dejaPaye)}</b><span>✅ Total effectivement payé</span></div>
@@ -9403,36 +9480,38 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     </div>
     <div class="mine-head" style="margin:10px 0"><b>💶 Reste à verser dans le tableau affiché : ${euro(total)}</b><small>La date du virement est enregistrée automatiquement quand tu cliques sur « Payé ».</small></div>
       <div style="overflow-x:auto;width:100%;margin-top:10px">
-      <table style="width:100%;min-width:850px;border-collapse:collapse;font-size:13px">
-        <thead><tr style="background:#f1e9ff;text-align:left"><th style="padding:10px 6px">Date</th><th>Type / animation</th><th>Personnage</th><th>Membre</th><th>Prestation</th><th>Déplacements</th><th>Total</th><th>Virement le</th><th>Action</th></tr></thead>
+      <table class="rpiTable" style="width:100%;min-width:1010px;border-collapse:collapse;font-size:13px">
+        <thead><tr style="background:#f1e9ff;text-align:left"><th style="padding:10px 6px">Date</th><th>Type / animation</th><th>Personnage</th><th>Membre</th><th>Prestation</th><th>Déplacements</th><th>Total</th><th>Virement le</th><th>Suivi RPI</th><th>Action</th></tr></thead>
         <tbody>${lignes.map(l=>`<tr style="border-bottom:1px solid #eadff9">
           <td style="padding:9px 6px;white-space:nowrap">${esc(dateFr(l.date))}</td>
           <td><b>${esc(l.type)}</b><br><small>${esc(l.titre)}</small></td>
           <td>${esc(l.personnage)}</td><td><b>${esc(l.nom)}</b></td>
           <td>${euro(l.prest)}</td><td>${euro(l.depl)}</td><td><b>${euro(l.montant)}</b></td>
           <td>${l.paye?'<span style="color:#17714f">✅ '+esc(dateFr(l.payeLe))+'</span>':'⏳ En attente'}</td>
-          <td><button type="button" class="sig ${l.paye?"done":""}" data-g-paie-id="${esc(l.evId)}" data-g-paie-nom="${esc(l.prenom)}" data-g-paie-to="${l.paye?0:1}">${l.paye?"↩ Annuler":"✅ Payé"}</button></td>
-        </tr>`).join("")||'<tr><td colspan="9" style="padding:15px">✅ Aucun paiement à afficher.</td></tr>'}</tbody>
+          <td>${champRpi(l)}</td><td><button type="button" class="sig ${l.paye?"done":""}" data-g-paie-id="${esc(l.evId)}" data-g-paie-nom="${esc(l.prenom)}" data-g-paie-to="${l.paye?0:1}">${l.paye?"↩ Annuler":"✅ Payé"}</button></td>
+        </tr>`).join("")||'<tr><td colspan="10" style="padding:15px">Aucun paiement à afficher.</td></tr>'}</tbody>
       </table></div>
-      ${groupes.filter(g=>g.lignes.filter(l=>!l.paye).length>1).map(g=>`<button type="button" class="sig photo" style="width:100%;margin-top:8px" data-g-paie-tous="${esc(g.nom)}">✅ Tout marquer payé pour ${esc(g.nom)} (${euro(g.du)})</button>`).join("")}
+      ${groupes.filter(g=>!filtreRpi&&g.lignes.filter(l=>!l.paye).length>1).map(g=>`<button type="button" class="sig photo" style="width:100%;margin-top:8px" data-g-paie-tous="${esc(g.nom)}">✅ Tout marquer payé pour ${esc(g.nom)} (${euro(g.du)})</button>`).join("")}
       <button type="button" class="sig" id="gPaiesExport" style="width:100%;margin-top:12px">📥 Exporter ce tableau (Excel/CSV)</button>`;
     $("gPaiesExport").onclick=()=>{
       const q=x=>'"'+String(x??"").replace(/"/g,'""')+'"';
-      const rows=[["Date","Type","Animation","Personnage","Membre","Prestation (€)","Déplacements (€)","Total (€)","Payé","Date du virement"],...lignes.map(l=>[dateFr(l.date),l.type,l.titre,l.personnage,l.nom,l.prest,l.depl,l.montant,l.paye?"oui":"non",l.paye?dateFr(l.payeLe):""])];
+      const rows=[["Date","Type","Animation","Personnage","Membre","Prestation (€)","Déplacements (€)","Total (€)","Payé","Date du virement","RPI","Statut RPI mis à jour le"],...lignes.map(l=>[dateFr(l.date),l.type,l.titre,l.personnage,l.nom,l.prest,l.depl,l.montant,l.paye?"oui":"non",l.paye?dateFr(l.payeLe):"",rpiLibelles[l.rpi],rpiPret?suiviRpi.get(cleRpi(l.evId,l.prenom))?.modifie_le||"":"" ])];
       const csv=String.fromCharCode(0xFEFF)+rows.map(r=>r.map(q).join(";")).join(String.fromCharCode(13,10));
       const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
       const a=document.createElement("a");a.href=url;a.download="fantasy-paiements-equipe.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     };
   }
-  $("gPaies").onclick=()=>{ $("gPaiesPanel").classList.remove("hidden");renderGestionPaies();$("gPaiesPanel").scrollIntoView({behavior:"smooth",block:"start"}); };
+  $("gRpiFiltre").onchange=renderGestionPaies;
+  $("gPaiesBody").addEventListener("click",ev=>{const b=ev.target.closest("[data-rpi-filtre]");if(b){$("gRpiFiltre").value=b.dataset.rpiFiltre;renderGestionPaies();}});
+  $("gPaies").onclick=()=>{ if(!peutConfirmerRemise())return;$("gPaiesPanel").classList.remove("hidden");chargerRpi();$("gPaiesPanel").scrollIntoView({behavior:"smooth",block:"start"}); };
   $("gPaiesClose").onclick=()=>$("gPaiesPanel").classList.add("hidden");
   $("gPaiesHistory").onchange=renderGestionPaies;
   $("gPaiesYear").onchange=renderGestionPaies;
   $("gPaiesMonth").onchange=renderGestionPaies;
   $("gPaiesMember").onchange=renderGestionPaies;
-  $("gPaiesClear").onclick=()=>{$("gPaiesMonth").value="";$("gPaiesMember").value="";renderGestionPaies();};
+  $("gPaiesClear").onclick=()=>{$("gRpiFiltre").value="";$("gPaiesHistory").checked=false;$("gPaiesMonth").value="";$("gPaiesMember").value="";renderGestionPaies();};
   async function actionPaieEvent(e){
-    if(!isResp())return;
+    if(!peutConfirmerRemise())return;
     const un=e.target.closest("[data-g-paie-id]"),tous=e.target.closest("[data-g-paie-tous]");
     if(!un&&!tous)return;
     let lignes=[],montant=0,prenom="";
