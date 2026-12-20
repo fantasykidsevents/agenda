@@ -128,7 +128,9 @@ fantasykidsevents@gmail.com</textarea>
   </section>
  </div>
  <aside id="paperWrap"><div class="controls" id="mailPanel" hidden>
-   <label for="mailTo">Envoyer la facture PDF à</label><input type="email" id="mailTo" required>
+   <label for="mailTo">Envoyer la facture PDF à</label><input type="email" id="mailTo" placeholder="Adresse e-mail du destinataire" aria-describedby="mailHint" required>
+   <div style="width:100%"><small id="mailHint" role="status"></small>
+   <label for="mailChoice">Choisir une adresse parmi les contacts pro</label><select id="mailChoice"></select></div>
    <button class="primary" type="button" id="sendInvoice">📧 Envoyer la facture</button>
    <span id="mailResult" role="status"></span></div><div class="controls"><button class="primary" id="pdf">📄 Télécharger PDF A4</button><button id="printPdf">🖨️ Ouvrir pour imprimer</button><button id="originalPdf" type="button" hidden>📁 Copie PDF originale</button><span class="note" id="docStatus">Aperçu du brouillon</span></div>
   <div id="paper">
@@ -186,6 +188,16 @@ fantasykidsevents@gmail.com</textarea>
   $('proPicker').hidden=!yes;
   $('mailPanel').hidden=mode!=='facture'||!['emise','payee'].includes(selected?.statut);
   $('mailTo').value=$('clientEmail').value;
+  $('mailChoice').replaceChildren(new Option('Sélectionner un contact…',''));
+  const seen=new Set();
+  for(const e of events){
+   if(e.type_evenement!=='contrat_pro'||!e.email?.trim())continue;
+   const label=[e.parent,e.email.trim()].filter(Boolean).join(' · ');
+   if(!seen.has(label))$('mailChoice').add(new Option(label,e.email.trim()));
+   seen.add(label);
+  }
+  $('mailChoice').parentElement.querySelector('label').hidden=$('mailChoice').hidden=!seen.size;
+  hintMail();
   $('mailResult').textContent='';
 readonly=!yes;document.querySelectorAll('#app input,#app textarea').forEach(x=>x.disabled=!yes);$('mailTo').disabled=false;$('priceType').disabled=!yes;$('event').disabled=!yes;$('addLine').disabled=!yes;$('addDiscount').disabled=!yes;for(const b of $('lines').querySelectorAll('button'))b.disabled=!yes;
   $('save').disabled=!yes;$('issue').disabled=!yes;$('paid').disabled=mode==='devis'||!selected||selected.statut!=='emise';$('deleteDraft').hidden=!selected||selected.statut!=='brouillon';$('cancelQuote').hidden=mode!=='devis'||!selected||selected.statut!=='emis';$('originalPdf').hidden=!selected||selected.statut==='brouillon';}
@@ -362,9 +374,16 @@ readonly=!yes;document.querySelectorAll('#app input,#app textarea').forEach(x=>x
   }catch(e){status('Impossible de générer le PDF : '+e.message,true);}
   finally{button.disabled=false;button.textContent=former;}
  }
+ function hintMail(){
+  const field=$('mailTo');
+  $('mailHint').textContent=!field.value.trim()?'Aucune adresse renseignée. Saisis l’e-mail du destinataire ou choisis un contact disponible.':!field.validity.valid?'Vérifie le format de l’adresse e-mail.':'Vérifie le destinataire avant de confirmer l’envoi.';
+ }
+ $('mailChoice').onchange=()=>{if($('mailChoice').value)$('mailTo').value=$('mailChoice').value;hintMail()};
+ $('mailTo').oninput=()=>{$('mailChoice').value='';hintMail()};
  $('sendInvoice').onclick=async()=>{
   const row=selected,btn=$('sendInvoice'),field=$('mailTo'),result=$('mailResult');
-  if(btn.disabled||mode!=='facture'||!['emise','payee'].includes(row?.statut)||!field.reportValidity())return;
+  if(btn.disabled||mode!=='facture'||!['emise','payee'].includes(row?.statut))return;
+  if(!field.validity.valid){hintMail();field.focus();return;}
   const to=field.value.trim();
   if(!confirm('Envoyer la facture '+row.numero+' de '+row.contenu.client.nom+' à '+to+' avec le PDF original en pièce jointe ?'))return;
   btn.disabled=true;result.textContent='Envoi en cours…';
