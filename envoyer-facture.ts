@@ -50,7 +50,18 @@ Deno.serve(async (req: Request) => {
         contentType:"application/pdf",content:Buffer.from(await pdf.data.arrayBuffer())}]
     });
     if (!result.accepted?.length) return reply("Envoi refusé par Gmail.",502);
-    return Response.json({ok:true},{headers});
+    // Un échec du journal ne doit jamais provoquer un second envoi.
+    let journal = false;
+    try {
+      const admin = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {auth:{persistSession:false}});
+      const log = await admin.from("fantasy_emails_journal").insert({
+        canal:"client", fournisseur:"gmail", destinataire:to, statut:"accepte",
+        sujet:"Votre facture "+row.numero+" – Fantasy Kids Events",
+        identifiant_fournisseur:String(result.messageId || "").slice(0,120) || null
+      });
+      journal = !log.error;
+    } catch { /* Gmail a déjà accepté la facture. */ }
+    return Response.json({ok:true,journal},{headers});
   } catch {
     return reply("Envoi non confirmé. Vérifie les messages envoyés dans Gmail avant de réessayer.",502);
   }
