@@ -3,7 +3,7 @@
   'use strict';
 
   let jsPdfLoader;
-  const TEMPLATE_VERSION='magique-20261117-v3';
+  const TEMPLATE_VERSION='magique-20261220-v4';
   window.fkFacturesPdfVersion=TEMPLATE_VERSION;
   const COLORS = {
     cyan: [0, 181, 235], purple: [82, 25, 119], pink: [203, 27, 179],
@@ -179,7 +179,13 @@
       }
     });
 
-    y += 9;
+    const payment = [
+      `Mode de paiement : virement bancaire`,
+      `Compte : ${value(data.emetteur?.iban || '-')}`,
+      kind === 'devis' ? `Devis valable jusqu'au : ${date(data.echeance)}` : `Échéance : ${date(data.echeance)}`
+    ];
+    const paymentHeight = payment.length * 4.7 + 9;
+    y += 6;
     const noteLines = value(data.note) ? wrap(pdf, data.note, 101, 9.8) : [];
     const noteTitle = kind === 'devis' ? 'PRÉCISIONS SUR LA PRESTATION' : 'NOTE SUR LA FACTURE';
     const totalBadge = top => {
@@ -191,7 +197,8 @@
     };
     if(noteLines.length <= 5){
       const noteHeight = noteLines.length ? Math.max(27,15+noteLines.length*4.9) : 0;
-      room(Math.max(33,noteHeight)+34);
+      const summaryHeight = Math.max(24,noteHeight) + 5;
+      room(summaryHeight + paymentHeight + 2);
       if(noteLines.length){
         pdf.setFillColor(...COLORS.light);pdf.setDrawColor(...COLORS.border);pdf.setLineWidth(.35);
         pdf.roundedRect(17,y,113,noteHeight,3,3,'FD');
@@ -199,7 +206,7 @@
         noteLines.forEach((line,i)=>text(pdf,line,21,y+14+i*4.9,9.8,COLORS.ink));
       }
       totalBadge(y);
-      y+=Math.max(33,noteHeight)+5;
+      y+=summaryHeight;
     }else{
       let index=0;
       while(index<noteLines.length){
@@ -213,15 +220,9 @@
         for(let i=0;i<count;i++)text(pdf,noteLines[index+i],21,y+14+i*5,9.7,COLORS.ink);
         index+=count;y+=blockHeight+5;
       }
-      room(36);totalBadge(y);y+=33;
+      room(29 + paymentHeight + 2);totalBadge(y);y+=29;
     }
 
-    const payment = [
-      `Mode de paiement : virement bancaire`,
-      `Compte : ${value(data.emetteur?.iban || '-')}`,
-      kind === 'devis' ? `Devis valable jusqu'au : ${date(data.echeance)}` : `Échéance : ${date(data.echeance)}`
-    ];
-    const paymentHeight = payment.length * 4.7 + 9;
     room(paymentHeight + 2);
     pdf.setFillColor(...COLORS.light);
     pdf.setDrawColor(231,214,237);pdf.setLineWidth(.25);
