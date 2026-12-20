@@ -27,7 +27,7 @@
     .entry{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;margin:7px 0;background:#f9f5ff;border:1px solid #ebddfa}
     .entry.selected{outline:2px solid #a020ff}.tag{font-size:11px;border-radius:20px;padding:5px 7px;background:#ddf2ff;color:#036796}
     #paperWrap{position:sticky;top:10px;align-self:start}
-    #paper{width:100%;min-height:760px;aspect-ratio:210/297;background:#fff url('factures-fond-magique.jpg?v=magique-20261117-v3') center/100% 100% no-repeat;position:relative;overflow:hidden;box-shadow:0 10px 28px #28174522;color:#42145e}
+    #paper{width:100%;min-height:760px;aspect-ratio:210/297;background:#fff url('factures-fond-magique.jpg?v=magique-20261220-v4') center/100% 100% no-repeat;position:relative;overflow:hidden;box-shadow:0 10px 28px #28174522;color:#42145e}
     .paper-head{position:relative;z-index:1;display:flex;justify-content:space-between;align-items:flex-start;padding:12% 8% 0;height:22%;gap:12px}
     .paper-head h2{font-family:Georgia,'Times New Roman',serif;color:#471367;font-size:43px;font-weight:400;letter-spacing:1px;margin:0;line-height:1}
     .paper-head .subtitle{font-family:Georgia,'Times New Roman',serif;font-size:13px;font-style:italic;color:#6f218b;margin:10px 0 0}
@@ -143,7 +143,7 @@ fantasykidsevents@gmail.com</textarea>
   </div>
  </aside>
 </main><div id="blocked" class="panel" style="max-width:650px;margin:30px auto">Vérification de ton accès…</div>
-<script src="factures-pdf.js?v=magique-20261117-v3"></script>
+<script src="factures-pdf.js?v=magique-20261220-v4"></script>
 <script>
 (()=>{
  'use strict';
@@ -270,7 +270,7 @@ readonly=!yes;document.querySelectorAll('#app input,#app textarea').forEach(x=>x
  function saveBlob(blob,filename){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),90000);}
  async function saveOriginalPdf(row,docMode=mode){
   if(!row?.id||!row.numero||row.statut==='brouillon')throw Error('Le document doit être numéroté avant sa sauvegarde PDF.');
-  if(window.fkFacturesPdfVersion!=='magique-20261117-v3'||typeof window.fkGenererFacturePdfBlob!=='function')throw Error('Le nouveau générateur PDF n’est pas chargé. Recharge l’application.');
+  if(window.fkFacturesPdfVersion!=='magique-20261220-v4'||typeof window.fkGenererFacturePdfBlob!=='function')throw Error('Le nouveau générateur PDF n’est pas chargé. Recharge l’application.');
   const existing=await readOriginalPdf(row,docMode);
   if(!existing.error&&existing.data)return {blob:existing.data,existeDeja:true};
   if(existing.error&&!missingPdf(existing.error))throw Error(existing.error.message||'Impossible de vérifier la copie conservée.');
@@ -352,7 +352,7 @@ readonly=!yes;document.querySelectorAll('#app input,#app textarea').forEach(x=>x
   finally{button.disabled=false;button.textContent=former;}
  };
  async function exportPdf(action){
-  if(window.fkFacturesPdfVersion!=='magique-20261117-v3')return status('Ancienne version du générateur PDF détectée. Ferme complètement la page Factures & devis, puis rouvre-la avec une connexion Internet.',true);
+  if(window.fkFacturesPdfVersion!=='magique-20261220-v4')return status('Ancienne version du générateur PDF détectée. Ferme complètement la page Factures & devis, puis rouvre-la avec une connexion Internet.',true);
   if(!selected||selected.statut==='brouillon')if(!confirm('Ceci est un document non finalisé, sans numéro. Continuer ?'))return;
   const data=selected&&selected.statut!=='brouillon'?selected.contenu:getForm();
   if((!selected||selected.statut==='brouillon')&&data.lignes.some(l=>!Number.isFinite(l.prix)))return status('Vérifie les montants avant de générer le PDF.',true);
