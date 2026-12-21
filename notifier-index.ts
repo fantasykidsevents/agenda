@@ -372,7 +372,9 @@ async function prevenir(email, prenom, type, ev, role, options: { sansEmail?: bo
   const emojiNotif = ev.type_evenement === "contrat_pro" && titresPro[type] ? "💼" : T.emoji;
   const titre = titreDe(ev);
   const estFicheDuJour = type === "fin" || type === "tatouages_milieu";
-  const url = `${APP_URL || "."}/index.html?ev=${ev.id}${estFicheDuJour ? "&signal=1" : ""}`;
+  const paiement = type === "paie";
+  const cheminPaiement = `index.html?vue=gains&ev=${encodeURIComponent(ev.id)}`;
+  const url = paiement ? `${APP_URL || "."}/${cheminPaiement}` : `${APP_URL || "."}/index.html?ev=${ev.id}${estFicheDuJour ? "&signal=1" : ""}`;
   const enceinte = ENCEINTES[ev.enceinte] || "";
   const euros = (n) => `${Number(n || 0).toFixed(2).replace(".", ",").replace(",00", "")} €`;
   let body = `${titre}\n${quand(ev)}${role ? `\nRôle : ${role === "acc" ? "accompagnateur" : role}` : ""}`;
@@ -405,7 +407,7 @@ async function prevenir(email, prenom, type, ev, role, options: { sansEmail?: bo
   if (type === "materiel") body = `${ev.__nouveau_manquant || ev.materiel_manquant}\n${titre} · ${quand(ev)}`;
   if (type === "paie") body = `Votre paiement de ${euros(ev.__montant)} est enregistré ✅\n${titre} · ${quand(ev)}`;
 
-  const lien = estFicheDuJour ? `./index.html?ev=${ev.id}&signal=1` : `./index.html?ev=${ev.id}`;
+  const lien = paiement ? `./${cheminPaiement}` : estFicheDuJour ? `./index.html?ev=${ev.id}&signal=1` : `./index.html?ev=${ev.id}`;
   // La cloche fonctionne même si la personne a refusé les notifications téléphone.
   // La clé évite d'envoyer deux fois le même avis de paiement (même prestation / même jour).
   const boite = await garderDansCloche(email, { title: `${emojiNotif} ${titreNotif}`, body, url: lien },
@@ -468,11 +470,11 @@ async function prevenir(email, prenom, type, ev, role, options: { sansEmail?: bo
       ${lignes.map(([k, v]) => `<tr><td style="padding:4px 12px 4px 0;color:#6b6385;white-space:nowrap;vertical-align:top">${k}</td><td style="padding:4px 0;white-space:pre-line">${esc(v)}</td></tr>`).join("")}
     </table>
     ${ev.adresse ? `<p><a href="https://maps.google.com/?q=${encodeURIComponent(ev.adresse)}">Ouvrir l'itinéraire</a></p>` : ""}
-    ${APP_URL ? `<p><a href="${url}" style="display:inline-block;background:#8a3cf7;color:#fff;padding:12px 18px;border-radius:10px;text-decoration:none;font-weight:bold">${type === "fin" ? "Signaler le matériel manquant" : "Voir dans l'agenda"}</a></p><p style="color:#6b6385;font-size:13px;margin-top:6px">📱 Le plus simple : ouvre l’app <b>Fantasy</b> sur ton écran d’accueil (un lien dans un mail s’ouvre toujours dans le navigateur).</p>` : ""}
+    ${APP_URL ? `<p><a href="${url}" style="display:inline-block;background:#8a3cf7;color:#fff;padding:12px 18px;border-radius:10px;text-decoration:none;font-weight:bold">${type === "fin" ? "Signaler le matériel manquant" : paiement ? "Voir mon paiement" : "Voir dans l'agenda"}</a></p><p style="color:#6b6385;font-size:13px;margin-top:6px">📱 Le plus simple : ouvre l’app <b>Fantasy</b> sur ton écran d’accueil (un lien dans un mail s’ouvre toujours dans le navigateur).</p>` : ""}
     <p style="color:#6b6385;font-size:13px">Fantasy Kids Events</p></div>`;
 
   const texte = `Bonjour ${prenom},\n\n${titreNotif}\n${titre}\n\n` +
-    lignes.map(([k, v]) => `${k} : ${v}`).join("\n") + (APP_URL ? `\n\nVoir dans l'agenda : ${url}` : "");
+    lignes.map(([k, v]) => `${k} : ${v}`).join("\n") + (APP_URL ? `\n\n${paiement ? "Voir mon paiement" : "Voir dans l'agenda"} : ${url}` : "");
 
   let mail = "envoyé";
   try {
