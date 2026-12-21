@@ -250,7 +250,14 @@ readonly=!yes;document.querySelectorAll('#app input,#app textarea').forEach(x=>x
  };
  $('event').onchange=()=>{const e=events.find(x=>String(x.id)===$('event').value);if(!e)return; $('proContact').dataset.link='';$('proContact').value='';$('clientEmail').value=e.email||''; $('clientName').value=e.fiche_client_nom||e.parent||'';$('clientAddress').value=e.adresse||'';$('clientTva').value=e.client_tva||'';$('date').value=e.date||'';
   $('notes').value=mode==='devis'?e.notes||'':'';
-  const tarif=Number(e.prix||0)+Number(e.supplement||0);drawLines([{description:e.titre||e.theme||'Animation Fantasy Kids Events',quantite:1,prix:tarif}]);preview();status($('clientName').value?'Prestation reprise. Vérifie le client, le montant et les éventuels frais de déplacement avant de finaliser.':'Le nom du client est absent de l’agenda et de la fiche anniversaire : renseigne-le manuellement.',!$('clientName').value);};
+  const tarif=Number(e.prix||0)+Number(e.supplement||0);
+  if(e.type_evenement==='contrat_pro'&&mode==='facture'){
+    $('proContact').dataset.link=String(e.id);$('proContact').value=String(e.id);
+    $('clientName').value=e.parent||e.fiche_client_nom||'';
+    const lignes=[{description:e.titre||e.theme||'Prestation Fantasy Kids Events',quantite:1,prix:Number(e.prix||0)}];
+    if(Number(e.supplement))lignes.push({description:Number(e.supplement)<0?'Remise':'Supplément',quantite:1,prix:Number(e.supplement)});
+    drawLines(lignes);
+  }else drawLines([{description:e.titre||e.theme||'Animation Fantasy Kids Events',quantite:1,prix:tarif}]);preview();status($('clientName').value?'Prestation reprise. Vérifie le client, le montant et les éventuels frais de déplacement avant de finaliser.':'Le nom du client est absent de l’agenda et de la fiche anniversaire : renseigne-le manuellement.',!$('clientName').value);};
  $('new').onclick=()=>{selected=null;$('proContact').dataset.link='';$('proContact').value='';$('clientEmail').value='';$('clientName').value='';$('clientAddress').value='';$('clientTva').value='';$('date').value='';$('due').value='';$('notes').value='';$('event').value='';drawLines([{description:'Animation Fantasy Kids Events',quantite:1,prix:0}]);editable(true);renderList();preview();status('Nouveau brouillon prêt.');};
  $('kind').onchange=async()=>{mode=$('kind').value;selected=null;updateMode();try{await load();$('new').click();}catch(e){status('Pour activer les devis, exécute supabase_devis_contrats_pro.sql dans Supabase. '+e.message,true);}};
  $('refresh').onclick=async()=>{try{await load();status('Liste actualisée.');}catch(e){status(e.message,true)}};
@@ -404,7 +411,20 @@ readonly=!yes;document.querySelectorAll('#app input,#app textarea').forEach(x=>x
   const {data:{user},error}=await sb.auth.getUser();if(error||!user?.email){$('blocked').innerHTML='Connecte-toi d’abord à <a href="index.html">l’application Fantasy</a>, puis reviens ici.';return;}
   const {data:roles,error:roleErr}=await sb.from('equipe').select('email,responsable').ilike('email',user.email).limit(1);
   if(roleErr||!roles?.some(x=>x.responsable===true)){$('blocked').textContent='Accès réservé aux responsables Fantasy Kids Events.';return;}
-  $('blocked').hidden=true;$('app').hidden=false;updateMode();try{await Promise.all([load(),loadEvents()]);$('new').click();const invoiceId=params.get('facture');if(invoiceId&&mode==='facture'){const row=docs.find(d=>String(d.id)===invoiceId);if(row)selectDoc(row);else status('Facture introuvable ou inaccessible.',true);return;}const eventId=params.get('event');if(eventId&&events.some(e=>String(e.id)===eventId)){$('event').value=eventId;$('event').dispatchEvent(new Event('change'));}}catch(e){status('Tables indisponibles dans Supabase : vérifie les scripts de facturation et de devis. '+e.message,true);}
+  $('blocked').hidden=true;$('app').hidden=false;updateMode();try{await Promise.all([load(),loadEvents()]);$('new').click();const invoiceId=params.get('facture');if(invoiceId&&mode==='facture'){const row=docs.find(d=>String(d.id)===invoiceId);if(row)selectDoc(row);else status('Facture introuvable ou inaccessible.',true);return;}const eventId=params.get('event');if(eventId&&events.some(e=>String(e.id)===eventId)){$('event').value=eventId;$('event').dispatchEvent(new Event('change'));
+    if(mode==='facture'&&params.get('pro')==='1'&&events.find(e=>String(e.id)===eventId)?.type_evenement==='contrat_pro'){
+      let demande;
+      try{demande=JSON.parse(sessionStorage.getItem('fkBrouillonPro'));sessionStorage.removeItem('fkBrouillonPro');}catch{}
+      const existant=docs.find(d=>String(d.source_evenement_id)===eventId&&d.statut!=='annule');
+      if(existant){selectDoc(existant);status('Facture existante retrouvée pour cette prestation.');return;}
+      if(demande?.id===eventId&&Math.abs(Date.now()-demande.at)<120000){
+        const d=getForm();
+        if(!(d.lignes.reduce((n,l)=>n+l.quantite*l.prix,0)>0)){status('Vérifie le montant avant d’enregistrer le brouillon.',true);return;}
+        try{const row=await save();history.replaceState(null,'','factures.html?facture='+encodeURIComponent(row.id));status('Brouillon enregistré. Vérifie les coordonnées, le montant et les déplacements avant émission.');}
+        catch(err){status('Vérifie le brouillon avant de continuer. '+err.message,true);}
+      }
+    }
+  }else if(eventId)status('Prestation introuvable. Aucun brouillon créé.',true);}catch(e){status('Tables indisponibles dans Supabase : vérifie les scripts de facturation et de devis. '+e.message,true);}
  })();
 })();
 </script>
