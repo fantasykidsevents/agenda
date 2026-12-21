@@ -6754,7 +6754,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const adr = encodeURIComponent(ev.adresse || "");
     const tel = (ev.telephone || "").replace(/[^\d+]/g, "");
     const team = parseTeam(ev.animateurs).map(p => ({ p, h: horaireDe(ev, p.nom) })).sort((a, b) => (a.h || "00").localeCompare(b.h || "00"))
-      .map(({ p, h }) => `${p.role ? roleEmoji(p.role) : "🎭"} <b>${esc(p.nom)}</b>${p.role ? " – " + esc(p.role) : ""}${p.role && ficheDe(p.role) ? `<button type="button" class="g-lien" data-guide="${esc(ficheDe(p.role).nom)}">📖</button>` : ""}${h ? ` <small>🕐 ${h}</small>` : ""}${voitureTxt(ev, p.nom) ? ` <small>${esc(voitureTxt(ev, p.nom))}</small>` : ""}`).join("<br>");
+      .map(({ p, h }) => `${p.role ? roleEmoji(p.role) : "🎭"} <b>${esc(p.nom)}</b>${p.role ? " – " + esc(p.role) : ""}${p.role && ficheDe(p.role) ? `<button type="button" class="g-lien" data-guide="${esc(ficheDe(p.role).nom)}">📖 Fiche personnage</button>` : ""}${h ? ` <small>🕐 ${h}</small>` : ""}${voitureTxt(ev, p.nom) ? ` <small>${esc(voitureTxt(ev, p.nom))}</small>` : ""}`).join("<br>");
     const maMission = parseTeam(ev.animateurs).find(p => normName(p.nom) === normName(chatMe()));
     const monHoraire = maMission ? horaireDe(ev, maMission.nom) : "";
     const monTrajet = maMission ? voitureTxt(ev, maMission.nom) : "";
@@ -13815,6 +13815,40 @@ ${url}
   }
   let fkCompteVersion=0, fkRetourEvenements=null;
   function fkFermerCompte(){++fkCompteVersion;$("bilanBg").classList.add("hidden");document.body.style.overflow="";}
+  const scenariosBudget=new Map();
+  function seuilBudget(solde,prix,variable,taille,libres){
+    const marge=Math.round(prix*100)-Math.round(variable*100);
+    const manque=Math.max(0,-Math.round(solde*100));
+    const places=manque===0?0:marge>0?Math.ceil(manque/marge):null;
+    return {places,dossiers:places===null?null:Math.ceil(places/taille),possible:places!==null&&places<=libres};
+  }
+  function monterBudget(main,places,entrees,reste,sorties,tarif,taille){
+    const box=$("fkBudget");
+    if(!box||!peutConfirmerRemise())return;
+    const cle=String(main.id), capacite=capsDe(main).reduce((a,b)=>a+b,0), libres=Math.max(0,capacite-places);
+    const defauts={frais:0,ventes:0,prix:tarif,variable:0,taille};
+    const champs={frais:"Frais supplémentaires prévus (€)",ventes:"Autres recettes prévues (€)",prix:"Prix moyen par nouvelle place (€)",variable:"Frais par nouvelle place (€)",taille:"Places payantes par réservation"};
+    const scenario=scenariosBudget.get(cle)||{};
+    box.innerHTML='<h3>🎯 Budget prévisionnel</h3><p class="hint">Ajoute uniquement les montants encore absents du bilan. Les frais supplémentaires incluent ceux des personnes déjà inscrites. Le coût par nouvelle place concerne seulement les prochaines ventes.</p>'+
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px">'+Object.entries(champs).map(([k,label])=>'<div><label for="budget-'+k+'">'+label+'</label><input id="budget-'+k+'" type="number" inputmode="decimal" min="'+(k==="taille"?1:0)+'" step="0.01" data-budget="'+k+'" value="'+(scenario[k]??defauts[k])+'"></div>').join("")+'</div>'+
+      '<div data-resultat-budget aria-live="polite"></div><p class="hint">Les invitations occupent des places sans générer de ventes. La taille moyenne vient des réservations payantes actives, ou vaut 1 par défaut. Simulation privée conservée jusqu’au rechargement, sans modification des comptes.</p><button class="sig" type="button">Réinitialiser la simulation</button>';
+    const out=box.querySelector("[data-resultat-budget]");
+    function calcul(){
+      const valeurs={};
+      for(const input of box.querySelectorAll("input")){
+        if(!input.checkValidity()||input.value===""){out.textContent="Indique un montant positif ou nul et une moyenne d’au moins une place.";return;}
+        valeurs[input.dataset.budget]=input.valueAsNumber;
+      }
+      scenariosBudget.set(cle,Object.fromEntries(Object.entries(valeurs).filter(([k,v])=>v!==defauts[k])));
+      const recettes=r2(entrees+reste+valeurs.ventes),couts=r2(sorties+valeurs.frais),net=r2(recettes-couts);
+      const seuil=seuilBudget(net,valeurs.prix,valeurs.variable,valeurs.taille,libres);
+      const message=seuil.places===0?"Frais couverts selon ces hypothèses":seuil.places===null?"Chaque place rapporte trop peu pour couvrir ses frais.":seuil.places+" place(s) payante(s) supplémentaire(s) · environ "+seuil.dossiers+" réservation(s) de plus";
+      out.innerHTML='<div class="gains-l"><span>Recettes prévues, soldes inclus</span><b>'+euro(recettes)+'</b></div><div class="gains-l"><span>Frais et équipe prévus</span><b>'+euro(couts)+'</b></div><div class="gains-l"><span>Résultat avant nouvelles réservations</span><b>'+euro(net)+'</b></div><p style="font-weight:800;color:'+(seuil.possible?"#17714f":"#ae2344")+'">'+message+'</p><p>'+libres+' places libres sur '+capacite+(seuil.possible?"":" · ⚠️ Seuil inaccessible avec ces hypothèses.")+'</p>';
+    }
+    box.oninput=calcul;
+    box.querySelector("button").onclick=()=>{scenariosBudget.delete(cle);monterBudget(main,places,entrees,reste,sorties,tarif,taille);};
+    calcul();
+  }
   async function openBilan(evId,ancre="") {
     const version=++fkCompteVersion;
     if(fkRetourEvenements&&String(evId)!==fkRetourEvenements.id)fkRetourEvenements=null;
@@ -13832,7 +13866,7 @@ ${url}
     const invitations=R.reduce((t,r,i)=>t+(r.invitation===true?C[i].actives:0),0);
     // 🛒 caisse
     const bilanMouvements=await mouvementsCaisses(main);
-    if(version!==fkCompteVersion||!isResp())return;
+    if(version!==fkCompteVersion||!peutConfirmerRemise())return;
     const Vok = V.filter(v => !v.annulee), caisse = Vok.reduce((t, v) => t + +v.total, 0), cash = Vok.filter(v => v.mode === "cash").reduce((t, v) => t + +v.total, 0);
     const parCategorie = new Map();
     const categoriesCaisse = { boisson: "Bar", boutique: "Boutique", photo: "Photos" };
@@ -13855,7 +13889,8 @@ ${url}
       <div class="resa-kpis"><div><b style="color:${res >= 0 ? "#17714f" : "#b4123c"}">${euro(res)}</b><small>Résultat après les frais et les paies enregistrés</small>${entrees>0 ? `<small>Marge sur encaissements · ${(100*res/entrees).toLocaleString("fr-BE",{maximumFractionDigits:1})} %</small>` : ""}</div>
         ${reste ? `<div><b style="color:#b4123c">${euro(reste)}</b><small>💰 encore à réclamer</small></div>` : ""}<div><b>${presents}/${places}</b><small>présents / places${bebes ? ` + ${bebes} bébé${bebes > 1 ? "s" : ""}` : ""}</small></div></div>
       ${lectureIncomplete?`<p class="alert-bar gold">⚠️ Lecture incomplète : certaines données n’ont pas pu être récupérées. Les totaux ne sont pas définitifs.</p>`:""}
-      ${futur&&!lectureIncomplete?`<div class="panel"><h3>📈 Prévision sur les réservations actuelles</h3>${ligne("Recettes déjà encaissées",euro(entrees))}${ligne("Soldes encore attendus",euro(reste))}${ligne("Dépenses + équipe enregistrées",euro(sorties))}${ligne("Résultat prévisionnel",euro(estimation))}${placesEnPlus!==null?ligne("Places supplémentaires au tarif plein pour couvrir les frais connus",placesEnPlus):""}<p class="hint">Estimation si tous les soldes sont payés. Hors ventes futures et frais non encore encodés. Les places offertes ne produisent pas de recettes.</p></div>`:""}
+      ${futur&&!lectureIncomplete?`<div class="panel"><h3>📈 Prévision sur les réservations actuelles · hors simulation</h3>${ligne("Recettes déjà encaissées",euro(entrees))}${ligne("Soldes encore attendus",euro(reste))}${ligne("Dépenses + équipe enregistrées",euro(sorties))}${ligne("Résultat prévisionnel",euro(estimation))}${placesEnPlus!==null?ligne("Places supplémentaires au tarif plein pour couvrir les frais connus",placesEnPlus):""}<p class="hint">Estimation si tous les soldes sont payés. Hors ventes futures et frais non encore encodés. Les places offertes ne produisent pas de recettes.</p></div>`:""}
+      ${futur&&!lectureIncomplete?'<div class="panel" id="fkBudget"></div>':""}
       ${!estNM(main) ? absencesAccueil(R.filter(r=>String(r.evenement_id)===String(main.id)),main) : ""}
       <div class="panel" id="fkEntrees"><h3>🎟️ Réservations</h3>${ligne(`${R.length} réservation${R.length > 1 ? "s" : ""} · ${places} places`, "")}${invitations?ligne("🎁 Places offertes",invitations):""}${ligne("Encaissé (acomptes + jour J)", euro(encResa))}${reste ? ligne("Reste à réclamer", euro(reste), "color:#b4123c") : ""}${avoirs ? ligne("Avoirs donnés (excusés)", euro(avoirs)) : ""}</div>
       <div class="panel" id="fkVentes"><h3>🛒 Caisse</h3>${ligne(`${Vok.length} vente${Vok.length > 1 ? "s" : ""}`, euro(caisse))}${ligne("💶 Cash", euro(cash))}${ligne("💳 SumUp", euro(r2(caisse - cash)))}
@@ -13878,7 +13913,11 @@ ${url}
       <div data-pt-panel data-pt-cycle="${esc(ptCleEv(main))}">${ptCalculPanel(ptCleEv(main),pointages.filter(p=>ptCle(p)===ptCleEv(main)))}</div></div>`;
     $("bilanBody").dataset.ev=evId;
     const corps=$("bilanBody");
-    const onglets=[["fkEntrees","Entrées"],["fkVentes","Caisse"],["achatsEvenement","Frais"],["fkPaie","Équipe"],["points","Points"]];
+    if(futur&&!lectureIncomplete){
+      const familles=C.filter((c,i)=>!R[i].invitation&&c.actives>0&&c.P>0);
+      monterBudget(main,places,entrees,reste,sorties,tarif,familles.length?r2(familles.reduce((n,c)=>n+c.actives,0)/familles.length):1);
+    }
+    const onglets=[...(futur&&!lectureIncomplete?[["fkBudget","Budget"]]:[]),["fkEntrees","Entrées"],["fkVentes","Caisse"],["achatsEvenement","Frais"],["fkPaie","Équipe"],["points","Points"]];
     corps.querySelector("h2").insertAdjacentHTML("afterend",`<nav class="fk-comptes-nav" aria-label="Aller à une rubrique du bilan">${onglets.map(([id,t])=>'<button type="button" data-fk-zone="'+id+'">'+t+'</button>').join("")}</nav>
       <div class="fk-actions"><button type="button" class="sig" data-achat-evt>🧾 Ajouter un achat</button>${peutConfirmerRemise()&&!estNM(main)?'<button type="button" class="sig" data-fin-event="'+esc(main.id)+'">🚗 Déplacements et paie</button><button type="button" class="sig" data-fk-export>📥 Export des comptes</button>':''}</div>
       <p class="hint">Vérifie les recettes et les frais. Enregistre ensuite les déplacements et bonus personnels avant de répartir les points. Marque les paiements après versement.</p>`);
@@ -14933,7 +14972,7 @@ ${url}
   // ================= 📖 Guide d'interprétation des personnages =================
   // Base : le guide de Jordan (54 fiches, intégré à l'app) ; les modifications et nouvelles fiches des responsables sont dans la table « guide_fiches »
   const GUIDE_BASE = (() => { try { return JSON.parse($("guideData").textContent); } catch (e) { return []; } })();
-  const G_SECS = [["personnalite", "🎭 Personnalité"], ["motivations", "💫 Motivations profondes"], ["voix", "🗣️ Voix et manière de parler"], ["posture", "🕺 Posture et langage corporel"],
+  const G_SECS = [["repliques","💬 Répliques et interactions"],["choregraphies","💃 Chorégraphies et liens vidéo"],["personnalite", "🎭 Personnalité"], ["motivations", "💫 Motivations profondes"], ["voix", "🗣️ Voix et manière de parler"], ["posture", "🕺 Posture et langage corporel"],
     ["conseil", "✅ Conseil d'interprétation"], ["eviter", "🚫 À éviter"], ["vie", "👨‍👩‍👧 Vie du personnage et entourage"]];
   const LS_GUIDE = "fk_agenda_guide_demo";
   let guideEdits = [], guideSel = null, guideEdit = false;
@@ -14991,16 +15030,35 @@ ${url}
           +'<span>'+esc(label)+'</span></a>';
       }).join("")+'</div></section>';
   }
+  function ressourcesRole(f){
+    const tenues=[];
+    for(const ev of events.filter(e=>e.date>=todayISO()&&!["annule","termine"].includes(e.statut)).sort((a,b)=>a.date.localeCompare(b.date))){
+      for(const p of parseTeam(ev.animateurs)){
+        if(!estMoi(p.nom)||ficheDe(p.role)?.nom!==f.nom)continue;
+        const pieces=["costume","perruque"].map(type=>{
+          const c=pieceAttribuee(ev,p,type);
+          return c?esc(nomDe(c)+" "+etatTxt(c)):attributionPour(ev,p,type)?.choix==="sans_perruque"?"Sans perruque":"";
+        }).filter(Boolean);
+        tenues.push('<p><b>'+esc(fmtLong(ev.date))+'</b> · '+esc(p.role)+'<br>'+(pieces.join(" · ")||"Aucune pièce attribuée pour le moment")+'</p>');
+      }
+    }
+    return '<div class="after-btns"><button type="button" class="sig photo" data-guide-music>🎵 Musiques de '+esc(f.nom)+'</button></div>'+
+      (tenues.length?'<div class="g-sec"><h4>👗 Mes tenues par date</h4>'+tenues.join("")+'</div>':"");
+  }
+  function texteRole(valeur){
+    return String(valeur).split(/(https?:\/\/[^\s<>"']+)/gi).map((part,i)=>i%2?'<a target="_blank" rel="noopener noreferrer" href="'+esc(part)+'">▶ Ouvrir la ressource</a>':esc(part)).join("").replace(/\n/g,"<br>");
+  }
   function renderGuide(filtre = "") {
     $("guideRetour").classList.toggle("hidden", !guideSel);
     if (guideSel) {
       const f = fichesGuide().find(x => x.nom === guideSel); if (!f) { guideSel = null; return renderGuide(); }
       $("guideBody").innerHTML = `<h2>📖 ${esc(f.nom)}</h2>
         <button type="button" class="g-fav-inline" data-guide-fav="${esc(f.nom)}">${mesFavoris.has(f.nom) ? "⭐ Dans mes personnages" : "☆ Ajouter à mes personnages"}</button>
-        ${galerieMaquillages(f.nom)}
+        ${guideEdit?"":ressourcesRole(f)}
+      ${galerieMaquillages(f.nom)}
         ${nomsMascottes().some(n => gNorm(n) === gNorm(f.nom)) ? `<button type="button" class="btn ghost" data-guide-mascotte="${esc(f.nom)}" style="width:100%;margin:10px 0">🧸 Voir la fiche d'habillage et les photos</button>` : ""}
         ${G_SECS.map(([k, t]) => guideEdit ? `<div class="g-sec ${k}"><h4>${t}</h4><textarea data-gk="${k}">${esc(f[k] || "")}</textarea></div>`
-          : f[k] ? `<div class="g-sec ${k}"><h4>${t}</h4><p>${esc(f[k])}</p></div>` : "").join("")}
+          : f[k] ? `<div class="g-sec ${k}"><h4>${t}</h4><p>${texteRole(f[k])}</p></div>` : ["repliques","choregraphies"].includes(k)?`<div class="g-sec"><h4>${t}</h4><p class="hint">À compléter par les responsables.</p></div>` : "").join("")}
         ${f._maj ? `<p class="hint">Modifié par ${esc(f._maj.maj_par || "?")}${f._maj.maj_le ? " le " + new Date(f._maj.maj_le).toLocaleDateString("fr-BE") : ""}</p>` : ""}
         ${isResp() ? `<div class="after-btns">${guideEdit ? `<button type="button" class="sig enc" id="gSave">💾 Enregistrer</button><button type="button" class="sig photo" id="gCancel">Annuler</button>` : `<button type="button" class="sig photo" id="gEdit">✏️ Modifier la fiche</button>`}</div>` : ""}`;
       return;
@@ -15031,6 +15089,7 @@ ${url}
     if (e.target.id === "guideBg") { closeGuide(); return; }
     const mascotte = e.target.closest("[data-guide-mascotte]"); if (mascotte) { closeGuide(); ouvrirMascotte(mascotte.dataset.guideMascotte); return; }
     const g = e.target.closest("[data-guide]"); if (g) { guideSel = g.dataset.guide; guideEdit = false; renderGuide(); $("guideBg").querySelector(".sheet").scrollTop = 0; return; }
+    if(e.target.closest("[data-guide-music]") && guideSel){fkOuvrirMusiques({options:{personnages_client:guideSel}},guideSel);return;}
     if (e.target.id === "gEdit") { guideEdit = true; renderGuide(); return; }
     if (e.target.id === "gCancel") { guideEdit = false; renderGuide(); return; }
     if (e.target.id === "gSave") {
@@ -17833,10 +17892,10 @@ async function integrerBonus(btn){
       ${isResp() ? `<button type="button" data-music-delete="${esc(m.id)}">🗑️</button>` : ""}</div><div class="music-player"></div></div>`).join("")
       : `<p class="hint" style="padding:15px 0">${musiques.length ? "Aucun morceau ne correspond à la recherche." : "Aucune musique ajoutée pour le moment."}</p>`;
   }
-  function fkOuvrirMusiques(ev){
+  function fkOuvrirMusiques(ev,recherche=""){
     const persos=String(ev?.options?.personnages_client||ev?.titre?.match(/^Demande site\s+–\s+(.+?)\s+–/i)?.[1]||"");
     fkMusicPersos=[...new Set(persos.split(/\s*(?:[,;+&/]|\bet\b)\s*/i).map(x=>x.trim()).filter(Boolean))];
-    $("musicSearch").value="";$("musicCategorie").value="";
+    $("musicSearch").value=recherche;$("musicCategorie").value="";
     $("musicBg").classList.remove("hidden");document.body.style.overflow="hidden";
     $("musicBg").querySelector(".sheet").scrollTop=0;
     $("musicAdd").classList.toggle("hidden", !isResp());
@@ -17851,7 +17910,7 @@ async function integrerBonus(btn){
   $("jourBody").addEventListener("click",e=>{
     if(e.target.closest("[data-fk-musique]"))fkOuvrirMusiques(events.find(x=>String(x.id)===$("jourChat").dataset.id));
   });
-  const closeMusiques = () => { $("musicBg").querySelectorAll("audio").forEach(a => a.pause()); $("musicBg").classList.add("hidden"); document.body.style.overflow = $("jourBg").classList.contains("hidden")?"":"hidden"; };
+  const closeMusiques = () => { $("musicBg").querySelectorAll("audio").forEach(a => a.pause()); $("musicBg").classList.add("hidden"); document.body.style.overflow = $("jourBg").classList.contains("hidden")&&$("guideBg").classList.contains("hidden")?"":"hidden"; };
   $("musicClose").onclick = closeMusiques;
   $("musicBg").addEventListener("click", e => { if (e.target.id === "musicBg") closeMusiques(); });
   $("musicSearch").addEventListener("input", renderMusiques);
