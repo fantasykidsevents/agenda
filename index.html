@@ -5020,7 +5020,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <div class="actions"><button type="button" class="btn" data-resa-ouvrir="${esc(r.evenement_id)}" data-id="${esc(r.id)}">👀 Ouvrir les réservations</button><button type="button" class="btn primary" data-resa-vu="${esc(r.id)}">✅ Vu</button></div></div>`; }).join("");
     const lignesNotifs = notificationsApp.filter(n => !n.lue_le && n.type !== "chat" && !notificationsVuesIci.has(String(n.id))).map(n => {
       const ev = events.find(x => String(x.id) === String(n.evenement_id));
-      const ouvrir = (ev && jeVoisEv(ev)) || !!n.lien;
+      const ouvrir = n.type === "paie" || (ev && jeVoisEv(ev)) || !!n.lien;
       const date = new Date(n.cree_le).toLocaleString("fr-BE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
       const info = String(n.titre || "") + " " + String(n.type || "");
       const cat = /paie|paiement|virement|défrai|defrai/i.test(info) ? "paie" :
@@ -5030,7 +5030,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         <small style="white-space:normal">${esc(n.message || "").replace(/\n/g, "<br>")}</small><br>
         <small class="hint">${esc(date)}</small>
         <div class="actions">
-          ${ouvrir ? `<button type="button" class="btn" data-notif-voir="${esc(n.id)}" ${isResp() && n.type === "demande" && ev ? `data-demande-devis="${esc(ev.id)}"` : ""}>${isResp() && n.type === "devis" ? "📜 Voir le devis" : n.type === "demande" ? "Examiner la demande" : "👀 Ouvrir"}</button>` : ""}
+          ${ouvrir ? `<button type="button" class="btn" data-notif-voir="${esc(n.id)}" ${isResp() && n.type === "demande" && ev ? `data-demande-devis="${esc(ev.id)}"` : ""}>${isResp() && n.type === "devis" ? "📜 Voir le devis" : n.type === "demande" ? "Examiner la demande" : n.type === "paie" ? "💶 Voir mon paiement" : "👀 Ouvrir"}</button>` : ""}
           <button type="button" class="btn primary" data-notif-lu="${esc(n.id)}">${n.type === "demande" ? "✅ Vu" : "✅ Vu · retirer"}</button>
         </div></div>` };
     });
@@ -5098,6 +5098,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
           const n = notification;
           const evenement = events.find(x => String(x.id) === String(n?.evenement_id));
           closeCloche();
+          if (n?.type === "paie") { await ouvrirPaiementMembre(n.evenement_id); return; }
           if (evenement && jeVoisEv(evenement)) { if (n?.type === "costume") openCostAssign(evenement); else { openForm(evenement); if (isResp() && (n?.type === "devis" || nt.dataset.ouvrirDevis)) requestAnimationFrame(()=>window.FantasyFicheTabs?.select("finances","devisBox")); } }
           else if (n?.lien) {
             const lien = new URL(n.lien, location.href);
@@ -9688,6 +9689,12 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   function openFromLink() {
     if (linkHandled) return;
     const qs = new URLSearchParams(location.search);
+    if (qs.get("vue") === "gains") {
+      linkHandled = true;
+      history.replaceState(null, "", location.pathname);
+      ouvrirPaiementMembre(qs.get("ev"));
+      return;
+    }
     if (qs.get("poste")==="caisse") {
       const etat=$("posteCaisseEtat"), choix=$("posteCaisseChoix");
       if(!isResp()) { etat.textContent="Le compte connecté doit avoir accès à la caisse."; return; }
@@ -9739,6 +9746,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       return;
     }
     if (e.data && e.data.checklist) { openCK(); return; }
+    if (e.data?.vue === "gains") { ouvrirPaiementMembre(e.data.ev); return; }
     if (e.data && e.data.vue === "reserve") { openReserve(); return; }
     if (e.data && e.data.vue) { const tb = document.querySelector(`.tab[data-view="${e.data.vue}"]`); if (tb) tb.click(); return; }
     if (e.data && e.data.chat) { closeForm(); chargerChatGroupes().then(() => openChat(e.data.chat)); return; }
@@ -15872,9 +15880,32 @@ ${url}
     }catch(e){if(session===fkPaieSession){fkMesPaiesErreur=true;mesPaies=[];console.warn("Paiements indisponibles",e.code)}}
   }
   function lignesGains(prenom) {
-    if (mesPaies) return mesPaies.map(p => ({ date: p.date, titre: p.titre, net:totPaie(p), dep: +p.deplacement || 0, pre: +p.prestation || 0, paye: !!p.paye, perso:+p.bonus_personnel||0, points:+p.bonus_points||0, nb:p.nb_points }));
-    const out = []; events.forEach(e => (e.paies || []).forEach(p => { if (normName(p.prenom) === normName(prenom)) out.push({ date: e.date, titre: e.titre || e.enfant || "Animation", net:totPaie(p), dep: +p.deplacement || 0, pre: +p.prestation || 0, paye: !!p.paye, perso:+p.bonus_personnel||0, points:+p.bonus_points||0, nb:p.nb_points }); }));
+    if (mesPaies) return mesPaies.map(p => ({ evId:p.evenement_id, date: p.date, titre: p.titre, net:totPaie(p), dep: +p.deplacement || 0, pre: +p.prestation || 0, paye: !!p.paye, perso:+p.bonus_personnel||0, points:+p.bonus_points||0, nb:p.nb_points }));
+    const out = []; events.forEach(e => (e.paies || []).forEach(p => { if (normName(p.prenom) === normName(prenom)) out.push({ evId:e.id, date: e.date, titre: e.titre || e.enfant || "Animation", net:totPaie(p), dep: +p.deplacement || 0, pre: +p.prestation || 0, paye: !!p.paye, perso:+p.bonus_personnel||0, points:+p.bonus_points||0, nb:p.nb_points }); }));
     return out;
+  }
+  async function ouvrirPaiementMembre(id) {
+    closeCloche();
+    document.querySelector('.tab[data-view="mine"]')?.click();
+    const moi = myMember()?.prenom || (DEMO ? demoMe : "");
+    if (!moi) return;
+    await gainsReload();
+    if (moi !== (myMember()?.prenom || (DEMO ? demoMe : ""))) return;
+    const gain = id && lignesGains(moi).find(x => String(x.evId) === String(id));
+    if (gain?.date) {
+      const jour = parseISO(gain.date);
+      gY = jour.getFullYear();
+      gM = jour.getMonth();
+    }
+    renderMesGains();
+    const box = $("mesGains");
+    for (let d = box.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
+    requestAnimationFrame(() => {
+      const ligne = gain && [...box.querySelectorAll("[data-gain-ev]")].find(el => el.dataset.gainEv === String(id));
+      if (ligne) ligne.style.cssText = "background:#f4edff;outline:2px solid #9857de;border-radius:10px;padding:10px";
+      else if (!fkMesPaiesErreur) toast("Cette prestation est introuvable dans tes paiements.");
+      (ligne || box).scrollIntoView({block:"center"});
+    });
   }
   function renderMesGains() {
     const box = $("mesGains"); if (!box) return;
@@ -15894,7 +15925,7 @@ ${url}
       <div class="gains-nav"><button type="button" id="gPrev" aria-label="Mois précédent">‹</button><b>${new Date(gY, gM, 1).toLocaleDateString("fr-BE", { month: "long", year: "numeric" })}</b><button type="button" id="gNext" aria-label="Mois suivant">›</button></div>
       <div class="pt-pts"><div><b>${euro(L.reduce((t,x)=>t+x.net,0))}</b><small>total du mois</small></div><div><b style="color:${du ? "#b4123c" : "#17714f"}">${euro(du)}</b><small>${du ? "pas encore payé" : "tout est payé ✅"}</small></div></div>
       <div class="pt-pts" style="margin-top:6px"><div><b>${euro(pre)}</b><small>🎭 prestations et bonus</small></div><div><b>${euro(dep)}</b><small>🚗 déplacements</small></div></div>
-      ${L.length ? `<div style="margin-top:8px">${L.map(x => `<div class="gains-l"><span>${esc(x.titre)}<small>${parseISO(x.date).toLocaleDateString("fr-BE", { weekday: "short", day: "numeric", month: "short" })}${x.pre ? " · prestation hors bonus " + euro(r2(x.pre-x.perso-x.points)) : ""}${x.perso?" · bonus personnel "+euro(x.perso):""}${x.points?" · "+(x.nb??"")+" ⭐ "+euro(x.points):""}${x.dep ? " · dépl. " + euro(x.dep) : ""}${r2(x.net-x.pre-x.dep)? " · arrondi "+euro(r2(x.net-x.pre-x.dep)):""}</small></span><b>${euro(x.net)} ${x.paye ? "✅" : "⏳"}</b></div>`).join("")}</div>`
+      ${L.length ? `<div style="margin-top:8px">${L.map(x => `<div class="gains-l" data-gain-ev="${esc(String(x.evId || ""))}"><span>${esc(x.titre)}<small>${parseISO(x.date).toLocaleDateString("fr-BE", { weekday: "short", day: "numeric", month: "short" })}${x.pre ? " · prestation hors bonus " + euro(r2(x.pre-x.perso-x.points)) : ""}${x.perso?" · bonus personnel "+euro(x.perso):""}${x.points?" · "+(x.nb??"")+" ⭐ "+euro(x.points):""}${x.dep ? " · dépl. " + euro(x.dep) : ""}${r2(x.net-x.pre-x.dep)? " · arrondi "+euro(r2(x.net-x.pre-x.dep)):""}</small></span><b>${euro(x.net)} ${x.paye ? "✅" : "⏳"}</b></div>`).join("")}</div>`
         : `<p class="hint" style="margin:8px 0 0">Rien d'encodé pour ce mois.</p>`}`;
     $("gPrev").onclick = () => { if (--gM < 0) { gM = 11; gY--; } renderMesGains(); };
     $("gNext").onclick = () => { if (++gM > 11) { gM = 0; gY++; } renderMesGains(); };
