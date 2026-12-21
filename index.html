@@ -2319,7 +2319,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         </div>
         <p class="hint">Une ligne par prestation, déplacement inclus. Chaque nouveau paiement est arrondi aux 5 centimes inférieurs avant addition. La validation enregistre le paiement et prévient le membre, mais ne fait pas de virement.</p>
         <label for="gRpiFiltre">📋 Suivi RPI</label>
-        <select id="gRpiFiltre"><option value="">Paiements</option><option value="a_encoder">À encoder ou à vérifier</option><option value="encode">Encodées</option><option value="sans_objet">Non concernées</option></select>
+        <select id="gRpiFiltre"><option value="">Paiements</option><option value="paye_rpi">Payées · RPI à encoder ou vérifier</option><option value="a_encoder">À encoder ou à vérifier</option><option value="encode">Encodées</option><option value="sans_objet">Non concernées</option></select>
         <p class="hint">Les filtres RPI incluent les prestations déjà payées. Ce suivi est interne et ne transmet aucune déclaration. Une modification de date ou de montant remet la ligne à vérifier.</p>
         <label class="check"><input type="checkbox" id="gPaiesHistory" /> Afficher aussi les paiements déjà effectués</label>
         <div class="row" style="margin:10px 0"><div><label for="gPaiesYear">📊 Année du bilan</label><select id="gPaiesYear"></select></div></div>
@@ -9415,12 +9415,22 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     }catch{toast("Statut RPI non enregistré. Réessaie.");}
     finally{rpiOccupe=false;if(peutConfirmerRemise())renderGestionPaies();}
   });
+  function controlesPaiement(e,p,doublon){
+    const motifs=[];
+    const trajet=e.km_detail?.equipe?.find?.(x=>normName(x.prenom||"")===normName(p.prenom));
+    const frais=Number(trajet?.montantKm ?? trajet?.montant ?? 0)>0 || Number(trajet?.billet)>0;
+    if (!(+p.prestation>0) && !(+p.deplacement>0)) motifs.push("Aucun montant saisi");
+    if (!(+p.deplacement>0) && frais && !trajet.passagerDe && trajet.mode!=="avec") motifs.push("Trajet calculé mais absent du paiement");
+    if (doublon) motifs.push("Doublon possible sur cette fiche");
+    return motifs;
+  }
   function renderGestionPaies() {
     if (!peutConfirmerRemise()) return;
     const filtreRpi=$("gRpiFiltre").value;
     $("gPaiesHistory").disabled=!!filtreRpi;
     const historique=$("gPaiesHistory").checked||!!filtreRpi, auj=todayISO();
-    let aEncoder=0,encodes=0;
+    let aEncoder=0,encodes=0,payesRpi=0;
+    const alertes=[];
     const annees=new Set([String(new Date().getFullYear())]);
     for(const e of events){if(e.date)annees.add(e.date.slice(0,4));for(const p of e.paies||[])if(p.paye_le)annees.add(p.paye_le.slice(0,4));}
     const anneeAvant=$("gPaiesYear").value||String(new Date().getFullYear());
@@ -9441,7 +9451,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
 
     const moisFiltre=$("gPaiesMonth").value, membreFiltre=$("gPaiesMember").value;
     const candidats=[...new Set(events.filter(e=>["confirme","termine"].includes(e.statut)&&e.date<=auj)
-      .flatMap(e=>(e.paies||[]).filter(p=>totPaie(p)>0).map(p=>p.prenom)))].sort((a,b)=>a.localeCompare(b,"fr"));
+      .flatMap(e=>(e.paies||[]).filter(p=>p.prenom).map(p=>p.prenom)))].sort((a,b)=>a.localeCompare(b,"fr"));
     $("gPaiesMember").innerHTML='<option value="">Tous les membres</option>'+candidats.map(n=>'<option value="'+esc(normName(n))+'">'+esc(n)+'</option>').join("");
     $("gPaiesMember").value=membreFiltre;
     const parPersonne=new Map();
@@ -9450,11 +9460,16 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       for (const p of e.paies||[]) {
         if (membreFiltre && normName(p.prenom)!==membreFiltre) continue;
         const montant=totPaie(p);
+        const memes=(e.paies||[]).filter(x=>normName(x.prenom)===normName(p.prenom));
+        const motifs=controlesPaiement(e,p,memes.length>1 && memes[0]===p);
+        if(motifs.length)alertes.push({e,p,motifs});
         const rpi=etatRpi(e,p);
         if(montant<=0)continue;
         if(["a_encoder","revoir"].includes(rpi))aEncoder++;
         if(rpi==="encode")encodes++;
-        if((p.paye&&!historique)||(filtreRpi&&filtreRpi!==rpi&&!(filtreRpi==="a_encoder"&&rpi==="revoir")))continue;
+        const attenteRpi=p.paye && ["a_encoder","revoir"].includes(rpi);
+        if(attenteRpi)payesRpi++;
+        if(filtreRpi==="paye_rpi" ? !attenteRpi : (p.paye&&!historique)||(filtreRpi&&filtreRpi!==rpi&&!(filtreRpi==="a_encoder"&&rpi==="revoir")))continue;
         const k=normName(p.prenom);
         const groupe=parPersonne.get(k)||{nom:p.prenom,lignes:[],du:0};
         const personnage=parseTeam(e.animateurs).find(a=>normName(a.nom)===k)?.role || "—";
@@ -9467,7 +9482,12 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const lignes=groupes.flatMap(g=>g.lignes.map(l=>({...l,nom:g.nom}))).sort((a,b)=>b.date.localeCompare(a.date)||a.nom.localeCompare(b.nom,"fr"));
     const total=groupes.reduce((n,g)=>n+g.du,0);
     const dateFr=x=>x?x.split("-").reverse().join("/"):"—";
-    $("gPaiesBody").innerHTML=`<div class="after-btns">${rpiPret?`<button class="sig" type="button" data-rpi-filtre="a_encoder">📋 À encoder ou vérifier (${aEncoder})</button><button type="button" class="sig" data-rpi-filtre="encode">✅ Encodées (${encodes})</button>`:"Suivi RPI indisponible"}</div><div class="mine-head" style="margin:10px 0">
+    $("gPaiesBody").innerHTML=`<div class="after-btns">${rpiPret?`<button class="sig" type="button" data-rpi-filtre="${filtreRpi==="paye_rpi"?"":"paye_rpi"}">${filtreRpi==="paye_rpi"?"↩ Retour aux paiements":"📋 Payées · RPI à traiter ("+payesRpi+")"}</button><button type="button" class="sig" data-rpi-filtre="a_encoder">📋 À encoder ou vérifier (${aEncoder})</button><button type="button" class="sig" data-rpi-filtre="encode">✅ Encodées (${encodes})</button>`:"Suivi RPI indisponible"}</div>
+    ${filtreRpi==="paye_rpi"&&rpiPret?`<p class="hint">Prestations payées · ${payesRpi} RPI à encoder ou vérifier. Une fois le statut mis à jour, la ligne quitte cette liste.</p>`:""}
+    <details class="simple-group"><summary>⚠️ Paiements à vérifier (${alertes.length})</summary>
+      <p class="hint">Selon le mois et le membre sélectionnés, paiements effectués et en attente inclus. Un trajet seul peut être normal.</p>
+      ${alertes.map(({e,p,motifs})=>`<button type="button" class="sig" data-verif-paie="${esc(String(e.id))}" style="width:100%;text-align:left;margin:4px 0;white-space:normal"><b>${esc(p.prenom)} · ${esc(dateFr(e.date))} · ${esc(e.titre||e.theme||"Prestation")}</b><br><small>${motifs.join(" · ")} · Ouvrir la fiche ›</small></button>`).join("")||"Aucune anomalie détectée sur les lignes de paiement."}
+    </details><div class="mine-head" style="margin:10px 0">
       <h3 style="margin:0 0 8px">📊 Bilan des paiements ${esc(annee)} · toute l'équipe</h3>
       <div class="kpi-row" style="display:flex;flex-wrap:wrap;gap:10px">
         <div class="kpi" style="flex:1;min-width:140px"><b>${euro(dejaPaye)}</b><span>✅ Total effectivement payé</span></div>
@@ -9500,6 +9520,12 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       const a=document.createElement("a");a.href=url;a.download="fantasy-paiements-equipe.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     };
   }
+  $("gPaiesBody").addEventListener("click",event=>{
+    const btn=event.target.closest("[data-verif-paie]");
+    if(!btn||!peutConfirmerRemise())return;
+    const fiche=events.find(e=>String(e.id)===btn.dataset.verifPaie);
+    if(fiche)openForm(fiche);
+  });
   $("gRpiFiltre").onchange=renderGestionPaies;
   $("gPaiesBody").addEventListener("click",ev=>{const b=ev.target.closest("[data-rpi-filtre]");if(b){$("gRpiFiltre").value=b.dataset.rpiFiltre;renderGestionPaies();}});
   $("gPaies").onclick=()=>{ if(!peutConfirmerRemise())return;$("gPaiesPanel").classList.remove("hidden");chargerRpi();$("gPaiesPanel").scrollIntoView({behavior:"smooth",block:"start"}); };
