@@ -9480,12 +9480,12 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     <div class="mine-head" style="margin:10px 0"><b>💶 Reste à verser dans le tableau affiché : ${euro(total)}</b><small>La date du virement est enregistrée automatiquement quand tu cliques sur « Payé ».</small></div>
       <div style="overflow-x:auto;width:100%;margin-top:10px">
       <table class="rpiTable" style="width:100%;min-width:830px;border-collapse:collapse;font-size:13px">
-        <thead><tr style="background:#f1e9ff;text-align:left"><th style="padding:10px 6px">Date</th><th>Type / animation</th><th>Personnage</th><th>Membre</th><th>Prestation<br><small>Trajet inclus</small></th><th>Virement le</th><th>Suivi RPI</th><th>Action</th></tr></thead>
+        <thead><tr style="background:#f1e9ff;text-align:left"><th style="padding:10px 6px">Date</th><th>Type / animation</th><th>Personnage</th><th>Membre</th><th>Total<br><small>Presta + trajet</small></th><th>Virement le</th><th>Suivi RPI</th><th>Action</th></tr></thead>
         <tbody>${lignes.map(l=>`<tr style="border-bottom:1px solid #eadff9">
           <td style="padding:9px 6px;white-space:nowrap">${esc(dateFr(l.date))}</td>
           <td><b>${esc(l.type)}</b><br><small>${esc(l.titre)}</small></td>
           <td>${esc(l.personnage)}</td><td><b>${esc(l.nom)}</b></td>
-          <td><b>${euro(l.montant)}</b>${l.prest>0&&l.depl>0?'<br><small>Trajet inclus</small>':''}</td>
+          <td><b>${euro(l.montant)}</b><br><small style="font-weight:500">Presta ${euro(l.prest)} · Trajet ${euro(l.depl)}${r2(l.prest+l.depl-l.montant)>0?' · Arrondi −'+euro(r2(l.prest+l.depl-l.montant)):''}</small></td>
           <td>${l.paye?'<span style="color:#17714f">✅ '+esc(dateFr(l.payeLe))+'</span>':'⏳ En attente'}</td>
           <td>${champRpi(l)}</td><td><button type="button" class="sig ${l.paye?"done":""}" data-g-paie-id="${esc(l.evId)}" data-g-paie-nom="${esc(l.prenom)}" data-g-paie-to="${l.paye?0:1}">${l.paye?"↩ Annuler":"✅ Payé"}</button></td>
         </tr>`).join("")||'<tr><td colspan="8" style="padding:15px">Aucun paiement à afficher.</td></tr>'}</tbody>
