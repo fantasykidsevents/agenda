@@ -194,6 +194,10 @@ function avecLogoFantasy(html: string, texte: string) {
     : entete + contenu;
 }
 
+function montantEquipe5(p: any) {
+    const cents=Math.round((Number(p.prestation)||0)*100)+Math.round((Number(p.deplacement)||0)*100);
+    return (cents<=0||(p.paye&&!p.arrondi_5c)?cents:cents-cents%5)/100;
+  }
 async function envoyerEmail(to, sujet, html, texte, pj = [], options: { canal?: "client" | "interne" } = {}) {
   const canal = options.canal || "interne";
   html = avecLogoFantasy(html, texte);
@@ -1517,7 +1521,7 @@ async function comptaDuMois(equipe) {
     const T = { prix: 0, sup: 0, enc: 0, paie: 0 };
     for (const e of EE) {
       const p = P.get(e.id) || {}, sup = (+e.tatouages_nb || 0) * tat + (+e.supplement || 0);
-      const paie = PA.filter((x) => x.evenement_id === e.id).reduce((t, x) => t + (+x.deplacement || 0) + (+x.prestation || 0), 0);
+      const paie = PA.filter((x) => x.evenement_id === e.id).reduce((t, x) => t + montantEquipe5(x), 0);
       const enc = e.solde_encaisse && e.solde_encaisse !== "non" ? (+e.solde || 0) + sup : 0;
       T.prix += +p.prix || 0; T.sup += sup; T.enc += enc; T.paie += paie;
       L.push([q(dfr(e.date)), q(e.titre || e.enfant || ""), q(e.parent || ""), q(e.theme || ""), q(e.statut), n(p.prix), n(p.acompte), q(p.acompte_paye ? "oui" : (p.acompte ? "non" : "")),
@@ -1525,7 +1529,7 @@ async function comptaDuMois(equipe) {
     }
     L.push("", q("PAIE DE L'ÉQUIPE"), ["Date", "Titre", "Prénom", "Déplacement (km + parking)", "Prestation", "Total", "Payé"].map(q).join(";"));
     for (const x of PA) { const e = EE.find((y) => y.id === x.evenement_id);
-      L.push([q(e ? dfr(e.date) : ""), q(e?.titre || ""), q(x.prenom), n(x.deplacement), n(x.prestation), n((+x.deplacement || 0) + (+x.prestation || 0)), q(x.paye ? "oui" : "non")].join(";")); }
+      L.push([q(e ? dfr(e.date) : ""), q(e?.titre || ""), q(x.prenom), n(x.deplacement), n(x.prestation), n(montantEquipe5(x)), q(x.paye ? "oui" : "non")].join(";")); }
     let TD = 0;
     L.push("", q("DÉPENSES / ACHATS"), ["Date", "Catégorie", "Magasin", "Montant", "Ticket"].map(q).join(";"));
     for (const d of DD) { TD += +d.montant; L.push([q(dfr(d.date)), q(CATS[d.categorie] || "Autre"), q(d.description || ""), n(d.montant), q(d.ticket ? "oui (joint)" : "NON")].join(";")); }
@@ -1537,8 +1541,8 @@ async function comptaDuMois(equipe) {
   const EN = E.filter(estNM), PN = (pa || []).filter((x) => +x.deplacement && EN.some((e) => e.id === x.evenement_id));
   const LN = [q("LA NUIT MAGIQUE – DÉPLACEMENTS DE L'ÉQUIPE (km + parking)"), ["Date", "Jour", "Prénom", "Déplacement", "Payé"].map(q).join(";")];
   let TN = 0, TNdu = 0;
-  for (const x of PN) { const e = EN.find((y) => y.id === x.evenement_id); TN += +x.deplacement; if (!x.paye) TNdu += +x.deplacement;
-    LN.push([q(e ? dfr(e.date) : ""), q(e?.titre || ""), q(x.prenom), n(x.deplacement), q(x.paye ? "oui" : "non")].join(";")); }
+  for (const x of PN) { const e = EN.find((y) => y.id === x.evenement_id); const netTrajet=+x.prestation?+x.deplacement:montantEquipe5(x); TN += netTrajet; if (!x.paye) TNdu += netTrajet;
+    LN.push([q(e ? dfr(e.date) : ""), q(e?.titre || ""), q(x.prenom), n(netTrajet), q(x.paye ? "oui" : "non")].join(";")); }
   LN.push("", [q("Total"), "", "", n(TN)].join(";"), [q("Reste à rembourser"), "", "", n(TNdu)].join(";"));
   const nomMois = prec.toLocaleDateString("fr-BE", { month: "long", year: "numeric" });
   const pj = [{ filename: `fantasy-compta-${ym}.csv`, content: new TextEncoder().encode("\ufeff" + F.L.join("\r\n")) }];
@@ -2549,7 +2553,7 @@ Deno.serve(async (req) => {
       if (!lignes.length) return json({ ok: true, envoyes: [] });
       const ids = [...new Set(lignes.map((r) => r.evId))];
       const [paiementsRep, evenementsRep, equipeRep] = await Promise.all([
-        sb.from("paies").select("evenement_id,prenom,deplacement,prestation,paye,paye_le").in("evenement_id", ids),
+        sb.from("paies").select("evenement_id,prenom,deplacement,prestation,paye,paye_le,arrondi_5c").in("evenement_id", ids),
         sb.from("evenements").select("*").in("id", ids),
         sb.from("equipe").select("prenom,email"),
       ]);
@@ -2570,7 +2574,7 @@ Deno.serve(async (req) => {
           envoyes.push({ prenom: ligne.prenom, ignore: "paiement non confirmé ou membre introuvable" });
           continue;
         }
-        const montant = (+paiement.deplacement || 0) + (+paiement.prestation || 0);
+        const montant = montantEquipe5(paiement);
         const detail = {
           ...ev, __montant: montant,
           __paiementCle: `paie:${ligne.evId}:${norm(ligne.prenom)}:${paiement.paye_le}`,
