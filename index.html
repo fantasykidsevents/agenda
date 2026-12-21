@@ -5521,6 +5521,16 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const rows=historiqueActionsCC(vues);
     zone.innerHTML=(erreur?"<p>Réservations consultées indisponibles.</p>":"")+(rows.map(ligne).join("")||"<p>Aucune action terminée à afficher.</p>");
   }
+  function personnagesNonAttribues(e) {
+    const choix=String(e.options?.personnages_client||String(e.notes||"").match(/Personnage souhaité\s*:\s*([^\n]+)/i)?.[1]||"");
+    const normaliser=x=>x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]/g,"");
+    const decouper=x=>x.split(/\s*(?:[,;+&\n]|\bet\b)\s*/i).map(t=>t.trim()).filter(Boolean);
+    const roles=parseTeam(e.animateurs).filter(a=>a.nom).flatMap(a=>decouper(a.role).map(normaliser));
+    return [...new Set(decouper(choix))].filter(x=>{
+      const k=normaliser(x);
+      return k&&!["apreciser","adefinir","auchoix","sans","aucun"].includes(k)&&!roles.includes(k);
+    });
+  }
   function renderCentreControle() {
     const box = $("centreControle"); if (!box) return;
     if(!isResp()){ccFacturesVersion++;ccFactures=[];ccFacturesEnvoyees=[];ccFacturesEtat="";ccFacturesDate=0;box.replaceChildren();}
@@ -5543,11 +5553,19 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         if(action)ajouter(e,action[0],action[1]+" · "+titre,date+" · "+action[2],action[3]);
       }
       if (e.type_evenement === "animation" && e.statut === "confirme" && !anims(e).length) ajouter(e, "🎭", "Équipe à attribuer · " + titre, date + " · Aucun membre affecté", 0);
+      else if(e.type_evenement==="animation" && e.statut==="confirme" && !estEvenementInterne(e) && !animationTerminee(e)){
+        const manquants=personnagesNonAttribues(e);
+        if(manquants.length)ajouter(e,"🎭","Attribution à vérifier · "+titre,date+" · Aucun rôle correspondant à "+manquants.join(", "),1);
+      }
       if (estClient(e) && e.statut === "confirme" && +e.acompte > 0 && !e.acompte_paye) ajouter(e, "💶", "Acompte à vérifier · " + titre, date + " · " + euro(e.acompte), 1);
       if (estClient(e) && e.statut === "confirme" && e.date <= limiteFiche && !(e.fiche && e.fiche.recue_le)) ajouter(e, "📝", "Fiche client à vérifier · " + titre, date + " · À contrôler avant l'animation", 1);
       if (checklistApplicable(e) && String(e.materiel_manquant || "").trim()) ajouter(e, "🎒", "Matériel manquant · " + titre, date + " · " + String(e.materiel_manquant).trim().slice(0, 95), 1);
     });
     const termine=events.filter(e=>["confirme","termine"].includes(e.statut)&&estClient(e)&&animationTerminee(e));
+    if(peutConfirmerRemise())for(const e of termine){
+      if(estEvenementInterne(e)||totalSolde(e)<=0||(e.solde_encaisse&&e.solde_encaisse!=="non"))continue;
+      ajouter(e,"💶",(e.solde_encaisse==="non"?"Solde non encaissé":"Encaissement à vérifier")+" · "+(e.titre||e.enfant||"Animation"),fmtLong(e.date)+" · "+euro(totalSolde(e))+" · Vérifier la fiche avant toute relance",1);
+    }
     termine.forEach(e=>{const nom=e.titre||e.enfant||"Animation";if(e.date>=iso(new Date(Date.now()-30*864e5))&&!bilanAnimation(e.id))ajouter(e,"📝","Bilan à compléter · "+nom,fmtLong(e.date),1);if(!estEvenementInterne(e)&&!e.photos_envoyees&&peutEnvoyerPhotos())ajouter(e,"📸","Photos à envoyer · "+nom,fmtLong(e.date),1);});
     (resaSite || []).forEach(r => {
       const e = events.find(x => String(x.id) === String(r.evenement_id)); if (!e) return;
@@ -16278,6 +16296,31 @@ ${url}
       const { data, error } = await sb.storage.from("tickets").createSignedUrl(path, 300); if (error) throw error; return data.signedUrl;
     },
   };
+  function ticketSemblable(rows,commun,total,edition){
+    const magasin=x=>String(x||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]/g,"");
+    const nom=magasin(commun.description);
+    return tickets(rows.filter(x=>x.date===commun.date && (!edition||cleTicket(x)!==cleTicket(edition)))).find(g=>{
+      const autre=magasin(g[0].description);
+      return (!nom||!autre||nom===autre) && g.reduce((n,x)=>n+Math.round(Number(x.montant)*100),0)===Math.round(total*100);
+    });
+  }
+  async function verifierTicketUnique(commun,total,edition){
+    let rows=[];
+    try{
+      if(DEMO)rows=await depStore.list();
+      else for(let debut=0;;debut+=250){
+        const {data,error}=await sb.from("depenses").select("id,groupe,date,description,montant").eq("date",commun.date).order("id").range(debut,debut+249);
+        if(error)throw error;
+        rows.push(...data);
+        if(data.length<250)break;
+      }
+    }catch{
+      return confirm("Impossible de vérifier les doublons. Enregistrer quand même cet achat ?");
+    }
+    const match=ticketSemblable(rows,commun,total,edition);
+    if(!match)return true;
+    return confirm("⚠️ Doublon possible\n\nUn ticket de "+euro(total)+" est déjà enregistré le "+commun.date.split("-").reverse().join("/")+" · "+(match[0].description||"magasin non renseigné")+".\n\nEst-ce bien un autre achat à enregistrer ?");
+  }
   const cleTicket = (d) => String(d.groupe || d.id);
   const lignesDe = (d) => depenses.filter(x => cleTicket(x) === cleTicket(d));
   function tickets(liste) {   // regroupe les lignes par ticket
@@ -16445,6 +16488,11 @@ ${url}
     $("depSave").disabled = true;
     try {
       const commun = { date: $("depDate").value || todayISO(), description: $("depDesc").value.trim() || null, evenement_id: $("depEv").value || null, paye_par: "fantasy" };
+      const edition=depEdit, fichier=depTicket, repartition=JSON.stringify(depLignes);
+      if(!await verifierTicketUnique(commun,tot,edition?.[0]))return;
+      if(repartition!==JSON.stringify(depLignes)||edition!==depEdit||fichier!==depTicket||tot!==num($("depMontant").value)||commun.date!==($("depDate").value||todayISO())||commun.description!==($("depDesc").value.trim()||null)||commun.evenement_id!==($("depEv").value||null)){
+        $("depErr").textContent="Le ticket a changé. Vérifie les informations puis enregistre à nouveau.";return;
+      }
       let ticket = depEdit ? (depEdit.find(x => x.ticket) || {}).ticket || null : null;
       if (depTicket) ticket = await depStore.upload(depTicket.blob, depTicket.ext);
       const groupe = depEdit ? cleTicket(depEdit[0]) : chatId();
