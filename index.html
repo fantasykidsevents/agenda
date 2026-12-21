@@ -2514,7 +2514,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <div class="after-btns" style="margin-bottom:8px">
         <button type="button" class="sig photo" id="kmCalc">🧮 Calculer les déplacements (km)</button>
       </div>
-      <div id="kmBox" class="km-box hidden"></div>
+      <button type="button" class="sig hidden" id="fkDuoBtn">🚗 Proposer des covoiturages</button><div class="hint" id="fkDuos" aria-live="polite"></div><div id="kmBox" class="km-box hidden"></div>
       <div id="paieList"></div>
     </details></div>
     <div id="devisBox" class="anniv-only devis-box hidden"></div>
@@ -5427,7 +5427,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const ids=events.filter(e=>e.statut==="en_attente"&&e.date>=todayISO()&&estClient(e)).map(e=>e.id);
     const liste=[];
     for(let i=0;i<ids.length;i+=60){
-      const {data,error}=await sb.from("devis").select("evenement_id,envoye_le,accepte_le,reponse_client,devis_reponses_externes(envoi)").in("evenement_id",ids.slice(i,i+60));
+      const {data,error}=await sb.from("devis").select("evenement_id,envoye_le,relance_le,auto_suivi,accepte_le,reponse_client,devis_reponses_externes(envoi)").in("evenement_id",ids.slice(i,i+60));
       if(error)throw error;
       liste.push(...(data||[]));
     }
@@ -5531,6 +5531,72 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       return k&&!["apreciser","adefinir","auchoix","sans","aucun"].includes(k)&&!roles.includes(k);
     });
   }
+  function attenteFantasy(e,d){
+    const s=e.suivi_client||{}, question=["question","relance_question"].includes(s.etat);
+    if(["reponse","envoi_question","echec_question","cloture"].includes(s.etat)||d?.accepte_le||d?.reponse_client||d?.devis_reponses_externes?.envoi&&Date.parse(d.devis_reponses_externes.envoi)===Date.parse(d.envoye_le))return null;
+    const date=question?s.relance||s.debut:d?.relance_le||d?.envoye_le;
+    if(!date||!Number.isFinite(Date.parse(date)))return null;
+    const jours=Math.floor((Date.now()-Date.parse(date))/86400000);
+    if(jours<3)return null;
+    return {id:e.id,cible:question?"question":"devis",date:e.date,icone:"📩",priorite:1,nom:(question?"Question":"Devis")+" · "+(e.parent||e.titre||e.enfant||"Client"),detail:jours+" j depuis "+((question?s.relance:d.relance_le)?"la relance":"l’envoi")+(question||d.auto_suivi?" · Suivi automatique à vérifier":" · Vérifier Gmail avant toute relance")};
+  }
+  let moisControle="",jourBrief="";
+  function actualiserBrief(){
+    if(!document.hidden&&jourBrief&&jourBrief!==lumiBruxelles().jour&&view==="mine"&&peutConfirmerRemise())renderCentreControle();
+  }
+  document.addEventListener("visibilitychange",actualiserBrief);
+  setInterval(actualiserBrief,60000);
+  async function bilanMensuel(zone,mois){
+    if(!peutConfirmerRemise()||!mois)return;
+    zone.textContent="Vérification en cours…";
+    const fin=new Date(mois+"-01T12:00:00");fin.setMonth(fin.getMonth()+1);
+    const debut=mois+"-01",avant=iso(fin);
+    const actes=events.filter(e=>e.date>=debut&&e.date<avant&&e.date<=todayISO()&&["termine","confirme"].includes(e.statut)&&!estNM(e));
+    async function lire(table,cols,champ){
+      const rows=[];
+      for(let i=0;;i+=250){
+        const borne=d=>champ==="created_at"?new Date(d+"T00:00:00").toISOString():d;
+        const {data,error}=await sb.from(table).select(cols).gte(champ,borne(debut)).lt(champ,borne(avant)).order("id").range(i,i+249);
+        if(error)throw error;
+        rows.push(...data);if(data.length<250)return rows;
+      }
+    }
+    const [achats,rpis,docs]=await Promise.allSettled([
+      DEMO?depenses.filter(d=>d.date.startsWith(mois)):lire("depenses","id,date,groupe,ticket,description,montant","date"),
+      DEMO?[]:(async()=>{const rows=[];for(let i=0;i<actes.length;i+=50){
+        const {data,error}=await sb.from("suivi_rpi").select("*").in("evenement_id",actes.slice(i,i+50).map(e=>e.id));if(error)throw error;rows.push(...data);
+      }return rows})(),
+      DEMO?[]:lire("factures_fantasy","id,numero,statut,archive_le,created_at","created_at")
+    ]);
+    if(!zone.isConnected||!peutConfirmerRemise()||moisControle!==mois)return;
+    const btn=(txt,attr)=>'<button type="button" class="sig" style="width:100%;margin:4px 0;white-space:normal" '+attr+'>'+esc(txt)+'</button>';
+    const bloc=(titre,items)=>'<details><summary>'+titre+' · '+(items===null?"⚠️ Indisponible":items.length?items.length+" à vérifier":"✓ Rien à signaler")+'</summary>'+(items||[]).join("")+'</details>';
+    const paies=actes.flatMap(e=>(e.paies||[]).map(p=>({p,e})));
+    const verser=paies.filter(({p})=>!p.paye&&totPaie(p)>0);
+    const rpi=rpis.value&&paies.filter(({e,p})=>{
+      if(!(Number(p.prestation)>0))return false;
+      const r=rpis.value.find(x=>String(x.evenement_id)===String(e.id)&&x.prenom===p.prenom);
+      return !r||!["encode","sans_objet"].includes(r.statut)||Number(r.prestation)!==Number(p.prestation)||r.date_prestation!==e.date;
+    });
+    const lienPaie=(liste,filtre)=>liste?.map(({p,e})=>btn(p.prenom+" · "+fmtLong(e.date)+" · "+(e.titre||"Prestation"),'data-mois-paie="'+esc(normName(p.prenom))+'" data-rpi-mois="'+filtre+'"'))??null;
+    const clients=actes.filter(e=>estClient(e)&&!estEvenementInterne(e)&&((+e.acompte>0&&!e.acompte_paye)||(animationTerminee(e)&&totalSolde(e)>0&&(!e.solde_encaisse||e.solde_encaisse==="non"))));
+    const sansEnvoi=new Set(ccFactures.map(x=>String(x.facture)));
+    zone.innerHTML='<p class="hint">Contrôle privé, sans verrouillage. Achats par date, factures par création, prestations jusqu’à aujourd’hui. Actualise après correction.</p>'+
+      bloc("1 · Achats sans justificatif",achats.value?tickets(achats.value).filter(g=>!g.some(d=>d.ticket)).map(([d])=>btn(fmtLong(d.date)+" · "+(d.description||"Achat"),'data-mois-dep="'+esc(String(d.id))+'"')):null)+
+      bloc("2 · Encaissements",clients.map(e=>btn(fmtLong(e.date)+" · "+(e.titre||e.enfant||"Animation"),'data-cc-event="'+esc(e.id)+'"')))+
+      bloc("3 · Factures en brouillon ou sans envoi",docs.value&&!ccFacturesEtat&&ccFacturesDate?docs.value.filter(d=>!d.archive_le&&(d.statut==="brouillon"||sansEnvoi.has(String(d.id)))).map(d=>btn(d.numero||"Brouillon · "+fmtLong(d.created_at.slice(0,10)),'data-cc-facture="'+esc(d.id)+'"')):null)+
+      bloc("4 · Paiements en attente",lienPaie(verser,""))+bloc("5 · RPI à encoder ou vérifier",lienPaie(rpi,"a_encoder"));
+    zone.onclick=ev=>{
+      if(!peutConfirmerRemise())return;
+      const b=ev.target.closest("button");if(!b)return;
+      if(b.hasAttribute("data-mois-paie")){
+        document.querySelector('.tab[data-view="stats"]').click();
+        $("gPaiesMonth").value=mois;$("gPaiesHistory").checked=false;$("gRpiFiltre").value=b.dataset.rpiMois;$("gPaies").click();
+        $("gPaiesMember").value=b.dataset.moisPaie;renderGestionPaies();
+      }
+      if(b.dataset.moisDep){const d=depenses.find(x=>String(x.id)===b.dataset.moisDep);if(d)openDep(d);else toast("Actualise les achats avant de modifier ce ticket.");}
+    };
+  }
   function renderCentreControle() {
     const box = $("centreControle"); if (!box) return;
     if(!isResp()){ccFacturesVersion++;ccFactures=[];ccFacturesEnvoyees=[];ccFacturesEtat="";ccFacturesDate=0;box.replaceChildren();}
@@ -5539,7 +5605,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const limiteFiche = iso(in14);
     const prochaines = events.filter(e => e.date >= auj && e.statut !== "annule" && e.statut !== "termine");
     refreshFacturesCC();
-    const actions = [...ccFactures];
+    const actions = [...ccFactures],sansRetour=[];
     const ajouter = (ev, icone, nom, detail, priorite) => actions.push({ id: String(ev.id), date: ev.date, icone, nom, detail, priorite, cible: "fiche" });
     prochaines.forEach(e => {
       const titre = e.titre || e.enfant || "Animation";
@@ -5549,7 +5615,9 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
           ajouter(e,"💜",e.anticipation.statut==="reconfirmee" ? "Intérêt reconfirmé · "+titre : "Demande anticipée à traiter · "+titre,
             date+" · Vérifier la disponibilité avant le devis",0);
       } else if (estClient(e) && e.statut === "en_attente") {
-        const action=fkActionDemande(e,fkDevisAccueil.get(String(e.id)));
+        const devis=fkDevisAccueil.get(String(e.id)),attente=attenteFantasy(e,devis);
+        if(attente){sansRetour.push(attente);return;}
+        const action=fkActionDemande(e,devis);
         if(action)ajouter(e,action[0],action[1]+" · "+titre,date+" · "+action[2],action[3]);
       }
       if (e.type_evenement === "animation" && e.statut === "confirme" && !anims(e).length) ajouter(e, "🎭", "Équipe à attribuer · " + titre, date + " · Aucun membre affecté", 0);
@@ -5575,19 +5643,32 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const stockCount=stockARappeler().length;
     const paiements=events.filter(e=>["confirme","termine"].includes(e.statut)&&e.date<=auj).flatMap(e=>(e.paies||[]).filter(p=>!p.paye&&totPaie(p)>0)).length;
     const tenues=nbPasPrets(),conflits=nbConflitsCostumes(),ck=evsCK().map(e=>scoreCK(e)).reduce((n,[a,b])=>n+Math.max(0,b-a),0);
-    const totalActions=actions.length+stockCount+paiements+tenues+conflits+ck;
+    const totalActions=actions.length+sansRetour.length+stockCount+paiements+tenues+conflits+ck;
     const ligne = a => `<button class="cc-action" type="button" ${a.facture?`data-cc-facture="${esc(a.facture)}"`:`data-cc-event="${esc(a.id)}" data-cc-cible="${a.cible}"`}><span class="cc-icon" aria-hidden="true">${a.icone}</span><span><b>${esc(a.nom)}</b><small>${esc(a.detail)}</small></span><span class="cc-arrow" aria-hidden="true">›</span></button>`;
     box.classList.remove("hidden");
+    const moisOuvert=box.querySelector("#fkClotureMois")?.open,attenteOuverte=box.querySelector("#fkAttentes")?.open;
+    const {jour,heure}=lumiBruxelles();
+    if(!moisControle||moisControle===jourBrief.slice(0,7)&&jourBrief!==jour)moisControle=jour.slice(0,7);
+    jourBrief=jour;
     const historiqueOuvert=!!box.querySelector("[data-cc-history][open]");
     const etaitOuvert=!!box.querySelector(".cc-more:not([data-cc-history])[open]"),stockOuvert=!!box.querySelector("[data-stock-alert][open]");
     box.innerHTML = `<div class="cc-head"><h2>📋 À faire <span class="cc-count ${totalActions ? "" : "ok"}">${totalActions ? totalActions + " à traiter" : "Aucune tâche détectée"}</span></h2><button type="button" class="cc-refresh" id="ccRefresh" title="Recharger les données de l'agenda">↻ Actualiser</button></div>
-      <p class="cc-summary">Tes priorités au même endroit. Ouvre une action pour la traiter.</p>${ccFacturesEtat?`<p class="hint">${ccFacturesEtat}</p>`:""}
+      <p class="cc-summary">${peutConfirmerRemise()?`<b>✨ ${lumiCompagnon()==="lumio"?"Lumio":"Lumi"} · ${esc(fmtLong(jour))}</b><br>${heure<18?"Bonjour":"Bonsoir"} Jordan ! ${prochaines.filter(e=>e.date===jour&&e.statut==="confirme").length} prestation(s) confirmée(s) aujourd’hui. ${actions.length?"Priorité du jour · "+esc(actions[0].nom):sansRetour.length?"Vérifie les réponses clients.":paiements?"Vérifie les paiements en attente.":"Consulte les contrôles ci-dessous."}`:"Tes priorités au même endroit."}</p>${ccFacturesEtat?`<p class="hint">${ccFacturesEtat}</p>`:""}
       ${ck?bandeauCK():""}${tenues?`<button type="button" class="alert-cible" data-cost-open>🧺 ${tenues} tenue(s) à préparer <span class="fleche">›</span></button>`:""}${conflits?`<button type="button" class="alert-cible" data-cost-open>⚠️ ${conflits} conflit(s) de costume <span class="fleche">›</span></button>`:""}${stockRappelHtml()}<div class="after-btns" style="margin-bottom:8px"><button type="button" class="sig" data-cc-tool="gDevis">📜 Devis et relances</button><button type="button" class="sig" data-cc-tool="gPaies">👛 Paiements équipe${paiements?" ("+paiements+")":""}</button><button type="button" class="sig" data-cc-tool="gGardien">🛡️ Contrôles</button></div>
+      <details class="simple-group" id="fkAttentes" ${attenteOuverte?"open":""}><summary>📩 Sans réponse enregistrée depuis 3 jours (${sansRetour.length})</summary><p class="hint">Demandes en attente · vérifie Gmail et les relances automatiques avant tout nouvel envoi.</p>${sansRetour.sort((a,b)=>a.date.localeCompare(b.date)).map(ligne).join("")}</details>
+      ${peutConfirmerRemise()?`<details class="simple-group" id="fkClotureMois" ${moisOuvert?"open":""}><summary>📅 Clôture mensuelle guidée</summary><label for="fkMoisChoisi">Mois à vérifier</label><input id="fkMoisChoisi" type="month" value="${esc(moisControle)}"><button type="button" class="sig" id="fkRevoirMois">Actualiser les contrôles</button><div id="fkMoisResult" aria-live="polite"></div></details>`:""}
       ${actions.length ? `<div class="cc-items">${actions.slice(0,3).map(ligne).join("")}</div>${actions.length > 3 ? `<details class="cc-more" ${etaitOuvert?"open":""}><summary>Voir les ${actions.length - 3} autres actions</summary><div class="cc-items" style="margin-top:9px">${actions.slice(3).map(ligne).join("")}</div></details>` : ""}` : `<div class="cc-empty"><p style="margin:9px 0 0">Aucune autre action détectée dans les prestations.</p></div>`}`;
     box.insertAdjacentHTML("beforeend",'<details class="cc-more" data-cc-history><summary>🕘 Historique des actions terminées</summary><p class="hint">Par date de prestation ou d’envoi, avec les 100 dernières réservations consultées.</p><div class="cc-items"></div></details>');
     const historique=box.querySelector("[data-cc-history]");
     historique.ontoggle=()=>ouvrirHistoriqueCC(historique,ligne);
     historique.open=historiqueOuvert;
+    const panneau=$("fkClotureMois");
+    if(panneau){
+      const verifier=()=>{if(!panneau.open||!panneau.isConnected)return;moisControle=$("fkMoisChoisi").value;const zone=$("fkMoisResult");zone.replaceChildren();if(moisControle)bilanMensuel(zone,moisControle).catch(()=>zone.textContent="Vérification indisponible.");};
+      panneau.ontoggle=verifier;$("fkMoisChoisi").onchange=verifier;
+      $("fkRevoirMois").onclick=()=>$("ccRefresh").click();
+      
+    }
     if(stockOuvert){const d=box.querySelector("[data-stock-alert]");if(d)d.open=true;}
   }
   $("centreControle").addEventListener("click", async ev => {
@@ -5595,7 +5676,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if(facture&&isResp()){location.href="factures.html?facture="+encodeURIComponent(facture.dataset.ccFacture);return;}
     const tool=ev.target.closest("[data-cc-tool]");if(tool){document.querySelector('.tab[data-view="stats"]').click();$(tool.dataset.ccTool)?.click();return;}
     const b = ev.target.closest("[data-cc-event]");
-    if (b) { const e = events.find(x => String(x.id) === b.dataset.ccEvent); if (!e) { toast("Cette fiche n'est plus disponible."); return; } if(b.dataset.ccCible==="resa"){openResa(e.id);return;} openForm(e);const label=b.querySelector("b")?.textContent||"";const target=label.startsWith("Réponse client attendue")?["echanges","echangesClientZone"]:label.startsWith("Photos")?["suivi","fPhotosLien"]:label.startsWith("Bilan")?["suivi","afterBox"]:label.startsWith("Acompte")?["finances","acompte_paye"]:label.startsWith("Équipe")?["animation","addAnim"]:label.startsWith("Matériel")?["animation","materiel_manquant"]:label.startsWith("Fiche client")?["client","ficheBox"]:null;if(target)setTimeout(()=>window.FantasyFicheTabs?.select(...target),100);return; }
+    if (b) { const e = events.find(x => String(x.id) === b.dataset.ccEvent); if (!e) { toast("Cette fiche n'est plus disponible."); return; } if(b.dataset.ccCible==="resa"){openResa(e.id);return;} openForm(e);const label=b.querySelector("b")?.textContent||"";const target=b.dataset.ccCible==="devis"?["echanges","echangesClientZone"]:b.dataset.ccCible==="question"||label.startsWith("Réponse client attendue")?["echanges","echangesClientZone"]:label.startsWith("Photos")?["suivi","fPhotosLien"]:label.startsWith("Bilan")?["suivi","afterBox"]:label.startsWith("Acompte")?["finances","acompte_paye"]:label.startsWith("Équipe")?["animation","addAnim"]:label.startsWith("Matériel")?["animation","materiel_manquant"]:label.startsWith("Fiche client")?["client","ficheBox"]:null;if(target)setTimeout(()=>window.FantasyFicheTabs?.select(...target),100);return; }
     if (ev.target.closest("#ccRefresh")) {
       const btn = $("ccRefresh"); if (btn) { btn.disabled = true; btn.textContent = "Actualisation…"; }
       try { await Promise.all([reload(),refreshFacturesCC(true)]); toast("🧭 Centre de contrôle actualisé"); }
@@ -8162,7 +8243,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     };
     const titre=document.createElement("h4");
     titre.textContent="🧾 Factures pro"; zone.append(titre);
-    if(creation) bouton("＋ Préparer une facture","factures.html?event="+encodeURIComponent(keys[0]));
+
     try {
       const liste=keys.join(",");
       const {data,error}=await sb.from("factures_fantasy")
@@ -8171,7 +8252,19 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         .order("created_at",{ascending:false});
       if(!actuel())return;
       if(error)throw error;
-      const rows=data.filter(r=>keys.includes(String(r.contact||r.source_evenement_id)));
+      const rows=data.filter(r=>keys.includes(String(r.contact))||keys.includes(String(r.source_evenement_id)));
+      if(creation){
+        const existante=rows.find(x=>String(x.source_evenement_id)===keys[0]&&x.statut!=="annule");
+        if(existante)bouton("🧾 Reprendre "+(existante.numero||"le brouillon existant"),"factures.html?facture="+encodeURIComponent(existante.id));
+        else {
+          bouton("＋ Créer le brouillon depuis le contrat enregistré","factures.html?event="+encodeURIComponent(keys[0])+"&pro=1");
+          zone.lastElementChild.onclick=ev=>{
+            if(ev.metaKey||ev.ctrlKey||ev.shiftKey)return;
+            if(!confirm("Créer le brouillon avec les données déjà enregistrées ? Les changements non sauvegardés seront perdus. Aucun envoi au client.")){ev.preventDefault();return;}
+            try{sessionStorage.setItem("fkBrouillonPro",JSON.stringify({id:keys[0],at:Date.now()}));}catch{}
+          };
+        }
+      }
       if(!rows.length){zone.append("Aucune facture liée.");return;}
       const sujet=r=>"Votre facture "+r.numero+" – Fantasy Kids Events";
       const sujets=rows.filter(r=>r.numero).map(sujet);
@@ -8545,6 +8638,83 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         + (modifiable && !facture.manquants.length ? `<div class="after-btns" style="margin-top:8px"><button type="button" class="sig enc" id="kmAddPrix">➕ Ajouter ${euro(facture.total)} au montant affiché</button></div>` : "") + `</div>` : "");
     $("kmBox").classList.remove("hidden");
   }
+  function duosFantasy(liste,dist,protege){
+    const offres=[],fin=liste.length;
+    liste.forEach((a,i)=>liste.forEach((b,j)=>{
+      if(i===j||b.nom===protege||a.h!==b.h)return;
+      const km=[dist[i][fin],dist[fin][i],dist[j][fin],dist[fin][j],dist[i][j],dist[j][i]];
+      if(!km.every(v=>Number.isFinite(v)&&v>=0))return;
+      const [af,fa,bf,fb,ab,ba]=km,gain=af+fa-ab-ba,detour=ab+ba+bf+fb-af-fa;
+      if(gain>0)offres.push({conducteur:a.nom,passager:b.nom,gain:gain/1000,detour:Math.max(0,detour/1000)});
+    }));
+    const pris=new Set();
+    return offres.sort((a,b)=>b.gain-a.gain||a.detour-b.detour).filter(x=>{
+      if(pris.has(x.conducteur)||pris.has(x.passager))return false;
+      pris.add(x.conducteur);pris.add(x.passager);return true;
+    });
+  }
+  function contexteDuo(){
+    const evt=estEvt(),pro=$("type_evenement").value==="contrat_pro";
+    const destination=evt&&!pro?$("adresse").value:reglages.fantasy_adresse;
+    const protege=evt&&!pro?"":$("conducteur").value||(picked.find(p=>p.role==="acc")||picked[0])?.nom;
+    const liste=[];
+    for(const p of picked){
+      const k=normName(p.nom);
+      if(paieMap.get(k)?.paye)continue;
+      if(evt?carDe(p.nom)!=="conduit"||picked.some(x=>carDe(x.nom)===p.nom):transportDe(p.nom).mode!=="voiture"||picked.some(x=>transportDe(x.nom).avec===p.nom))continue;
+      const h=horaires[k]||{},adresse=members.find(m=>normName(m.prenom)===k)?.adresse;
+      liste.push({nom:p.nom,adresse,h:[h.d||$("heure_debut").value,h.f||$("heure_fin").value].join("/")});
+    }
+    return {evt,destination,protege,liste,id:editingId,type:$("type_evenement").value};
+  }
+  $("fkDuoBtn").onclick=async()=>{
+    if(!peutConfirmerRemise())return;
+    const btn=$("fkDuoBtn"),box=$("fkDuos"),ctx=contexteDuo(),depart=JSON.stringify(ctx);
+    const actuel=()=>!$("sheetBg").classList.contains("hidden")&&peutConfirmerRemise()&&depart===JSON.stringify(contexteDuo());
+    btn.disabled=true;box.textContent="Comparaison des trajets…";
+    try{
+      if(!ctx.destination)throw Error("Renseigne l’adresse de destination ou celle de Fantasy.");
+      if(ctx.liste.length<2)throw Error("Il faut deux conducteurs seuls. Les covoiturages existants et les paiements validés sont conservés.");
+      const liste=[],exclus=[];
+      for(const p of ctx.liste){
+        if(!actuel())throw Error("La fiche a changé.");
+        try{
+          if(!p.adresse)throw Error();
+          const point=await geocode(p.adresse);
+          if(point.warning)throw Error();
+          liste.push({...p,point});
+        }catch{exclus.push(p.nom)}
+      }
+      const note=exclus.length?" Adresse à vérifier pour "+exclus.join(", ")+".":"";
+      if(liste.length<2)throw Error("Il faut deux conducteurs seuls avec une adresse vérifiée."+note);
+      const lieu=await geocode(ctx.destination);
+      if(lieu.warning)throw Error("Vérifie l’adresse de destination.");
+      const pts=[...liste.map(x=>x.point),lieu];
+      const url="https://router.project-osrm.org/table/v1/driving/"+pts.map(p=>p.lon+","+p.lat).join(";")+"?annotations=distance";
+      const rep=await fetch(url),data=await rep.json();
+      if(!rep.ok||!data.distances)throw Error("Comparaison routière indisponible.");
+      if(!actuel())throw Error("La fiche a changé. Relance la comparaison.");
+      const choix=duosFantasy(liste,data.distances,ctx.protege);
+      box.textContent=(choix.length?"Suggestions par deux à horaires identiques. Vérifie les places et l’accord de chacun.":"Aucun duo plus court à horaires identiques.")+note;
+      for(const x of choix){
+        const b=document.createElement("button");b.type="button";b.className="sig";b.style.cssText="width:100%;margin:6px 0;white-space:normal";
+        b.textContent="Appliquer · "+x.conducteur+" prend "+x.passager+" · "+x.gain.toFixed(1)+" km économisés A/R · détour "+x.detour.toFixed(1)+" km";
+        box.append(b);
+      }
+      if(choix.length>1){const tout=document.createElement("button");tout.type="button";tout.className="sig photo";tout.textContent="Appliquer tous les duos";box.append(tout);}
+      box.onclick=e=>{
+        const i=[...box.querySelectorAll("button")].indexOf(e.target);if(i<0)return;
+        if(!actuel()){box.textContent="Fiche modifiée. Relance la comparaison.";return;}
+        for(const x of choix[i]?[choix[i]]:choix){
+          if(ctx.evt)voitures[normName(x.passager)]=x.conducteur;
+          else{animTransports[normName(x.passager)]={mode:"avec",avec:x.conducteur,billet:null};animTransportDirty=true;}
+        }
+        kmCalc=null;$("kmBox").classList.add("hidden");renderPicked();box.textContent="Duo(s) proposé(s) dans la fiche. Vérifie le calcul puis enregistre.";
+        $("kmCalc").click();
+      };
+    }catch(err){box.textContent=err.message||"Comparaison impossible.";}
+    finally{btn.disabled=false;}
+  };
   async function kmRoute(pts) {
     const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${pts.map(p => p.lon + "," + p.lat).join(";")}?overview=false`);
     const j = await r.json(); if (!j.routes || !j.routes[0]) throw new Error("itinéraire introuvable");
@@ -8604,6 +8774,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     box.classList.remove("hidden");
   }
   function renderPicked() {
+    $("fkDuoBtn").classList.toggle("hidden",!peutConfirmerRemise()||picked.length<2);$("fkDuos").replaceChildren();
     renderPaie(); renderDriver(); renderAnimTransports(); syncHoraires(); renderEvtResume(); renderParkBox(); if (typeof planifierTrajets === "function") planifierTrajets();
     const conds = picked.filter(p => carDe(p.nom) === "conduit");
     const carSel = (p, i) => { const c = carDe(p.nom); return `<select class="car" data-car="${i}"><option value="conduit" ${c === "conduit" ? "selected" : ""}>🚗 conduit</option>${conds.filter(d => normName(d.nom) !== normName(p.nom)).map(d => `<option value="${esc(d.nom)}" ${normName(c) === normName(d.nom) ? "selected" : ""}>🧍 avec ${esc(d.nom)}</option>`).join("")}<option value="transport" ${c === "transport" ? "selected" : ""}>🚆 train / bus</option><option value="aucune" ${c === "aucune" ? "selected" : ""}>🚶 sans voiture</option></select>`; };
