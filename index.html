@@ -2135,7 +2135,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     <!-- Vue Mes animations -->
     <section id="viewMine" class="hidden">
       <button type="button" class="m-preview-exit hidden" id="memberPreviewExit" aria-label="Revenir en mode responsable">👑 Retour responsable</button>
-      <div class="mine-head" id="mineHead"></div><div id="offresHome" aria-live="polite"></div>
+      <div class="mine-head" id="mineHead"></div><div id="offresHome" aria-live="polite"></div><div id="painsAccueil"></div>
       <section id="fkStart" hidden aria-label="Accueil">
         <label for="fkRecherche">Accès rapide</label>
         <input type="search" id="fkRecherche" autocomplete="off" placeholder="Rechercher…">
@@ -2626,6 +2626,16 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
 <!-- ============ 🎪 ÉVÉNEMENTS (accès rapide aux outils) ============ -->
 <div id="clocheBg" class="sheet-bg hidden"><div class="sheet"><div class="grab"></div><h2>🔔 Mes notifications</h2><div id="clocheBody"></div>
   <div class="actions"><button type="button" class="btn primary" id="clocheClose">Fermer</button></div></div></div>
+<style>
+#painsDlg{width:min(94vw,540px);max-height:88dvh;overflow:auto;overscroll-behavior:contain;border:0;border-radius:22px;padding:18px;background:#fcfaff;color:#27203f;font:inherit}
+#painsDlg::backdrop{background:#21153799}
+#painsDlg .pains-row{display:grid;grid-template-columns:1fr 42px 62px 42px;align-items:center;gap:4px;padding:6px 0;border-bottom:1px solid #e7def4}
+#painsDlg .pains-row button{height:42px;border:0;background:#eee3ff;color:#6927b9;font-size:23px;border-radius:14px;touch-action:manipulation}
+#painsDlg .pains-row input{width:100%;padding:7px 0;text-align:center;font-size:16px}
+#painsDlg label[hidden],#painsDlg textarea[hidden]{display:none}
+#painsDlg p{overflow-wrap:anywhere}
+</style>
+<dialog id="painsDlg" aria-labelledby="painsTitre"><button class="sig" type="button" id="painsClose" style="float:right">Fermer</button><h2>🥪 Petits pains mous</h2><b id="painsTitre"></b><div id="painsBody"></div></dialog>
 <div id="evtsBg" class="sheet-bg hidden"><div class="sheet"><div class="grab"></div><h2>🎪 Événements</h2><div id="evtsOnglets" class="fk-evts-tabs" role="group" aria-label="Période des événements"><button type="button" data-evts-periode="avenir" aria-pressed="true">À venir</button><button type="button" data-evts-periode="passes" aria-pressed="false">Événements passés</button></div><input id="fkTrouverEvt" type="search" aria-label="Filtrer les événements" placeholder="Nom ou date de l’événement" style="margin:12px 0"><div id="evtsBody"></div>
   <div class="actions"><button type="button" class="btn primary" id="evtsClose">Fermer</button></div></div></div>
 <!-- ============ 📣 INFORMATIONS IMPORTANTES DE L'ÉQUIPE ============ -->
@@ -4528,7 +4538,102 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     };
   }
 
-  function renderMine() { lireOffres(); renderMine0(); renderRemisesJordan(); renderPhotosJordan(); renderInd(); renderMesCostumes(); renderMesGains();
+  const painsNoms=["Jambon","Fromage","Poulet curry","Salade végé","Américain","Thon mayo","Autres"];
+  const painsSomme=q=>(q||[]).reduce((a,b)=>a+b,0);
+  const painsDetail=(q,note)=>q.map((n,i)=>n?n+" × "+painsNoms[i]+(i===6?" ("+note+")":""):"").filter(Boolean).join(" · ")||"Aucun petit pain";
+  function painsAcces(e){
+    return !DEMO&&!apercuMembre&&e?.type_evenement==="evenement"&&!estHors(e)&&!estNM(e)&&e.statut!=="annule"&&(peutConfirmerRemise()||anims(e).some(n=>estMoi(n)));
+  }
+  function painsAccueil(){
+    const liste=events.filter(e=>painsAcces(e)&&e.date>=todayISO()&&e.statut!=="termine").sort((a,b)=>a.date.localeCompare(b.date));
+    const zone=$("painsAccueil"),ouvert=zone.querySelector("details")?.open;
+    zone.innerHTML=liste.length?'<details class="simple-group" '+(ouvert?"open":"")+'><summary>🥪 Mes petits pains · événements</summary>'+liste.map(e=>'<button type="button" class="sig photo" style="width:100%;margin:5px 0;white-space:normal" data-pains="'+esc(e.id)+'">'+esc(e.titre||"Événement")+' · '+esc(fmtLong(e.date))+'</button>').join("")+'</details>':"";
+  }
+  function bilanPains(liste){
+    const valides=liste.filter(x=>x.actif&&x.q),attente=liste.filter(x=>x.actif&&!x.q),retires=liste.filter(x=>!x.actif);
+    const totaux=painsNoms.map((_,i)=>valides.reduce((s,x)=>s+x.q[i],0));
+    const resume=totaux.map((n,i)=>n?n+" × "+painsNoms[i]:"").filter(Boolean);
+    const autres=valides.filter(x=>x.q[6]).map(x=>x.q[6]+" × "+x.autre);
+    return {valides,attente,retires,totaux,resume,autres};
+  }
+  let painsSeq=0;
+  const painsDlg=$("painsDlg");
+  painsDlg.onclose=()=>{++painsSeq;$("painsBody").replaceChildren();};
+  $("painsClose").onclick=()=>painsDlg.close();
+  document.addEventListener("click",event=>{
+    const b=event.target.closest("[data-pains]");if(!b)return;
+    const ev=events.find(e=>String(e.id)===b.dataset.pains);
+    if(!painsAcces(ev))return;
+    if(!painsDlg.open)painsDlg.showModal();
+    $("painsTitre").textContent=ev.titre+" · "+fmtLong(ev.date);
+    painsAction(ev);
+  });
+  async function painsAction(ev,action="lire",quantites=null,precision_autre=""){
+    const seq=++painsSeq,zone=$("painsBody"),uid=currentUser?.id;
+    const valide=()=>seq===painsSeq&&uid===currentUser?.id&&painsDlg.open&&!apercuMembre;
+    if(action==="lire")zone.textContent="Chargement…";
+    zone.inert=true;
+    try{
+      const {data,error}=await sb.rpc("fk_petits_pains",{eid:ev.id,action,quantites,precision_autre});
+      if(!valide())return;
+      if(error)throw error;
+      afficherPains(ev,data,zone,action);
+    }catch(err){
+      if(!valide())return;
+      if(action==="lire")zone.textContent=err.message;
+      else zone.querySelector("[data-info]").textContent="⚠️ "+err.message+" · Rouvre la commande pour vérifier.";
+    }finally{if(valide())zone.inert=false;}
+  }
+  function afficherPains(ev,d,zone,action){
+    const q=d.q||painsNoms.map(()=>0);
+    zone.innerHTML='<p data-info role="status">'+(action==="commander"?"✅ Commande enregistrée. ":"")+(d.ferme?"Commandes clôturées.":d.q?"Tu peux modifier ta réponse.":"Indique le nombre de petits pains mous par garniture.")+'</p>'+
+      (d.ferme?'<p>'+esc(d.q?painsDetail(q,d.autre):"Aucune réponse enregistrée.")+'</p>':
+      '<form><fieldset style="border:0;padding:0;margin:0"><legend><b>Ma commande</b></legend>'+painsNoms.map((nom,i)=>'<div class="pains-row"><label for="pain'+i+'">'+nom+'</label><button type="button" data-pas="-1" aria-label="Retirer un · '+nom+'">−</button><input id="pain'+i+'" type="number" inputmode="numeric" min="0" max="999" required step="1" value="'+q[i]+'"><button type="button" data-pas="1" aria-label="Ajouter un · '+nom+'">+</button></div>').join("")+
+      '<label data-precision>Autres garnitures et quantités<input type="text" maxlength="240" placeholder="Ex. 2 salami, 1 poulet nature"></label></fieldset><button type="submit" class="btn primary" style="width:100%;margin:10px 0"></button></form>');
+    const form=zone.querySelector("form");
+    if(form){
+      const champs=[...form.querySelectorAll("input[type=number]")],note=form.querySelector("input[type=text]"),save=form.querySelector("button[type=submit]");
+      note.value=d.autre||"";
+      const lire=()=>champs.map(x=>Number(x.value));
+      function maj(){
+        const valeurs=lire(),total=painsSomme(valeurs);
+        note.required=valeurs[6]>0;note.parentElement.hidden=!note.required;
+        save.textContent=total?(d.q?"Modifier":"Enregistrer")+" · "+total+" petit"+(total>1?"s pains":" pain"):"Je ne commande rien";
+      }
+      form.oninput=maj;maj();
+      form.onclick=e=>{
+        const pas=e.target.dataset.pas;if(!pas)return;
+        const champ=e.target.parentElement.querySelector("input");
+        champ.value=Math.min(999,Math.max(0,Number(champ.value)+Number(pas)));maj();
+      };
+      form.onsubmit=e=>{
+        e.preventDefault();
+        if(note.required&&!note.value.trim()){note.focus();return;}
+        if(!painsSomme(lire())&&painsSomme(d.q)&&!confirm("Remplacer ta commande par zéro petit pain ?"))return;
+        painsAction(ev,"commander",lire(),note.value.trim());
+      };
+    }
+    if(!d.admin)return;
+    const {valides,attente,retires,totaux,resume,autres}=bilanPains(d.liste||[]);
+    const commande=["Petits pains mous · "+ev.titre+" · "+fmtLong(ev.date),...resume,...(autres.length?["Détail des autres garnitures",...autres]:[]),"Total · "+painsSomme(totaux)].join("\n");
+    const recap=document.createElement("section");recap.className="panel";
+    recap.innerHTML='<h3>🥪 Total équipe · '+painsSomme(totaux)+'</h3>'+painsNoms.map((n,i)=>'<div class="gains-l"><span>'+n+'</span><b>'+totaux[i]+'</b></div>').join("")+
+      autres.map(t=>'<p>'+esc(t)+'</p>').join("")+
+      '<p><b>En attente ('+attente.length+')</b> · '+esc(attente.map(x=>x.nom).join(", ")||"Personne")+'</p><details><summary>Réponses ('+valides.length+')</summary>'+valides.map(x=>'<p><b>'+esc(x.nom)+'</b> · '+esc(painsDetail(x.q,x.autre))+'</p>').join("")+'</details>'+
+      (retires.length?'<p>Hors équipe, exclus du total · '+esc(retires.map(x=>x.nom).join(", "))+'</p>':"")+
+      '<div class="after-btns"><button class="sig" data-copy>📋 Copier la commande</button><button class="sig" data-refresh>Actualiser</button></div><textarea hidden readonly></textarea>';
+    zone.append(recap);
+    recap.querySelector("[data-copy]").onclick=async e=>{
+      try{await navigator.clipboard.writeText(commande);e.target.textContent="✅ Commande copiée";}
+      catch{const t=recap.querySelector("textarea");t.hidden=false;t.value=commande;t.select();}
+    };
+    recap.querySelector("[data-refresh]").onclick=()=>painsAction(ev);
+    if(ev.date>=todayISO()&&ev.statut!=="termine"){
+      const btn=document.createElement("button");btn.className="sig photo";btn.textContent=d.ferme?"Rouvrir les commandes":"Clôturer les commandes";
+      btn.onclick=()=>{if(confirm(btn.textContent+" pour cet événement ?"))painsAction(ev,d.ferme?"ouvrir":"fermer");};recap.append(btn);
+    }
+  }
+  function renderMine() { painsAccueil(); lireOffres(); renderMine0(); renderRemisesJordan(); renderPhotosJordan(); renderInd(); renderMesCostumes(); renderMesGains();
     const me = myMember() || (DEMO && members.find(m => normName(m.prenom) === normName(demoMe)));
     if (document.activeElement !== $("myAddr")) $("myAddr").value = (me && me.adresse) || ""; }
   function renderMine0() {
@@ -6997,6 +7102,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         <div class="time">${ev.heure_debut ? hhmm(ev.heure_debut) + (ev.heure_fin ? " – " + hhmm(ev.heure_fin) : "") : "Toute la journée"}</div>
         <div class="hint" style="text-transform:capitalize;margin:0">${esc(fmtLong(ev.date))}</div>${cd ? `<span class="cd">${cd}</span>` : ""}</div>
       <button type="button" class="sig" style="width:100%;margin:8px 0;min-height:44px" data-fk-musique>🎵 Musiques de la prestation</button>
+      ${painsAcces(ev)?'<button type="button" class="sig photo" data-pains="'+esc(ev.id)+'" style="width:100%">🥪 Petits pains</button>':""}
       ${missionHtml}
       ${fkMontageEligible(ev)?`<button type="button" class="btn primary" data-fk-montage="${esc(ev.id)}" style="width:100%;margin:8px 0">🛠️ Tâches de montage de l’équipe</button>`:""}
       ${fkRetourEligible(ev)?`<button type="button" class="btn ghost" data-fk-retour="${esc(ev.id)}" style="width:100%;margin:6px 0">📝 Signalement matériel / bilan interne</button>`:""}
@@ -9924,7 +10030,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         ${peutConfirmerRemise()?'<button type="button" class="btn primary" data-qt="bilan" data-id="'+esc(e.id)+'">💰 Comptes et bilan</button>':grille(e,["bilan"])}
         ${isResp()?'<div class="fk-actions"><button type="button" class="sig" data-qt="achat" data-id="'+esc(e.id)+'">🧾 Ajouter un achat</button>'+(peutConfirmerRemise()?'<button type="button" class="sig" data-qt="paiekm" data-id="'+esc(e.id)+'">🚗 Déplacements et paie</button>':"")+'</div>':""}
       </div>
-      ${grille(e,fini?["resa","livre","caisse"]:["resa","prep","caisse"])}
+      ${painsAcces(e)?'<button type="button" class="sig photo" style="width:100%;margin-top:8px" data-pains="'+esc(e.id)+'">🥪 Petits pains · commandes</button>':""}
+        ${grille(e,fini?["resa","livre","caisse"]:["resa","prep","caisse"])}
       ${[["prep","Préparation",fini?["fiche","prep","montage","der"]:["fiche","montage","der"]],["jour","Jour J",["tourn","borne",...(fini?[]:["livre"])]],["apres","Après l’événement",["retours","dup"]]].map(([k,t,noms])=>`<details class="fk-etape" data-etape="${k}" ${ouvertes.has(String(e.id)+"/"+k)?"open":""}><summary>${t}<small>${noms.map(n=>outils[n][1]).join(" · ")}</small></summary>${grille(e,noms)}</details>`).join("")}</div>`;
     }).join("")
       : `<p class="hint">${filtreEvt?"Aucun résultat dans cette période.":evtsPeriode==="passes"?"Aucun événement passé dans l’agenda.":"Aucun événement à venir dans l’agenda."}</p>`;
@@ -19052,6 +19159,7 @@ async function integrerBonus(btn){
     }
   }
   function showLogin() {
+    if(painsDlg.open)painsDlg.close();$("painsAccueil").replaceChildren();
     ++offreSeq;++offreFormSeq;offreCache="";$("offresHome").replaceChildren();$("offresForm").replaceChildren();$("offresForm").onclick=null;
     fkParcours.length=0;fkRetourDisponible();
     ++fkSeqDevisAccueil;fkDevisAccueil.clear();
