@@ -1,0 +1,175 @@
+CREATE OR REPLACE FUNCTION fk_offres.suivant(c uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare f fk_offres.files; m public.equipe; u uuid; chef uuid; libres int; actifs int;
+begin
+ select uid into chef from fk_offres.chef;
+ select * into f from fk_offres.files where id=c and etat='ouverte' for update;
+ if not found then return;end if;
+ select count(*) into actifs from fk_offres.tours where file_id=c and etat in ('attente','question');
+ select least(f.places-(select count(*) from fk_offres.tours where file_id=c and etat='acceptée'),f.capacite-(select count(*) from unnest(string_to_array(e.animateurs,',')) a where lower(trim(trim(trailing ')' from split_part(a,'(',2))))=lower(f.role))) into libres from public.evenements e where e.id=f.ev;
+ if not fk_offres.valide(f) or libres<actifs then
+ update fk_offres.tours set etat='arrêtée' where file_id=c and etat in ('attente','question');
+ update fk_offres.files set etat='arrêtée' where id=c;
+ perform fk_offres.message(chef,'Fiche modifiée ou rôle déjà occupé. Vérifie la prestation.');return;
+ end if;
+ while actifs<libres and f.pos<=cardinality(f.ordre) loop
+ select * into m from public.equipe where id=f.ordre[f.pos];
+ if fk_offres.blocage(f,m) is null then
+ select id into u from auth.users where lower(email)=lower(m.email) and email_confirmed_at is not null and deleted_at is null;
+ 
+ insert into fk_offres.tours(file_id,membre,uid) values(c,m.id,u);
+ perform fk_offres.message(u,'Jordan te propose une prestation. Consulte ton accueil pour répondre.');actifs:=actifs+1;
+ end if;
+ f.pos:=f.pos+1;
+ end loop;
+ update fk_offres.files set pos=f.pos where id=c;
+ if actifs>0 then return;end if;
+ if exists(select from fk_offres.tours where file_id=c and etat='acceptée') then
+ update fk_offres.files set etat='partielle' where id=c;
+ perform fk_offres.message(chef,'Liste épuisée, poste à compléter pour '||f.role||' le '||to_char(f.jour,'DD/MM')||'.');return;
+ end if;
+ update fk_offres.files set etat='sans attribution' where id=c;
+ perform fk_offres.message(chef,'Aucune attribution pour '||f.role||' le '||to_char(f.jour,'DD/MM')||'.');
+end $function$
+;
+CREATE OR REPLACE FUNCTION fk_offres.horloge()
+ RETURNS void
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare f fk_offres.files;t fk_offres.tours;
+begin
+ for f in select * from fk_offres.files where etat='ouverte' for update skip locked loop
+ for t in select * from fk_offres.tours where file_id=f.id and etat in ('attente','question') for update loop
+ if not fk_offres.valide(f) then
+ update fk_offres.tours set etat='arrêtée' where id=t.id;
+
+ elsif t.etat='attente' then
+ if t.debut<=now()-interval '24 hours' then
+ update fk_offres.tours set etat='expirée' where id=t.id;
+ perform fk_offres.message((select uid from fk_offres.chef),'Délai expiré sans réponse pour '||f.role||' le '||to_char(f.jour,'DD/MM')||'.');
+
+
+ elsif not t.rappel and t.debut<=now()-interval '12 hours' then
+ perform fk_offres.message(t.uid,'Petit rappel, une prestation attend ta réponse sur ton accueil.');
+ update fk_offres.tours set rappel=true where id=t.id;
+ end if;
+ end if;
+ end loop;
+ perform fk_offres.suivant(f.id);
+ end loop;
+end $function$
+;
+CREATE OR REPLACE FUNCTION public.fk_offre_animation(op text, p jsonb DEFAULT '{}'::jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare u uuid:=auth.uid(); chef uuid; admin boolean; f fk_offres.files;t fk_offres.tours;m public.equipe;e public.evenements;
+texte text:=trim(p->>'texte');ordre uuid[];rol text:=trim(p->>'role');c uuid; info jsonb;
+begin
+ select uid into chef from fk_offres.chef;
+ admin:=coalesce(u=chef,false);
+ if u is null or not exists(select from public.equipe a join auth.users b on lower(b.email)=lower(a.email) where b.id=u and b.deleted_at is null and (not admin or a.responsable)) then raise exception 'Accès refusé';end if;
+ if op in ('profil','sauver_profil') and admin then
+ select * into m from public.equipe where id=(p->>'membre')::uuid;
+ if not found then raise exception 'Membre introuvable';end if;
+ if op='sauver_profil' then
+ if jsonb_typeof(p->'personnages') is distinct from 'array' or not (p ? 'voiture') then raise exception 'Profil incomplet';end if;
+ insert into fk_offres.profils(membre,voiture,personnages) values(m.id,(p->>'voiture')::boolean,array(select distinct trim(x) from jsonb_array_elements_text(p->'personnages') x where trim(x)<>'' order by 1))
+ on conflict(membre) do update set voiture=excluded.voiture,personnages=excluded.personnages;
+ end if;
+ return jsonb_build_object('annuel',fk_offres.bilan_annuel(m),'profil',(select to_jsonb(pr) from fk_offres.profils pr where pr.membre=m.id));
+ end if;
+ if admin and op in ('brouillon','effacer_brouillon') then
+ perform 1 from public.evenements where id=(p->>'ev')::uuid for update;
+ if not found then raise exception 'Fiche introuvable'; end if;
+ if op='effacer_brouillon' then
+ delete from fk_offres.brouillons where ev=(p->>'ev')::uuid and contenu->>'envoi'=p->>'envoi';
+ elsif not exists(select from fk_offres.files x where x.envoi=(p->>'envoi')::uuid) then
+ insert into fk_offres.brouillons(ev,contenu) values((p->>'ev')::uuid,p) on conflict(ev) do update set contenu=excluded.contenu;
+ end if;
+ return 'true';
+ end if;
+ if op='liste' then
+ if admin then
+ return jsonb_build_object('chef',true,'brouillon',(select contenu from fk_offres.brouillons where ev=(p->>'fiche')::uuid),'files',coalesce((select jsonb_agg(jsonb_build_object('id',a.id,'ev',a.ev,'role',a.role,'jour',a.jour,'etat',a.etat,'ordre',a.ordre,'pos',a.pos,'places',a.places,'tours',(select jsonb_agg(jsonb_build_object('id',b.id,'membre',b.membre,'etat',b.etat,'fil',b.fil,'limite',b.debut+interval '24 hours') order by b.cree) from fk_offres.tours b where b.file_id=a.id)) order by a.jour) from fk_offres.files a where case when nullif(p->>'fiche','') is not null then a.ev=(p->>'fiche')::uuid else (a.etat='ouverte' or a.jour>=current_date-30) end),'[]'));
+ end if;
+ return jsonb_build_object('chef',false,'files',coalesce((select jsonb_agg(jsonb_build_object('id',b.id,'role',a.role,'jour',a.jour,'h',a.h,'fin',a.fin,'lieu',a.lieu,'formule',case a.genre when 'evenement' then 'Événement' when 'contrat_pro' then 'Contrat pro' else a.formule end,'prix',a.prix,'etat',b.etat,'fil',b.fil,'limite',b.debut+interval '24 hours') order by a.jour) from fk_offres.tours b join fk_offres.files a on a.id=b.file_id where b.uid=u and a.etat='ouverte' and fk_offres.valide(a) and (b.etat='question' or b.etat='attente' and b.debut>now()-interval '24 hours')),'[]'));
+ end if;
+ if op in ('choix','lancer','priorites') and admin then
+ select * into e from public.evenements where id=(p->>'ev')::uuid and type_evenement in ('animation','evenement','contrat_pro') and coalesce(theme_app,'')<>'nuit' and concat(titre,' ',theme)!~* 'nuit\s*magique' and statut in ('confirme','en_attente') for update;
+ if not found or e.date is null then raise exception 'Enregistre la date de la prestation.';end if;
+ if op='lancer' and p->>'envoi' is not null then
+ select jsonb_build_object('id',x.id,'etat',x.etat,'membre',(select b.membre from fk_offres.tours b where b.file_id=x.id order by array_position(x.ordre,b.membre) limit 1)) into info from fk_offres.files x where x.envoi=(p->>'envoi')::uuid and x.ev=e.id;
+ if found then return info;end if;
+ end if;
+ f.ev:=e.id;f.jour:=e.date;f.h:=e.heure_debut;f.fin:=e.heure_fin;f.formule:=e.theme;f.role:=rol; f.genre:=e.type_evenement;
+
+ if op='choix' then
+ return jsonb_build_object('prefs',coalesce((select jsonb_object_agg(a.role,a.ordre) from fk_offres.prefs a),'{}'),'membres',(select jsonb_agg(jsonb_build_object('id',a.id,'nom',a.prenom,'annuel',fk_offres.bilan_annuel(a),'profil',(select to_jsonb(pr) from fk_offres.profils pr where pr.membre=a.id),'bloc',fk_offres.blocage(f,a),'incertain',exists(select from public.evenements v where v.date=f.jour and v.id<>f.ev and v.statut<>'annule' and (f.h is null or f.fin is null or v.heure_debut is null or v.heure_fin is null) and exists(select from unnest(string_to_array(v.animateurs,',')) z where lower(trim(split_part(z,'(',1)))=lower(trim(a.prenom)))),'propositions',(select count(*) from fk_offres.tours b where b.membre=a.id and extract(year from b.cree at time zone 'Europe/Brussels')=extract(year from now() at time zone 'Europe/Brussels')),'premier',(select count(*) from fk_offres.files b where b.ordre[1]=a.id and extract(year from b.cree at time zone 'Europe/Brussels')=extract(year from now() at time zone 'Europe/Brussels'))) order by a.prenom) from public.equipe a where lower(a.email)<>(select lower(email) from auth.users where id=chef)));
+ end if;
+ select array_agg(v::uuid order by n) into ordre from jsonb_array_elements_text(p->'ordre') with ordinality as x(v,n);
+ if coalesce(rol,'')='' or length(rol)>80 or rol like '%,%' or coalesce(cardinality(ordre),0)=0 or cardinality(ordre)<>(select count(distinct a.id) from public.equipe a where a.id=any(ordre) and lower(a.email)<>(select lower(email) from auth.users where id=chef)) then raise exception 'Vérifie le rôle et la sélection.';end if;
+ if op='priorites' then insert into fk_offres.prefs values(lower(rol),ordre) on conflict(role) do update set ordre=excluded.ordre;return 'true';end if;
+ f.places:=case when f.genre='evenement' then coalesce((p->>'places')::int,1) else 1 end;
+ if f.places<1 or f.places>cardinality(ordre) or rol~'[()]' then raise exception 'Vérifie le rôle et le nombre de candidats.';end if;
+ f.capacite:=f.places;
+ if f.genre='evenement' then
+ select f.places+count(*) into f.capacite from unnest(string_to_array(e.animateurs,',')) a where lower(trim(trim(trailing ')' from split_part(a,'(',2))))=lower(rol);
+ end if;
+ if exists(select from fk_offres.files x where x.ev=e.id and lower(x.role)=lower(rol) and x.etat='ouverte') then raise exception 'Une proposition est déjà en cours pour ce poste.';end if;
+ if not fk_offres.valide(f) or f.jour is distinct from (p->>'jour')::date or f.h is distinct from nullif(p->>'h','')::time then raise exception 'Rôle déjà pris, date passée ou horaires à vérifier.';end if;
+ if exists(select from public.equipe a where a.id=any(ordre) and fk_offres.blocage(f,a) is not null) then raise exception 'Une disponibilité a changé. Vérifie ton ordre.';end if;
+ if coalesce(trim(p->>'lieu'),'')='' or length(p->>'lieu')>100 or (p->>'prix')::numeric<0 then raise exception 'Vérifie la commune et le tarif.';end if;
+ insert into fk_offres.files(ev,role,ordre,jour,h,fin,lieu,formule,prix,genre,places,capacite,envoi) values(e.id,rol,ordre,f.jour,f.h,f.fin,trim(p->>'lieu'),f.formule,(p->>'prix')::numeric,f.genre,f.places,f.capacite,(p->>'envoi')::uuid) returning id into c;
+ perform fk_offres.suivant(c);
+ delete from fk_offres.brouillons where ev=e.id and contenu->>'envoi'=p->>'envoi';
+ return (select jsonb_build_object('id',x.id,'etat',x.etat,'membre',(select b.membre from fk_offres.tours b where b.file_id=x.id order by array_position(x.ordre,b.membre) limit 1)) from fk_offres.files x where x.id=c);
+ end if;
+ if admin and op='stop' then
+ update fk_offres.files set etat='arrêtée' where id=(p->>'id')::uuid and etat='ouverte';
+ update fk_offres.tours set etat='arrêtée' where file_id=(p->>'id')::uuid and etat in ('attente','question');return 'true';
+ end if;
+ select a.file_id into c from fk_offres.tours a where a.id=(p->>'id')::uuid and (a.uid=u or admin);
+ select * into f from fk_offres.files where id=c and etat='ouverte' for update;
+ if not found then raise exception 'Proposition terminée.';end if;
+ select * into t from fk_offres.tours where file_id=c and id=(p->>'id')::uuid and etat in ('question','attente') for update;
+ if not found or (t.etat='attente' and t.debut<=now()-interval '24 hours') then raise exception 'Proposition terminée.';end if;
+ if op='decliner' and u=t.uid then
+ update fk_offres.tours set etat='déclinée' where id=t.id;
+
+ perform fk_offres.message(chef,'Une prestation a été déclinée. Consulte ton accueil.');
+ perform fk_offres.suivant(c);return 'true';
+ end if;
+ if not fk_offres.valide(f) then raise exception 'Prestation indisponible.';end if;
+ if (op='question' and u=t.uid) or (op='repondre' and admin and t.etat='question') then
+ if coalesce(texte,'')='' or length(texte)>1500 then raise exception 'Message requis, 1 500 caractères maximum.';end if;
+ update fk_offres.tours set etat=case when admin then 'attente' else 'question' end,debut=now(),rappel=false,fil=fil||jsonb_build_array(jsonb_build_object('jordan',admin,'texte',texte)) where id=t.id;
+ perform fk_offres.message(case when admin then t.uid else chef end,case when admin then 'Jordan a répondu à ta question.' else 'Une question attend ta réponse.' end);return 'true';
+ end if;
+ if op='accepter' and u=t.uid then
+ select * into m from public.equipe where id=t.membre and lower(email)=lower(auth.jwt()->>'email') for update;
+ if not found then raise exception 'Compte à vérifier.';end if;
+ perform 1 from public.evenements where id=f.ev for update;
+ if not fk_offres.valide(f) or fk_offres.blocage(f,m) is not null then raise exception 'Horaire ou disponibilité à vérifier avec Jordan.';end if;
+ update public.evenements set animateurs=concat_ws(', ',nullif(trim(animateurs),''),m.prenom||' ('||f.role||')') where id=f.ev;
+ insert into public.paies(evenement_id,prenom,prestation,deplacement)
+ select f.ev,m.prenom,coalesce(f.prix,0),0 where not exists(select from public.paies a where a.evenement_id=f.ev and lower(a.prenom)=lower(m.prenom));
+ update fk_offres.tours set etat='acceptée' where id=t.id;
+ if (select count(*) from fk_offres.tours where file_id=c and etat='acceptée')>=f.places or not fk_offres.valide(f) then
+ update fk_offres.tours set etat='arrêtée' where file_id=c and etat in ('attente','question');
+ update fk_offres.files set etat='attribuée' where id=c;
+ else
+
+ perform fk_offres.suivant(c);
+ end if;
+ perform fk_offres.message(chef,m.prenom||' accepte '||f.role||' le '||to_char(f.jour,'DD/MM')||'.');return 'true';
+ end if;
+ raise exception 'Action non disponible.';
+end $function$
+;
