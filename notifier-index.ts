@@ -351,7 +351,7 @@ async function envoyerPush(email, payload, options = {}) {
       await webpush.sendNotification(
         { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
         JSON.stringify(payload),
-        { TTL: 60 * 60 * 24 },
+        { TTL: options.ttl ?? 60 * 60 * 24 },
       );
       n++;
     } catch (e) {
@@ -2841,6 +2841,20 @@ Deno.serve(async (req) => {
       // 📜 Devis envoyés sans réponse : un avis à 3 jours puis à 5 jours.
       try { resultats.push(...(await rappelsDevisClients(equipe))); }
       catch (err) { console.error("Rappels devis clients", err); }
+      // Les rappels repas sont déjà dans la cloche. Une seule prise par notification.
+      if (PUSH_OK) {
+        try {
+          const {data,error}=await sb.rpc("fk_prendre_push_repas");
+          if(error) throw error;
+          for(const a of data||[]) {
+            try {
+              await envoyerPush(a.email,{title:a.titre,body:a.message,
+                url:"./index.html?vue=repas&ev="+encodeURIComponent(a.ev),tag:"repas-"+a.ev},
+                {dejaEnCloche:true,categorie:"rappels",ttl:3600});
+            } catch { console.error("Échec du rappel repas"); }
+          }
+        } catch { console.error("Rappels repas indisponibles"); }
+      }
       // 🗳️ Rappels de sondages : J-7, J-2, J-1 et H-4.
       // Les notifications de la cloche peuvent avoir été créées par Cron ;
       // un petit registre SQL permet d'envoyer les pushs sans doublon.
