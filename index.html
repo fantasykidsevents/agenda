@@ -4453,23 +4453,25 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       const cle=who+JSON.stringify(data);
       if(!force&&cle===offreCache)return;
       offreCache=cle;
-      const actif=[],passe=[];
+      const actif=[],questions=[];
       for(const f of data.files){
         const titre='<b>'+esc(offreRole(f.role))+' · '+esc(fmtLong(f.jour))+'</b>';
         if(data.chef){
-          const tours=f.tours||[],t=tours.at(-1),ev=events.find(e=>String(e.id)===f.ev);
+          if(f.etat!=="ouverte")continue;
+          const tours=f.tours||[],ev=events.find(e=>String(e.id)===f.ev);
           const groupe='<p>'+titre+' · '+esc(ev?.theme||"")+' · '+esc(f.etat)+(f.places>1?' · '+tours.filter(x=>x.etat==='acceptée').length+'/'+f.places+' places attribuées':'')+'</p>'+
             '<details><summary>Ordre privé et réponses</summary>'+f.ordre.map((id,i)=>{
               const a=tours.find(x=>x.membre===id);
-              return '<p>'+(i+1)+'. '+esc(offreNom(id))+' · '+esc(a?.etat||(i+1<f.pos?"indisponible":"non sollicité"))+'</p>'+(a&&(f.etat==="ouverte"?!["attente","question"].includes(a.etat):a!==t)?offreFil(a):"");
+              return '<p>'+(i+1)+'. '+esc(offreNom(id))+' · '+esc(a?.etat||(i+1<f.pos?"indisponible":"non sollicité"))+'</p>'+(a&&!["attente","question"].includes(a.etat)?offreFil(a):"");
             }).join("")+'</details>';
-          if(f.etat!=="ouverte"){passe.push(groupe+(t?offreFil(t):""));continue;}
-          actif.push('<div class="mine-head">'+groupe+tours.filter(t=>["attente","question"].includes(t.etat)).map(t=>'<p>'+esc(offreNom(t.membre))+' · '+esc(offreDelai(t))+'</p>'+offreFil(t)+(t.etat==="question"?offreBtn("repondre",t.id,"💬 Répondre et reprendre"):"")).join("")+offreBtn("stop",f.id,"Arrêter")+'</div>');
+          (tours.some(t=>t.etat==="question")?questions:actif).push('<div class="mine-head">'+groupe+tours.filter(t=>["attente","question"].includes(t.etat)).map(t=>'<p>'+esc(offreNom(t.membre))+' · '+esc(offreDelai(t))+'</p>'+offreFil(t)+(t.etat==="question"?offreBtn("repondre",t.id,"💬 Répondre et reprendre"):"")).join("")+offreBtn("stop",f.id,"Arrêter")+'</div>');
         }else{
           actif.push('<div class="mine-head"><h3>✨ Jordan te propose une prestation</h3>'+titre+'<p>'+esc(horaireOffre(f.h,f.fin))+' · '+esc(f.lieu)+' · '+esc(f.formule||"Animation")+'</p><p>'+(f.prix==null?"Tarif à préciser":euro(f.prix)+" hors déplacement")+'</p>'+offreFil(f)+'<p class="hint">'+esc(offreDelai(f))+'</p><div class="after-btns">'+offreBtn("accepter",f.id,"✅ J’accepte")+offreBtn("decliner",f.id,"Je décline")+offreBtn("question",f.id,"💬 J’ai une question")+'</div></div>');
         }
       }
-      box.innerHTML=(actif.length&&data.chef?'<h3>📩 Propositions en cours ('+actif.length+')</h3>':"")+actif.join("")+(passe.length?'<details class="simple-group"><summary>Propositions terminées ('+passe.length+')</summary>'+passe.join("")+'</details>':"");
+      const ouvert=box.querySelector("[data-offres-actives]")?.open;
+      box.innerHTML=!data.chef?actif.join(""):questions.join("")+(actif.length?
+        '<details class="simple-group" data-offres-actives '+(ouvert?"open":"")+'><summary>📩 Propositions en cours ('+actif.length+')</summary>'+actif.join("")+'</details>':"");
     }catch(err){if(seq===offreSeq){offreCache="";box.innerHTML='<button class="sig" type="button" data-offre-op="retry">Propositions indisponibles · Réessayer</button>';}}
   }
   $("offresHome").onclick=async ev=>{
