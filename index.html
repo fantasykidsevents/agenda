@@ -4431,6 +4431,10 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   }
   let offreSeq=0,offreFormSeq=0,offreCache="";
   function offreNom(id){return members.find(x=>String(x.id)===id)?.prenom||"Membre";}
+  function horaireOffre(h,fin){
+    const a=(h||"").slice(0,5),b=(fin||"").slice(0,5);
+    return a&&b?a+" – "+b:a?"Début à "+a:b?"Fin à "+b:"Horaire à préciser";
+  }
   function offreRole(r){return r==="acc"?"Accompagnement":r;}
   function offreBtn(op,id,txt){return '<button type="button" class="sig photo" data-offre-op="'+op+'" data-offre-id="'+esc(id)+'">'+txt+'</button>';}
   function offreFil(t){
@@ -4453,7 +4457,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         const titre='<b>'+esc(offreRole(f.role))+' · '+esc(fmtLong(f.jour))+'</b>';
         if(data.chef){
           const tours=f.tours||[],t=tours.at(-1),ev=events.find(e=>String(e.id)===f.ev);
-          const groupe='<p>'+titre+' · '+esc(ev?.theme||"")+' · '+esc(f.etat)+'</p>'+
+          const groupe='<p>'+titre+' · '+esc(ev?.theme||"")+' · '+esc(f.etat)+(f.places>1?' · '+tours.filter(x=>x.etat==='acceptée').length+'/'+f.places+' places attribuées':'')+'</p>'+
             '<details><summary>Ordre privé et réponses</summary>'+f.ordre.map((id,i)=>{
               const a=tours.find(x=>x.membre===id);
               return '<p>'+(i+1)+'. '+esc(offreNom(id))+' · '+esc(a?.etat||(i+1<f.pos?"indisponible":"non sollicité"))+'</p>'+(a&&a!==t?offreFil(a):"");
@@ -4461,7 +4465,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
           if(f.etat!=="ouverte"){passe.push(groupe+(t?offreFil(t):""));continue;}
           actif.push('<div class="mine-head">'+groupe+(t?'<p>'+esc(offreNom(t.membre))+' · '+esc(offreDelai(t))+'</p>'+offreFil(t)+(t.etat==="question"?offreBtn("repondre",t.id,"💬 Répondre et reprendre"):""):"")+offreBtn("stop",f.id,"Arrêter")+'</div>');
         }else{
-          actif.push('<div class="mine-head"><h3>✨ Jordan te propose une prestation</h3>'+titre+'<p>'+esc(f.h.slice(0,5))+' – '+esc(f.fin.slice(0,5))+' · '+esc(f.lieu)+' · '+esc(f.formule||"Animation")+'</p><p>'+(f.prix==null?"Tarif à préciser":euro(f.prix)+" hors déplacement")+'</p>'+offreFil(f)+'<p class="hint">'+esc(offreDelai(f))+'</p><div class="after-btns">'+offreBtn("accepter",f.id,"✅ J’accepte")+offreBtn("decliner",f.id,"Je décline")+offreBtn("question",f.id,"💬 J’ai une question")+'</div></div>');
+          actif.push('<div class="mine-head"><h3>✨ Jordan te propose une prestation</h3>'+titre+'<p>'+esc(horaireOffre(f.h,f.fin))+' · '+esc(f.lieu)+' · '+esc(f.formule||"Animation")+'</p><p>'+(f.prix==null?"Tarif à préciser":euro(f.prix)+" hors déplacement")+'</p>'+offreFil(f)+'<p class="hint">'+esc(offreDelai(f))+'</p><div class="after-btns">'+offreBtn("accepter",f.id,"✅ J’accepte")+offreBtn("decliner",f.id,"Je décline")+offreBtn("question",f.id,"💬 J’ai une question")+'</div></div>');
         }
       }
       box.innerHTML=(actif.length&&data.chef?'<h3>📩 Propositions en cours ('+actif.length+')</h3>':"")+actif.join("")+(passe.length?'<details class="simple-group"><summary>Propositions terminées ('+passe.length+')</summary>'+passe.join("")+'</details>':"");
@@ -4497,16 +4501,16 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     offreAncienneEquipe=ev?.animateurs||"";
     const box=$("offresForm"),seq=++offreFormSeq;
     box.onclick=null;box.replaceChildren();box.hidden=true;box.classList.add("hidden");
-    if(DEMO||apercuMembre||!peutConfirmerRemise()||ev?.type_evenement!=="animation"||!["confirme","en_attente"].includes(ev.statut)||ev.date<todayISO())return;
+    if(DEMO||apercuMembre||!peutConfirmerRemise()||!["animation","evenement","contrat_pro"].includes(ev?.type_evenement)||estNM(ev)||estHors(ev)||!["confirme","en_attente"].includes(ev.statut)||ev.date<todayISO())return;
     box.hidden=false;box.classList.remove("hidden");
-    const bouton=document.createElement("button");bouton.className="sig photo";bouton.type="button";bouton.textContent="📩 Proposer cette animation";box.append(bouton);
+    const bouton=document.createElement("button");bouton.className="sig photo";bouton.type="button";bouton.textContent=ev.type_evenement==="animation"?"📩 Proposer cette animation":"📩 Proposer une prestation";box.append(bouton);
     bouton.onclick=async()=>{
       bouton.disabled=true;
       try{
         const data=await offreRPC("choix",{ev:ev.id});
         if(seq!==offreFormSeq||!peutConfirmerRemise())return;
-        box.innerHTML='<h3>📩 Proposition privée</h3><p class="hint">Sur la fiche enregistrée · '+esc(fmtLong(ev.date))+' à '+esc(hhmm(ev.heure_debut))+'. Enregistre d’abord tes modifications.</p><label>Personnage ou acc pour accompagnement<input data-role-offre list="rolesList" placeholder="Elsa ou acc"></label><label>Commune uniquement<input data-lieu-offre placeholder="Commune à préciser"></label><label>Prestation hors déplacement (€)<input data-prix-offre type="number" step="0.01" min="0" placeholder="À préciser"></label><p class="hint">Ton ordre reste privé. Les chiffres sur 30 jours sont indicatifs. Rappel après 12 h, passage au suivant après 24 h ou dès un refus. Une question suspend le délai.</p><div data-ordre></div><details><summary>Choisir les membres</summary><div data-candidats></div></details><div class="after-btns"><button type="button" class="sig" data-pref>Garder cet ordre pour ce rôle</button><button type="button" class="sig" data-revoir>Reprendre mes priorités</button><button type="button" class="btn primary" data-lance>Lancer la proposition</button></div>';
-        $("rolesList").innerHTML='<option value="acc">Accompagnement</option>'+fichesGuide().map(x=>'<option value="'+esc(x.nom)+'"></option>').join("");
+        box.innerHTML='<h3>📩 Proposition privée</h3><p class="hint">Sur la fiche enregistrée · '+esc(fmtLong(ev.date))+' · '+esc(horaireOffre(ev.heure_debut,ev.heure_fin))+'. Enregistre d’abord tes modifications.</p><label>Poste, personnage ou acc pour accompagnement<input data-role-offre list="rolesList" placeholder="Bar, accueil, Elsa ou acc"></label>'+(ev.type_evenement==="evenement"?'<label>Places supplémentaires à pourvoir<input type="number" min="1" step="1" data-places value="1"></label><p class="hint">Les personnes déjà attribuées restent en place. Les invitations partent une par une dans ton ordre jusqu’à remplir ces places.</p>':'')+'<label>Commune uniquement<input data-lieu-offre placeholder="Commune à préciser"></label><label>Montant par personne hors déplacement (€)<input data-prix-offre type="number" step="0.01" min="0" placeholder="À préciser"></label><p class="hint">Ton ordre reste privé. Les chiffres sur 30 jours sont indicatifs. Rappel après 12 h, passage au suivant après 24 h ou dès un refus. Une question suspend le délai.</p><div data-ordre></div><details><summary>Choisir les membres</summary><div data-candidats></div></details><div class="after-btns"><button type="button" class="sig" data-pref>Garder cet ordre pour ce rôle</button><button type="button" class="sig" data-revoir>Reprendre mes priorités</button><button type="button" class="btn primary" data-lance>Lancer la proposition</button></div>';
+        $("rolesList").innerHTML='<option value="acc">Accompagnement</option>'+(ev.type_evenement==="animation"?"":["Accueil","Bar","Photos","Atelier","Montage","Buffet"].map(n=>'<option value="'+n+'"></option>').join(""))+fichesGuide().map(x=>'<option value="'+esc(x.nom)+'"></option>').join("");
         const el=k=>box.querySelector("[data-"+k+"]"),role=()=>el("role-offre").value.trim(),key=()=>role().toLowerCase();
         el("lieu-offre").value=communeOffre(ev.adresse);
         let ordre=[];
@@ -4514,8 +4518,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         function dessiner(){
           el("ordre").innerHTML=ordre.map((id,i)=>'<div class="gains-l"><b>'+(i+1)+'. '+esc(trouve(id)?.nom||"Membre absent")+'</b><span>'+[["↑",-1],["↓",1],["×",0]].map(([txt,n])=>'<button type="button" class="sig" data-index="'+i+'" data-move="'+n+'">'+txt+'</button>').join("")+'</span></div>'+(trouve(id)?.bloc?'<p class="hint">'+esc(trouve(id).bloc)+'</p>':"")).join("")||'<p class="hint">Sélectionne les membres dans ton ordre de préférence.</p>';
           el("candidats").innerHTML=data.membres.map(m=>{
-            const n=events.filter(e=>e.type_evenement==="animation"&&["termine","confirme"].includes(e.statut)&&animationTerminee(e)&&e.date>=iso(new Date(Date.now()-30*86400000))&&anims(e).some(v=>normName(v)===normName(m.nom))).length;
-            return '<button type="button" class="sig" style="width:100%;margin:4px 0;white-space:normal;text-align:left" data-ajout="'+esc(m.id)+'" '+(m.bloc||ordre.includes(m.id)?"disabled":"")+'>'+esc(m.nom)+' · '+n+' presta(s) · '+m.propositions+' proposition(s) · '+m.premier+' fois en premier'+(m.bloc?" · "+esc(m.bloc):"")+'</button>';
+            const n=events.filter(e=>["animation","evenement","contrat_pro"].includes(e.type_evenement)&&!estNM(e)&&["termine","confirme"].includes(e.statut)&&animationTerminee(e)&&e.date>=iso(new Date(Date.now()-30*86400000))&&anims(e).some(v=>normName(v)===normName(m.nom))).length;
+            return '<button type="button" class="sig" style="width:100%;margin:4px 0;white-space:normal;text-align:left" data-ajout="'+esc(m.id)+'" '+(m.bloc||ordre.includes(m.id)?"disabled":"")+'>'+esc(m.nom)+' · '+n+' presta(s) · '+m.propositions+' proposition(s) · '+m.premier+' fois en premier'+(m.bloc?" · "+esc(m.bloc):m.incertain?" · ⚠️ Autre prestation ce jour, horaires à vérifier":"")+'</button>';
           }).join("");
         }
         const reprendre=()=>{ordre=[...(data.prefs[key()]||[])];dessiner();};
@@ -4531,16 +4535,17 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
           }
           if(b===el("revoir"))return reprendre();
           if(!role()||!ordre.length)return toast("Choisis un rôle et au moins un membre.");
-          const pref=b===el("pref"),lieu=el("lieu-offre").value.trim(),prix=el("prix-offre");
+          const places=el("places")?.valueAsNumber??1,pref=b===el("pref"),lieu=el("lieu-offre").value.trim(),prix=el("prix-offre");
           if(!pref){
-            if($("date").value!==ev.date||$("heure_debut").value.slice(0,5)!==ev.heure_debut.slice(0,5)||$("heure_fin").value.slice(0,5)!==(ev.heure_fin||"").slice(0,5))return toast("Enregistre les changements d’horaires avant de proposer.");
+            if($("date").value!==ev.date||$("heure_debut").value.slice(0,5)!==(ev.heure_debut||"").slice(0,5)||$("heure_fin").value.slice(0,5)!==(ev.heure_fin||"").slice(0,5))return toast("Enregistre les changements d’horaires avant de proposer.");
+            if(!Number.isInteger(places)||places<1||places>ordre.length)return toast("Choisis au moins un candidat par place.");
             if(!lieu||!prix.checkValidity())return toast("Vérifie la commune et le tarif.");
             if(ordre.some(id=>!trouve(id)||trouve(id).bloc))return toast("Retire les indisponibles de cette proposition.");
-            if(!confirm("Proposer "+role()+" à "+trouve(ordre[0]).nom+" puis suivre cet ordre ?\n"+ordre.map(offreNom).join(" → ")))return;
+            if(!confirm((ordre.some(id=>trouve(id)?.incertain)?"⚠️ Vérifie les horaires des membres ayant une autre prestation ce jour.\n":"")+(places>1?places+" places à pourvoir. ":"")+"Proposer "+role()+" à "+trouve(ordre[0]).nom+" puis suivre cet ordre ?\n"+ordre.map(offreNom).join(" → ")))return;
           }
           b.disabled=true;
           try{
-            await offreRPC(pref?"priorites":"lancer",{ev:ev.id,role:role(),ordre,jour:ev.date,h:ev.heure_debut,lieu,prix:prix.value===""?null:prix.valueAsNumber});
+            await offreRPC(pref?"priorites":"lancer",{ev:ev.id,role:role(),ordre,places,jour:ev.date,h:ev.heure_debut,lieu,prix:prix.value===""?null:prix.valueAsNumber});
             if(pref){data.prefs[key()]=[...ordre];toast("Priorités privées enregistrées");}
             else{toast("Proposition lancée");configOffres(ev);lireOffres(true);}
           }catch(err){toast(err.message);}finally{b.disabled=false;}
@@ -7396,7 +7401,7 @@ function painsInscrit(e){
 
   $("evForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    if(editingId&&($("type_evenement").value==="animation")&&(events.find(x=>String(x.id)===String(editingId))?.animateurs||"")!==offreAncienneEquipe){
+    if(editingId&&["animation","evenement","contrat_pro"].includes($("type_evenement").value)&&(events.find(x=>String(x.id)===String(editingId))?.animateurs||"")!==offreAncienneEquipe){
       $("formErr").textContent="L’équipe a changé depuis l’ouverture. Rouvre la fiche pour conserver les attributions.";return;
     }
     syncHoraires();
