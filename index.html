@@ -2635,7 +2635,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
 #painsDlg label[hidden],#painsDlg textarea[hidden]{display:none}
 #painsDlg p{overflow-wrap:anywhere}
 </style>
-<dialog id="painsDlg" aria-labelledby="painsTitre"><button class="sig" type="button" id="painsClose" style="float:right">Fermer</button><h2>🥪 Petits pains mous</h2><b id="painsTitre"></b><div id="painsBody"></div></dialog>
+<dialog id="painsDlg" aria-labelledby="painsTitre"><button class="sig" type="button" id="painsClose" style="float:right">Fermer</button><h2>🥪 Liste de sandwichs</h2><b id="painsTitre"></b><div id="painsBody"></div></dialog>
 <div id="evtsBg" class="sheet-bg hidden"><div class="sheet"><div class="grab"></div><h2>🎪 Événements</h2><div id="evtsOnglets" class="fk-evts-tabs" role="group" aria-label="Période des événements"><button type="button" data-evts-periode="avenir" aria-pressed="true">À venir</button><button type="button" data-evts-periode="passes" aria-pressed="false">Événements passés</button></div><input id="fkTrouverEvt" type="search" aria-label="Filtrer les événements" placeholder="Nom ou date de l’événement" style="margin:12px 0"><div id="evtsBody"></div>
   <div class="actions"><button type="button" class="btn primary" id="evtsClose">Fermer</button></div></div></div>
 <!-- ============ 📣 INFORMATIONS IMPORTANTES DE L'ÉQUIPE ============ -->
@@ -4552,7 +4552,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
 
   const painsNoms=["Jambon","Fromage","Poulet curry","Salade végé","Américain","Thon mayo","Autres"];
   const painsSomme=q=>(q||[]).reduce((a,b)=>a+b,0);
-  const painsDetail=(q,note)=>q.map((n,i)=>n?n+" × "+painsNoms[i]+(i===6?" ("+note+")":""):"").filter(Boolean).join(" · ")||"Aucun petit pain";
+  const painsDetail=(q,note)=>q.map((n,i)=>n?n+" × "+painsNoms[i]+(i===6?" ("+note+")":""):"").filter(Boolean).join(" · ")||"Aucun sandwich";
   async function ouvrirRappelRepas(id){
   const evenement=events.find(e=>String(e.id)===String(id));
   if(!evenement||!painsAcces(evenement)||!painsInscrit(evenement)){toast("Cette commande n’est plus disponible.");return;}
@@ -4583,14 +4583,14 @@ function painsInscrit(e){
       try{const r=await sb.rpc("fk_petits_pains",{eid:ev.id});if(!r.error)d=r.data;}catch{}
       const inscrit=painsInscrit(ev);
       const attente=!!d&&!d.ferme&&d.q==null&&inscrit;
-      const etat=!d?"Vérifier ma commande":d.ferme?"Commandes clôturées":attente?"Réponds pour le "+dateRepas(d,-1):d.q==null?"Commandes de l’équipe":painsSomme(d.q)?"Commande enregistrée · "+painsSomme(d.q):"Réponse enregistrée · aucun petit pain";
+      const etat=!d?"Vérifier ma commande":d.ferme?"Commandes clôturées":attente?"Réponds pour le "+dateRepas(d,-1):d.q==null?"Commandes de l’équipe":painsSomme(d.q)?"Commande enregistrée · "+painsSomme(d.q):"Réponse enregistrée · aucun sandwich";
       const bouton='<button type="button" class="'+(attente?"btn primary":"sig photo")+'" style="width:100%;margin:5px 0;white-space:normal" data-pains="'+esc(ev.id)+'">'+esc(ev.titre||"Événement")+' · '+esc(fmtLong(ev.date))+'<br>'+esc(etat)+'</button>';
       return {bouton,attente};
     }));
     if(seq!==painsAccueilSeq||uid!==currentUser?.id||apercuMembre||$("app").classList.contains("hidden"))return;
     const aFaire=lignes.filter(x=>x.attente),autres=lignes.filter(x=>!x.attente);
-    zone.innerHTML=(aFaire.length?'<div class="mine-head"><h3>🥪 Tes petits pains · réponse attendue</h3><p>Choisis tes garnitures ou indique « Je ne commande rien ».</p>'+aFaire.map(x=>x.bouton).join("")+'</div>':"")+
-      (autres.length?'<details class="simple-group" '+(zone.querySelector("details")?.open?"open":"")+'><summary>🥪 Mes petits pains · événements</summary>'+autres.map(x=>x.bouton).join("")+'</details>':"");
+    zone.innerHTML=(aFaire.length?'<div class="mine-head"><h3>🥪 Tes sandwichs · réponse attendue</h3><p>Choisis tes garnitures ou indique « Je ne commande rien ».</p>'+aFaire.map(x=>x.bouton).join("")+'</div>':"")+
+      (autres.length?'<details class="simple-group" '+(zone.querySelector("details")?.open?"open":"")+'><summary>🥪 Mes sandwichs · événements</summary>'+autres.map(x=>x.bouton).join("")+'</details>':"");
   }
   function bilanPains(liste){
     const valides=liste.filter(x=>x.actif&&x.q),attente=liste.filter(x=>x.actif&&!x.q),retires=liste.filter(x=>!x.actif);
@@ -4634,7 +4634,7 @@ function painsInscrit(e){
   }
   function afficherPains(ev,d,zone,action){
     const q=d.q||painsNoms.map(()=>0),inscrit=painsInscrit(ev);
-    zone.innerHTML='<p data-info role="status">'+(action==="commander"?"✅ Commande enregistrée. ":"")+(d.ferme?"Commandes clôturées.":!inscrit?"Suivi des commandes de l’équipe":d.q?"Tu peux modifier ta réponse.":"Indique le nombre de petits pains mous par garniture.")+'</p>'+
+    zone.innerHTML='<p data-info role="status">'+(action==="commander"?"✅ Commande enregistrée. ":"")+(d.ferme?"Commandes clôturées.":!inscrit?"Suivi des commandes de l’équipe":d.q?"Tu peux modifier ta réponse.":"Indique le nombre de sandwichs par garniture.")+'</p>'+
       (!inscrit?"":d.ferme?'<p>'+esc(d.q?painsDetail(q,d.autre):"Aucune réponse enregistrée.")+'</p>':
       '<form><fieldset style="border:0;padding:0;margin:0"><legend><b>Ma commande</b></legend>'+painsNoms.map((nom,i)=>'<div class="pains-row"><label for="pain'+i+'">'+nom+'</label><button type="button" data-pas="-1" aria-label="Retirer un · '+nom+'">−</button><input id="pain'+i+'" type="number" inputmode="numeric" min="0" max="999" required step="1" value="'+q[i]+'"><button type="button" data-pas="1" aria-label="Ajouter un · '+nom+'">+</button></div>').join("")+
       '<label data-precision>Autres garnitures et quantités<input type="text" maxlength="240" placeholder="Ex. 2 salami, 1 poulet nature"></label></fieldset><button type="submit" class="btn primary" style="width:100%;margin:10px 0"></button></form>');
@@ -4657,7 +4657,7 @@ function painsInscrit(e){
       form.onsubmit=e=>{
         e.preventDefault();
         if(note.required&&!note.value.trim()){note.focus();return;}
-        if(!painsSomme(lire())&&painsSomme(d.q)&&!confirm("Remplacer ta commande par zéro petit pain ?"))return;
+        if(!painsSomme(lire())&&painsSomme(d.q)&&!confirm("Remplacer ta commande par zéro sandwich ?"))return;
         painsAction(ev,"commander",lire(),note.value.trim());
       };
     }
@@ -4667,14 +4667,14 @@ function painsInscrit(e){
     if(!d.ferme||d.admin)zone.prepend(info);
     if(!d.admin)return;
     const {valides,attente,retires,totaux,resume,autres}=bilanPains(d.liste||[]);
-    const commande=["Petits pains mous · "+ev.titre+" · "+fmtLong(ev.date),...resume,...(autres.length?["Détail des autres garnitures",...autres]:[]),"Total · "+painsSomme(totaux)].join("\n");
+    const commande=["Sandwichs · "+ev.titre+" · "+fmtLong(ev.date),...resume,...(autres.length?["Détail des autres garnitures",...autres]:[]),"Total · "+painsSomme(totaux)].join("\n");
     const recap=document.createElement("section");recap.className="panel";
     recap.innerHTML='<h3>🥪 Total équipe · '+painsSomme(totaux)+'</h3>'+painsNoms.map((n,i)=>'<div class="gains-l"><span>'+n+'</span><b>'+totaux[i]+'</b></div>').join("")+
       autres.map(t=>'<p>'+esc(t)+'</p>').join("")+
       '<p><b>En attente ('+attente.length+')</b> · '+esc(attente.map(x=>x.nom).join(", ")||"Personne")+'</p><details><summary>Réponses ('+valides.length+')</summary>'+valides.map(x=>'<p><b>'+esc(x.nom)+'</b> · '+esc(painsDetail(x.q,x.autre))+'</p>').join("")+'</details>'+
       (retires.length?'<p>Hors équipe, exclus du total · '+esc(retires.map(x=>x.nom).join(", "))+'</p>':"")+
       '<div class="after-btns"><button class="sig" data-copy>📋 Copier la commande</button><button class="sig" data-refresh>Actualiser</button></div><textarea hidden readonly></textarea>';
-    zone.append(recap);
+    zone.querySelector("[data-info]").after(recap);
     recap.querySelector("[data-copy]").onclick=async e=>{
       try{await navigator.clipboard.writeText(commande);e.target.textContent="✅ Commande copiée";}
       catch{const t=recap.querySelector("textarea");t.hidden=false;t.value=commande;t.select();}
@@ -5473,7 +5473,7 @@ function painsInscrit(e){
     const selection=Array.isArray(p.outils)?p.outils:["gDevis","gEvts","gFin","pt"];
     zone.classList.remove("hidden");
     zone.innerHTML=`<div class="fk-home-card">
-      ${ev?`<div class="fk-home-next"><small>${String(p.event)===String(ev.id)?"⭐ Événement épinglé":"🎪 Prochain événement"}</small><b>${esc(ev.titre||"Événement")}</b><span>${esc(fmtLong(ev.date))}</span><div class="fk-home-buttons">${[["resa","🎟️ Réservations"],["prep","📋 Préparation"],["montage","🛠️ Montage"],["regie","🎛️ Régie"],["bilan","📊 Bilan"]].map(([k,t])=>`<button type="button" data-home-event="${k}" data-id="${esc(ev.id)}">${t}</button>`).join("")}</div></div>`:""}
+      ${ev?`<div class="fk-home-next"><small>${String(p.event)===String(ev.id)?"⭐ Événement épinglé":"🎪 Prochain événement"}</small><b>${esc(ev.titre||"Événement")}</b><span>${esc(fmtLong(ev.date))}</span><div class="fk-home-buttons">${painsAcces(ev)?'<button type="button" style="grid-column:1/-1" data-pains="'+esc(ev.id)+'">🥪 Liste de sandwichs</button>':""}${[["resa","🎟️ Réservations"],["prep","📋 Préparation"],["montage","🛠️ Montage"],["regie","🎛️ Régie"],["bilan","📊 Bilan"]].map(([k,t])=>`<button type="button" data-home-event="${k}" data-id="${esc(ev.id)}">${t}</button>`).join("")}</div></div>`:""}
       <div class="fk-home-shortcuts">${selection.map(k=>raccourcisFantasy.find(x=>x[0]===k)).filter(Boolean).map(([k,i,t])=>`<button type="button" data-home-tool="${k}"><span>${i}</span>${t}</button>`).join("")}</div>
       <details ${ancien?"open":""}><summary>⚙️ Personnaliser mes raccourcis</summary>
       <p class="hint">Préférences propres à ton compte sur cet appareil.</p>
@@ -7159,7 +7159,7 @@ function painsInscrit(e){
         <div class="time">${ev.heure_debut ? hhmm(ev.heure_debut) + (ev.heure_fin ? " – " + hhmm(ev.heure_fin) : "") : "Toute la journée"}</div>
         <div class="hint" style="text-transform:capitalize;margin:0">${esc(fmtLong(ev.date))}</div>${cd ? `<span class="cd">${cd}</span>` : ""}</div>
       <button type="button" class="sig" style="width:100%;margin:8px 0;min-height:44px" data-fk-musique>🎵 Musiques de la prestation</button>
-      ${painsAcces(ev)&&painsInscrit(ev)?'<button type="button" class="sig photo" data-pains="'+esc(ev.id)+'" style="width:100%">🥪 Petits pains</button>':""}
+      ${painsAcces(ev)&&painsInscrit(ev)?'<button type="button" class="sig photo" data-pains="'+esc(ev.id)+'" style="width:100%">🥪 Liste de sandwichs</button>':""}
       ${missionHtml}
       ${fkMontageEligible(ev)?`<button type="button" class="btn primary" data-fk-montage="${esc(ev.id)}" style="width:100%;margin:8px 0">🛠️ Tâches de montage de l’équipe</button>`:""}
       ${fkRetourEligible(ev)?`<button type="button" class="btn ghost" data-fk-retour="${esc(ev.id)}" style="width:100%;margin:6px 0">📝 Signalement matériel / bilan interne</button>`:""}
@@ -10083,11 +10083,11 @@ function painsInscrit(e){
     $("evtsBody").innerHTML = l.length ? l.map(e => {
       const fini = e.statut === "termine" || e.date < todayISO();
       return `<div class="mine-head" style="margin-bottom:10px"><b>${esc(e.titre || "Événement")}</b><br><small style="text-transform:capitalize">${esc(fmtLong(e.date))}${e.heure_debut ? " · " + hhmm(e.heure_debut) : ""}</small><br>${fini ? (()=>{const p=placesDispo(e);return p?`<span class="evt-places">🎟️ ${p.reservees}/${p.capacite} places réservées</span>`:`<span class="hint">🎟️ Réservations : actualisation…</span>`;})() : placesResume(e)}
+      ${painsAcces(e)?'<button type="button" class="sig photo" style="width:100%;margin-top:8px" data-pains="'+esc(e.id)+'">🥪 Liste de sandwichs</button>':""}
       <div class="fk-evt-main">
         ${peutConfirmerRemise()?'<button type="button" class="btn primary" data-qt="bilan" data-id="'+esc(e.id)+'">💰 Comptes et bilan</button>':grille(e,["bilan"])}
         ${isResp()?'<div class="fk-actions"><button type="button" class="sig" data-qt="achat" data-id="'+esc(e.id)+'">🧾 Ajouter un achat</button>'+(peutConfirmerRemise()?'<button type="button" class="sig" data-qt="paiekm" data-id="'+esc(e.id)+'">🚗 Déplacements et paie</button>':"")+'</div>':""}
       </div>
-      ${painsAcces(e)?'<button type="button" class="sig photo" style="width:100%;margin-top:8px" data-pains="'+esc(e.id)+'">🥪 Petits pains · commandes</button>':""}
         ${isGest()?'<button type="button" class="sig" data-qt="courses" data-id="'+esc(e.id)+'">🛒 Liste de courses</button>':""}
         ${grille(e,fini?["resa","livre","caisse"]:["resa","prep","caisse"])}
       ${[["prep","Préparation",fini?["fiche","prep","montage","der"]:["fiche","montage","der"]],["jour","Jour J",["tourn","borne",...(fini?[]:["livre"])]],["apres","Après l’événement",["retours","dup"]]].map(([k,t,noms])=>`<details class="fk-etape" data-etape="${k}" ${ouvertes.has(String(e.id)+"/"+k)?"open":""}><summary>${t}<small>${noms.map(n=>outils[n][1]).join(" · ")}</small></summary>${grille(e,noms)}</details>`).join("")}</div>`;
@@ -16088,7 +16088,7 @@ ${url}
 
   // 🛒 Liste de courses partagée (table courses), à cocher dans le magasin
   const LS_CRS = "fk_courses_demo", MAGS = ["Aldi", "Action", "Okay", "Amazon", "Autre"];
-  const MAG_EMO = { "Petits pains mous":"🥪", Aldi: "🟦", Action: "🟥", Okay: "🟨", Amazon: "📦", Autre: "🛍️" };
+  const MAG_EMO = { "Sandwichs":"🥪", Aldi: "🟦", Action: "🟥", Okay: "🟨", Amazon: "📦", Autre: "🛍️" };
   let courses = [];
   const crsStore = {
     async list() { if (DEMO) return lsJ(LS_CRS, []);
@@ -16115,7 +16115,7 @@ ${url}
     const mags = [...MAGS, ...new Set(courses.map(c => c.magasin).filter(m => !MAGS.includes(m)))];
     $("crsList").innerHTML = !courses.length ? `<p class="hint">La liste est vide. Ajoute un article en bas 👇</p>` : mags.filter(m => courses.some(c => (c.magasin || "Autre") === m)).map(m => {
       const L = courses.filter(c => (c.magasin || "Autre") === m), r = L.filter(c => !c.coche).length;
-      return `<div class="crs-mag"><span>${MAG_EMO[m] || "🛍️"} ${esc(m)}</span><small>${r ? r + " à prendre" : "✅ fini"}</small></div>` + L.sort((a, b) => (a.coche ? 1 : 0) - (b.coche ? 1 : 0) || (a.ordre || 0) - (b.ordre || 0)).map(c =>
+      return `<div class="crs-mag"><span>${MAG_EMO[m==="Petits pains mous"?"Sandwichs":m] || "🛍️"} ${esc(m==="Petits pains mous"?"Sandwichs":m)}</span><small>${r ? r + " à prendre" : "✅ fini"}</small></div>` + L.sort((a, b) => (a.coche ? 1 : 0) - (b.coche ? 1 : 0) || (a.ordre || 0) - (b.ordre || 0)).map(c =>
         `<label class="crs-row ${c.coche ? "ok" : ""}"><input type="checkbox" data-crs="${esc(c.id)}" ${c.coche ? "checked" : ""}/><span class="tx"><b>${esc(c.article)}</b>${c.quantite ? `<small>${c.coche_par === "✔ réserve" ? "✔ déjà en réserve" : (c.besoin && c.besoin !== c.quantite ? "à acheter : " : "") + esc(c.quantite)}${c.besoin && c.besoin !== c.quantite && c.coche_par !== "✔ réserve" ? ` <span style="opacity:.7">(besoin ${esc(c.besoin)})</span>` : ""}${c.coche && c.coche_par && c.coche_par !== "✔ réserve" ? " · pris par " + esc(c.coche_par) : ""}</small>` : (c.coche && c.coche_par ? `<small>pris par ${esc(c.coche_par)}</small>` : "")}</span><button type="button" class="del" data-crsdel="${esc(c.id)}" title="Supprimer">✕</button></label>`).join("");
     }).join("");
   }
