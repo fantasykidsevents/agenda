@@ -4461,10 +4461,10 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
           const groupe='<p>'+titre+' · '+esc(ev?.theme||"")+' · '+esc(f.etat)+(f.places>1?' · '+tours.filter(x=>x.etat==='acceptée').length+'/'+f.places+' places attribuées':'')+'</p>'+
             '<details><summary>Ordre privé et réponses</summary>'+f.ordre.map((id,i)=>{
               const a=tours.find(x=>x.membre===id);
-              return '<p>'+(i+1)+'. '+esc(offreNom(id))+' · '+esc(a?.etat||(i+1<f.pos?"indisponible":"non sollicité"))+'</p>'+(a&&a!==t?offreFil(a):"");
+              return '<p>'+(i+1)+'. '+esc(offreNom(id))+' · '+esc(a?.etat||(i+1<f.pos?"indisponible":"non sollicité"))+'</p>'+(a&&(f.etat==="ouverte"?!["attente","question"].includes(a.etat):a!==t)?offreFil(a):"");
             }).join("")+'</details>';
           if(f.etat!=="ouverte"){passe.push(groupe+(t?offreFil(t):""));continue;}
-          actif.push('<div class="mine-head">'+groupe+(t?'<p>'+esc(offreNom(t.membre))+' · '+esc(offreDelai(t))+'</p>'+offreFil(t)+(t.etat==="question"?offreBtn("repondre",t.id,"💬 Répondre et reprendre"):""):"")+offreBtn("stop",f.id,"Arrêter")+'</div>');
+          actif.push('<div class="mine-head">'+groupe+tours.filter(t=>["attente","question"].includes(t.etat)).map(t=>'<p>'+esc(offreNom(t.membre))+' · '+esc(offreDelai(t))+'</p>'+offreFil(t)+(t.etat==="question"?offreBtn("repondre",t.id,"💬 Répondre et reprendre"):"")).join("")+offreBtn("stop",f.id,"Arrêter")+'</div>');
         }else{
           actif.push('<div class="mine-head"><h3>✨ Jordan te propose une prestation</h3>'+titre+'<p>'+esc(horaireOffre(f.h,f.fin))+' · '+esc(f.lieu)+' · '+esc(f.formule||"Animation")+'</p><p>'+(f.prix==null?"Tarif à préciser":euro(f.prix)+" hors déplacement")+'</p>'+offreFil(f)+'<p class="hint">'+esc(offreDelai(f))+'</p><div class="after-btns">'+offreBtn("accepter",f.id,"✅ J’accepte")+offreBtn("decliner",f.id,"Je décline")+offreBtn("question",f.id,"💬 J’ai une question")+'</div></div>');
         }
@@ -4499,12 +4499,12 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   }
   function lignesOffresFiche(files){
     return files.map(f=>{
-      const tours=f.tours||[],actif=tours.find(t=>["attente","question"].includes(t.etat));
+      const tours=f.tours||[],actifs=tours.filter(t=>["attente","question"].includes(t.etat));
       const statut={attente:"⏳ En attente",question:"💬 Question",acceptée:"✅ Acceptée",déclinée:"❌ Refusée",expirée:"Délai expiré",arrêtée:"Arrêtée"};
       const titre=esc(offreRole(f.role))+" · "+esc(f.etat)+(f.places>1?" · "+tours.filter(t=>t.etat==="acceptée").length+"/"+f.places+" places":"");
-      const lignes=tours.map(t=>'<div style="margin-top:6px"><b>'+esc(offreNom(t.membre))+'</b> · '+esc(statut[t.etat]||t.etat)+(t===actif?'<p class="hint">'+esc(offreDelai(t))+'</p>':"")+(t.fil?.length?'<details><summary>Échanges</summary>'+offreFil(t)+'</details>':"")+'</div>').join("");
+      const lignes=tours.map(t=>'<div style="margin-top:6px"><b>'+esc(offreNom(t.membre))+'</b> · '+esc(statut[t.etat]||t.etat)+(actifs.includes(t)?'<p class="hint">'+esc(offreDelai(t))+'</p>':"")+(t.fil?.length?'<details><summary>Échanges</summary>'+offreFil(t)+'</details>':"")+'</div>').join("");
       return '<div style="border-top:1px solid #dbc9ed;padding:8px 0"><strong>'+titre+'</strong>'+ (lignes||'<p>Aucun membre sollicité.</p>')+
-        (actif?.etat==="question"?offreBtn("repondre",actif.id,"💬 Répondre"):"")+
+        actifs.filter(t=>t.etat==="question").map(t=>offreBtn("repondre",t.id,"💬 Répondre à "+esc(offreNom(t.membre)))).join("")+
         (f.etat==="ouverte"?offreBtn("stop",f.id,"Arrêter la proposition"):"")+'</div>';
     }).join("")||'<p class="hint">Aucune proposition enregistrée pour cette fiche.</p>';
   }
@@ -4554,7 +4554,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       try{
         const [data,etat]=await Promise.all([offreRPC("choix",{ev:ev.id}),offreRPC("liste",{fiche:ev.id})]);
         if(seq!==offreFormSeq||!peutConfirmerRemise())return;
-        box.innerHTML='<h3>📩 Proposition privée</h3><p class="hint">Sur la fiche enregistrée · '+esc(fmtLong(ev.date))+' · '+esc(horaireOffre(ev.heure_debut,ev.heure_fin))+'. Enregistre d’abord tes modifications.</p><label>Poste, personnage ou acc pour accompagnement<input data-role-offre list="rolesList" placeholder="Bar, accueil, Elsa ou acc"></label>'+(ev.type_evenement==="evenement"?'<label>Places supplémentaires à pourvoir<input type="number" min="1" step="1" data-places value="1"></label><p class="hint">Les personnes déjà attribuées restent en place. Les invitations partent une par une dans ton ordre jusqu’à remplir ces places.</p>':'')+'<label>Commune uniquement<input data-lieu-offre placeholder="Commune à préciser"></label><label>Montant par personne hors déplacement (€)<input data-prix-offre type="number" step="0.01" min="0" placeholder="À préciser"></label><p class="hint">Ton ordre reste privé. Les chiffres concernent l’année civile sélectionnée. Voiture et personnages sont indicatifs. Rappel après 12 h, passage au suivant après 24 h ou dès un refus. Une question suspend le délai.</p><label>Année des statistiques<select data-annee>'+anneesEquipe(data.membres.map(m=>m.annuel))+'</select></label><div data-ordre></div><button type="button" class="btn primary" style="width:100%" data-envoyer>Envoyer la proposition</button><details><summary>Choisir les membres</summary><div data-candidats></div></details><div class="after-btns"><button type="button" class="sig" data-pref>Garder cet ordre pour ce rôle</button><button type="button" class="sig" data-revoir>Reprendre mes priorités</button><button type="button" class="btn primary" data-lance>Envoyer la proposition</button></div><p data-retour role="status">Brouillon · Enregistrer la fiche ne lance pas la proposition.</p>';
+        box.innerHTML='<h3>📩 Proposition privée</h3><p class="hint">Sur la fiche enregistrée · '+esc(fmtLong(ev.date))+' · '+esc(horaireOffre(ev.heure_debut,ev.heure_fin))+'. Enregistre d’abord tes modifications.</p><label>Poste, personnage ou acc pour accompagnement<input data-role-offre list="rolesList" placeholder="Bar, accueil, Elsa ou acc"></label>'+(ev.type_evenement==="evenement"?'<label>Places supplémentaires à pourvoir<input type="number" min="1" step="1" data-places value="1"></label><p class="hint">Les personnes déjà attribuées restent en place. Une invitation par place part en même temps. Après un refus ou 24 h sans réponse, la personne suivante prend le relais.</p>':'')+'<label>Commune uniquement<input data-lieu-offre placeholder="Commune à préciser"></label><label>Montant par personne hors déplacement (€)<input data-prix-offre type="number" step="0.01" min="0" placeholder="À préciser"></label><p class="hint">Ton ordre reste privé. Les chiffres concernent l’année civile sélectionnée. Voiture et personnages sont indicatifs. Rappel après 12 h, passage au suivant après 24 h ou dès un refus. Une question suspend le délai.</p><label>Année des statistiques<select data-annee>'+anneesEquipe(data.membres.map(m=>m.annuel))+'</select></label><div data-ordre></div><button type="button" class="btn primary" style="width:100%" data-envoyer>Envoyer la proposition</button><details><summary>Choisir les membres</summary><div data-candidats></div></details><div class="after-btns"><button type="button" class="sig" data-pref>Garder cet ordre pour ce rôle</button><button type="button" class="sig" data-revoir>Reprendre mes priorités</button><button type="button" class="btn primary" data-lance>Envoyer la proposition</button></div><p data-retour role="status">Brouillon · Enregistrer la fiche ne lance pas la proposition.</p>';
         $("rolesList").innerHTML='<option value="acc">Accompagnement</option>'+(ev.type_evenement==="animation"?"":["Accueil","Bar","Photos","Atelier","Montage","Buffet"].map(n=>'<option value="'+n+'"></option>').join(""))+fichesGuide().map(x=>'<option value="'+esc(x.nom)+'"></option>').join("");
         const el=k=>box.querySelector("[data-"+k+"]"),role=()=>el("role-offre").value.trim(),key=()=>role().toLowerCase();
         el("lieu-offre").value=communeOffre(ev.adresse);
@@ -4579,7 +4579,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         function dessiner(){
           box.dataset.candidats=ordre.length?ordre.map(offreNom).join(" → "):"";
           el("envoyer").hidden=!ordre.length;
-          el("envoyer").textContent="📩 Envoyer la proposition à "+(ordre.length?offreNom(ordre[0]):"");
+          el("envoyer").textContent="📩 Envoyer à "+ordre.slice(0,el("places")?.valueAsNumber||1).map(offreNom).join(", ");
           el("ordre").innerHTML=ordre.map((id,i)=>'<div class="gains-l"><b>'+(i+1)+'. '+esc(trouve(id)?.nom||"Membre absent")+'</b><span>'+[["↑",-1],["↓",1],["×",0]].map(([txt,n])=>'<button type="button" class="sig" data-index="'+i+'" data-move="'+n+'">'+txt+'</button>').join("")+'</span></div>'+(trouve(id)?.bloc?'<p class="hint">'+esc(trouve(id).bloc)+'</p>':"")).join("")||'<p class="hint">Sélectionne les membres dans ton ordre de préférence.</p>';
           el("candidats").innerHTML=data.membres.map(m=>{
             const [n,propositions,premier]=m.annuel?.[el("annee").value]||[0,0,0];
@@ -4588,6 +4588,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         }
         const reprendre=()=>{ordre=[...(data.prefs[key()]||[])];dessiner();conserver();};
         el("annee").onchange=dessiner;
+        if(el("places"))el("places").oninput=dessiner;
         el("role-offre").onchange=()=>{if(!ordre.length)reprendre();else dessiner();};
         box.addEventListener("keydown",event=>{if(event.key==="Enter"&&event.target.tagName==="INPUT")event.preventDefault();},{signal:offreAbort.signal});
         box.onclick=async e=>{
@@ -4614,7 +4615,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
             if(!Number.isInteger(places)||places<1||places>ordre.length)return signaler("Choisis au moins un candidat par place.");
             if(!lieu||!prix.checkValidity())return signaler("Vérifie la commune et le tarif.");
             if(ordre.some(id=>!trouve(id)||trouve(id).bloc))return signaler("Retire les indisponibles de cette proposition.");
-            if(!confirm("Commune · "+lieu+"\n"+(ordre.some(id=>trouve(id)?.incertain)?"⚠️ Vérifie les horaires des membres ayant une autre prestation ce jour.\n":"")+(places>1?places+" places à pourvoir. ":"")+"Proposer "+role()+" à "+trouve(ordre[0]).nom+" puis suivre cet ordre ?\n"+ordre.map(offreNom).join(" → ")))return;
+            if(!confirm("Commune · "+lieu+"\n"+(ordre.some(id=>trouve(id)?.incertain)?"⚠️ Vérifie les horaires des membres ayant une autre prestation ce jour.\n":"")+(places>1?places+" places à pourvoir. ":"")+"Proposer "+role()+" à "+ordre.slice(0,places).map(offreNom).join(", ")+" ?"+(ordre.length>places?"\nEn réserve dans cet ordre · "+ordre.slice(places).map(offreNom).join(" → "):"")))return;
           }
           b.disabled=true;
           try{
@@ -4631,7 +4632,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
               if(seq!==offreFormSeq)return;
               configOffres(ev);lireOffres(true);
               $("offresSuivi").scrollIntoView({block:"start"});
-              toast(preuve?.etat==="ouverte"?"✅ Proposition enregistrée pour "+offreNom(preuve.membre):"Vérifie le statut dans le suivi des propositions.");
+              toast(preuve?.etat==="ouverte"?"✅ Invitations enregistrées · "+verif.files.find(f=>f.id===preuve.id).tours.filter(t=>["attente","question"].includes(t.etat)).map(t=>offreNom(t.membre)).join(", "):"Vérifie le statut dans le suivi des propositions.");
             }
           }catch(err){el("retour").textContent="⚠️ "+err.message+" · Actualise le suivi avant de réessayer.";el("retour").scrollIntoView({block:"center"});suiviOffresFiche(ev,seq);toast(err.message);}finally{if(seq===offreFormSeq)delete box.dataset.envoi;b.disabled=false;}
         };
