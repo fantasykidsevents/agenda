@@ -4135,6 +4135,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const terminees = [];
     notificationsApp = notifs.flatMap(n => {
       const fiche = n.evenement_id && events.find(e => String(e.id) === String(n.evenement_id));
+      if(n.type==="repas"&&(!painsAcces(fiche)||!painsInscrit(fiche)))return [];
       if(horsCaisseHistorique(fiche)&&["encaisse","nonpaye","acompte"].includes(n.type))return [];
       if (!isResp() && fiche?.statut === "en_attente") { terminees.push(n.id); return []; }
       // Les réservations du site sont déjà affichées dans le bloc dédié
@@ -4548,6 +4549,11 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   function painsAcces(e){
     return !DEMO&&!apercuMembre&&e?.type_evenement==="evenement"&&!estHors(e)&&!estNM(e)&&e.statut!=="annule"&&(peutConfirmerRemise()||painsInscrit(e));
   }
+  function dateRepas(d,delta=0){
+    const t=new Date(d.limite);
+    t.setUTCDate(t.getUTCDate()+delta);
+    return t.toLocaleDateString("fr-BE",{timeZone:"Europe/Brussels",weekday:"long",day:"numeric",month:"long"});
+  }
   let painsAccueilSeq=0;
   async function painsAccueil(){
     const seq=++painsAccueilSeq,uid=currentUser?.id,zone=$("painsAccueil");
@@ -4559,7 +4565,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       try{const r=await sb.rpc("fk_petits_pains",{eid:ev.id});if(!r.error)d=r.data;}catch{}
       const inscrit=painsInscrit(ev);
       const attente=!!d&&!d.ferme&&d.q==null&&inscrit;
-      const etat=!d?"Vérifier ma commande":d.ferme?"Commandes clôturées":attente?"À répondre":d.q==null?"Commandes de l’équipe":painsSomme(d.q)?"Commande enregistrée · "+painsSomme(d.q):"Réponse enregistrée · aucun petit pain";
+      const etat=!d?"Vérifier ma commande":d.ferme?"Commandes clôturées":attente?"Réponds pour le "+dateRepas(d,-1):d.q==null?"Commandes de l’équipe":painsSomme(d.q)?"Commande enregistrée · "+painsSomme(d.q):"Réponse enregistrée · aucun petit pain";
       const bouton='<button type="button" class="'+(attente?"btn primary":"sig photo")+'" style="width:100%;margin:5px 0;white-space:normal" data-pains="'+esc(ev.id)+'">'+esc(ev.titre||"Événement")+' · '+esc(fmtLong(ev.date))+'<br>'+esc(etat)+'</button>';
       return {bouton,attente};
     }));
@@ -4637,6 +4643,10 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         painsAction(ev,"commander",lire(),note.value.trim());
       };
     }
+    const info=document.createElement("p");info.className="hint";
+    info.textContent=d.ferme?"Commandes clôturées.":"Merci de répondre pour le "+dateRepas(d,-1)+". Clôture le "+dateRepas(d)+" à 8 h (heure belge).";
+    if(d.admin)info.textContent+=d.exporte?" Transfert des quantités terminé.":" Transfert automatique vers les courses le "+dateRepas(d)+" à 8 h.";
+    if(!d.ferme||d.admin)zone.prepend(info);
     if(!d.admin)return;
     const {valides,attente,retires,totaux,resume,autres}=bilanPains(d.liste||[]);
     const commande=["Petits pains mous · "+ev.titre+" · "+fmtLong(ev.date),...resume,...(autres.length?["Détail des autres garnitures",...autres]:[]),"Total · "+painsSomme(totaux)].join("\n");
@@ -4652,7 +4662,11 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       catch{const t=recap.querySelector("textarea");t.hidden=false;t.value=commande;t.select();}
     };
     recap.querySelector("[data-refresh]").onclick=()=>painsAction(ev);
-    if(ev.date>=todayISO()&&ev.statut!=="termine"){
+    if(d.exporte){
+      const coursesBtn=document.createElement("button");coursesBtn.type="button";coursesBtn.className="sig photo";coursesBtn.textContent="🛒 Ouvrir la liste de courses";
+      coursesBtn.onclick=()=>{painsDlg.close();closeEvts();ouvrirCoursesEvt(ev);};recap.append(coursesBtn);
+    }
+    if(!d.exporte&&Date.now()<Date.parse(d.limite)&&ev.date>=todayISO()&&ev.statut!=="termine"){
       const btn=document.createElement("button");btn.className="sig photo";btn.textContent=d.ferme?"Rouvrir les commandes":"Clôturer les commandes";
       btn.onclick=()=>{if(confirm(btn.textContent+" pour cet événement ?"))painsAction(ev,d.ferme?"ouvrir":"fermer");};recap.append(btn);
     }
@@ -5350,7 +5364,13 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
           const n = notification;
           const evenement = events.find(x => String(x.id) === String(n?.evenement_id));
           closeCloche();
-          if(n?.type==="proposition"){
+          if(n?.type==="repas"){
+          if(!painsAcces(evenement)||!painsInscrit(evenement)){toast("Cette commande n’est plus disponible.");return;}
+          if(!painsDlg.open)painsDlg.showModal();
+          $("painsTitre").textContent=evenement.titre+" · "+fmtLong(evenement.date);
+          await painsAction(evenement);return;
+        }
+        if(n?.type==="proposition"){
             document.querySelector('.tab[data-view="mine"]').click();await lireOffres(true);
             if($("offresHome").childElementCount)$("offresHome").scrollIntoView({block:"center"});else toast("Cette proposition n’est plus en attente.");return;
           }
@@ -10055,6 +10075,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         ${isResp()?'<div class="fk-actions"><button type="button" class="sig" data-qt="achat" data-id="'+esc(e.id)+'">🧾 Ajouter un achat</button>'+(peutConfirmerRemise()?'<button type="button" class="sig" data-qt="paiekm" data-id="'+esc(e.id)+'">🚗 Déplacements et paie</button>':"")+'</div>':""}
       </div>
       ${painsAcces(e)?'<button type="button" class="sig photo" style="width:100%;margin-top:8px" data-pains="'+esc(e.id)+'">🥪 Petits pains · commandes</button>':""}
+        ${isGest()?'<button type="button" class="sig" data-qt="courses" data-id="'+esc(e.id)+'">🛒 Liste de courses</button>':""}
         ${grille(e,fini?["resa","livre","caisse"]:["resa","prep","caisse"])}
       ${[["prep","Préparation",fini?["fiche","prep","montage","der"]:["fiche","montage","der"]],["jour","Jour J",["tourn","borne",...(fini?[]:["livre"])]],["apres","Après l’événement",["retours","dup"]]].map(([k,t,noms])=>`<details class="fk-etape" data-etape="${k}" ${ouvertes.has(String(e.id)+"/"+k)?"open":""}><summary>${t}<small>${noms.map(n=>outils[n][1]).join(" · ")}</small></summary>${grille(e,noms)}</details>`).join("")}</div>`;
     }).join("")
@@ -10077,7 +10098,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const b = e.target.closest("[data-qt]"); if (!b) return; const id = b.dataset.id, ev = events.find(x => String(x.id) === id);
     fkRetourEvenements=["bilan","achat","paiekm","resa","caisse"].includes(b.dataset.qt)?{id,depuis:b.dataset.qt,periode:evtsPeriode,texte:$("fkTrouverEvt").value,top:$("evtsBody").closest(".sheet").scrollTop}:null;
     closeEvts();
-    ({ dup:()=>ouvrirFkDup(id), retours:()=>ouvrirFkRetour(id,ev?.date<todayISO()?"bilan":"materiel"), montage:()=>ouvrirFkMontage(id), prep:()=>ouvrirFkPrep(id), livre: () => ouvrirLivreEvenement(id), resa: () => openResa(id), caisse: () => openCaisse(id), tourn: () => openTournante(id), der: () => openDeroule(id), bilan: () => openBilan(id), paiekm:()=>ouvrirPaieDirecte(ev,id), achat:()=>{if(ev&&isResp()&&!estNM(ev))openDep(null,ev.id)}, borne: () => ouvrirBorne(ev), fiche: () => openForm(ev) })[b.dataset.qt]();
+    ({ courses:()=>ouvrirCoursesEvt(ev), dup:()=>ouvrirFkDup(id), retours:()=>ouvrirFkRetour(id,ev?.date<todayISO()?"bilan":"materiel"), montage:()=>ouvrirFkMontage(id), prep:()=>ouvrirFkPrep(id), livre: () => ouvrirLivreEvenement(id), resa: () => openResa(id), caisse: () => openCaisse(id), tourn: () => openTournante(id), der: () => openDeroule(id), bilan: () => openBilan(id), paiekm:()=>ouvrirPaieDirecte(ev,id), achat:()=>{if(ev&&isResp()&&!estNM(ev))openDep(null,ev.id)}, borne: () => ouvrirBorne(ev), fiche: () => openForm(ev) })[b.dataset.qt]();
   });
   $("gEvts").onclick = openEvts;
   $("gRegie").onclick = () => document.querySelector('.tab[data-view="regie"]')?.click();
@@ -16047,7 +16068,7 @@ ${url}
 
   // 🛒 Liste de courses partagée (table courses), à cocher dans le magasin
   const LS_CRS = "fk_courses_demo", MAGS = ["Aldi", "Action", "Okay", "Amazon", "Autre"];
-  const MAG_EMO = { Aldi: "🟦", Action: "🟥", Okay: "🟨", Amazon: "📦", Autre: "🛍️" };
+  const MAG_EMO = { "Petits pains mous":"🥪", Aldi: "🟦", Action: "🟥", Okay: "🟨", Amazon: "📦", Autre: "🛍️" };
   let courses = [];
   const crsStore = {
     async list() { if (DEMO) return lsJ(LS_CRS, []);
@@ -16077,6 +16098,12 @@ ${url}
       return `<div class="crs-mag"><span>${MAG_EMO[m] || "🛍️"} ${esc(m)}</span><small>${r ? r + " à prendre" : "✅ fini"}</small></div>` + L.sort((a, b) => (a.coche ? 1 : 0) - (b.coche ? 1 : 0) || (a.ordre || 0) - (b.ordre || 0)).map(c =>
         `<label class="crs-row ${c.coche ? "ok" : ""}"><input type="checkbox" data-crs="${esc(c.id)}" ${c.coche ? "checked" : ""}/><span class="tx"><b>${esc(c.article)}</b>${c.quantite ? `<small>${c.coche_par === "✔ réserve" ? "✔ déjà en réserve" : (c.besoin && c.besoin !== c.quantite ? "à acheter : " : "") + esc(c.quantite)}${c.besoin && c.besoin !== c.quantite && c.coche_par !== "✔ réserve" ? ` <span style="opacity:.7">(besoin ${esc(c.besoin)})</span>` : ""}${c.coche && c.coche_par && c.coche_par !== "✔ réserve" ? " · pris par " + esc(c.coche_par) : ""}</small>` : (c.coche && c.coche_par ? `<small>pris par ${esc(c.coche_par)}</small>` : "")}</span><button type="button" class="del" data-crsdel="${esc(c.id)}" title="Supprimer">✕</button></label>`).join("");
     }).join("");
+  }
+  async function ouvrirCoursesEvt(ev){
+    if(!ev||!isGest())return;
+    courses=await crsStore.list();
+    crsListe=courses.find(c=>String(c.repas_ev)===String(ev.id))?.liste||((ev.titre||"Événement").trim()+" "+ev.date.split("-").reverse().slice(0,2).join("/"));
+    lsS(LS_CRS_LISTE,crsListe);renderCourses();$("coursesBg").classList.remove("hidden");document.body.style.overflow="hidden";
   }
   async function openCourses() { courses = await crsStore.list(); renderCourses(); $("coursesBg").classList.remove("hidden"); document.body.style.overflow = "hidden"; }
   const closeCourses = () => { $("coursesBg").classList.add("hidden"); document.body.style.overflow = ""; };
@@ -16143,7 +16170,7 @@ ${url}
     const nom = (prompt("Nom de la nouvelle liste (ex. le nom de l'événement) :", prochain ? `${prochain.titre} ${prochain.date.split("-").reverse().slice(0, 2).join("/")}` : "") || "").trim();
     if (!nom) return;
     if (listesDispo().includes(nom)) { crsListe = nom; lsS(LS_CRS_LISTE, nom); renderCourses(); return; }
-    const avant = crsListe, base = courses.filter(c => (c.liste || "Liste de courses") === avant);
+    const avant = crsListe, base = courses.filter(c => !c.repas_ev && (c.liste || "Liste de courses") === avant);
     crsListe = nom; lsS(LS_CRS_LISTE, nom);
     if (base.length && confirm(`Copier les ${base.length} articles de « ${avant} » dans la nouvelle liste ? (tout sera décoché)`)) {
       try { for (const [i, c] of base.entries()) { const r = { id: uuid(), liste: nom, magasin: c.magasin, article: c.article, quantite: c.besoin || c.quantite, coche: false, ordre: c.ordre ?? i }; if (c.besoin) { r.besoin = c.besoin; r.pour = c.pour || null; } await crsStore.save(r); courses.push(r); } }
@@ -16180,7 +16207,7 @@ ${url}
   }
   function ccCalcul() {
     const pers = Math.max(0, +$("ccPers").value || 0), pour = Math.max(1, +$("ccPour").value || 100);
-    ccRows = crsListeCourante().filter(c => !c.coche || c.coche_par === "✔ réserve").map(c => {
+    ccRows = crsListeCourante().filter(c => !c.repas_ev && (!c.coche || c.coche_par === "✔ réserve")).map(c => {
       const base = c.besoin || c.quantite || "", n = qteNum(base), unite = qteUnite(base);
       if (n == null) return { c, base, n: null };
       const besoin = Math.ceil(n * pers / pour - 1e-9), uc = uniteCle(unite);
