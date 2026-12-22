@@ -2501,7 +2501,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         <div style="grid-column:1/-1"><button type="button" class="sig photo" id="horsZoneToggle" style="width:100%">🚗 Hors zone : ajouter 25 €</button></div>
         <div><label for="acompte">Acompte (€)</label><input id="acompte" type="number" step="0.01" min="0" inputmode="decimal" /></div>
       </div>
-      <label class="check"><input id="acompte_paye" type="checkbox" /> Acompte payé</label>
+      <label class="check"><input id="acompte_paye" type="checkbox" /> Acompte payé</label><p class="hint" id="horsCaisseInfo" hidden>📚 Prestation antérieure au 16/11/2026. Acompte et solde enregistrés dans l’historique uniquement, sans remise ni mouvement de caisse.</p>
       </div>
       <div class="anniv-only"><label for="notes_privees">Notes privées (tarif, calculs…)</label>
       <textarea id="notes_privees" style="min-height:60px"></textarea></div>
@@ -2906,7 +2906,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     <input id="encSupNote" type="text" placeholder="Supplément pour… (facultatif)" style="margin-top:6px" />
     <div class="big-amount" id="encAmount"></div>
     <p class="hint" id="encDetail" style="text-align:center;margin-top:-6px"></p>
-    <p class="hint">Confirmez si vous avez reçu le solde et par quel moyen. Le responsable 👑 est prévenu.</p>
+    <p class="hint" id="encConsigne">Confirmez si vous avez reçu le solde et par quel moyen. Le responsable 👑 est prévenu.</p>
     <div class="actions" style="flex-wrap:wrap">
       <button type="button" class="btn primary" data-enc="cash">💵 Reçu en liquide</button>
       <button type="button" class="btn primary" data-enc="virement">🏦 Reçu par virement</button>
@@ -3627,6 +3627,13 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     return { inclus, nombre: valide ? n : null, montant };
   }
   const supplementEnfants = (e) => enfantsFacturation(e)?.montant || 0;
+  // caisse_presta_init_v1.started_at = 2026-11-16T15:55:36.086Z. Jour civil belge inclus.
+  // Même borne pour les membres hors ligne et ceux sans accès aux réglages privés.
+  function horsCaisseHistorique(e){
+    return !!e && e.type_evenement==="animation" && !!e.date && e.date<"2026-11-16";
+  }
+  function acompteAVerifier(e){return !horsCaisseHistorique(e)&&+e.acompte>0&&!e.acompte_paye;}
+  function soldeAVerifier(e){return !horsCaisseHistorique(e)&&totalSolde(e)>0&&(!e.solde_encaisse||e.solde_encaisse==="non");}
   const totalSolde = (e) => (+e.solde || 0) + (+e.supplement || 0) + supplementEnfants(e);
   const totalJour = (e) => totalSolde(e) + totalTatouages(e); // revenu total, sans compter deux fois les tatouages
   const extras = (e) => (+e.supplement || 0); // autres suppléments du solde, hors tatouages
@@ -3649,13 +3656,13 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   };
   const chiffreEvenement = (e) => (+e.prix || 0) + extras(e) + totalTatouages(e);
   const peutGererTatouages = (e) => isResp() || parseTeam(e.animateurs).some(p => normName(p.nom) === normName(chatMe()) && /^(acc|accompagn)/i.test(p.role || ""));
-  const tatouagesACompleter = (e) => tatouagesDemandes(e) && e.date >= "2026-11-15" && e.tatouages_nb == null;
+  const tatouagesACompleter = (e) => !horsCaisseHistorique(e) && tatouagesDemandes(e) && e.date >= "2026-11-15" && e.tatouages_nb == null;
   // Bilan et encaissements sont communs à toute l'équipe : une seule personne
   // les valide pour l'animation. « Non payé » est une réponse, pas un oubli.
   function actionsPostRestantes(e) {
     if (estEvenementInterne(e)) return { bilanManquant:false, soldeManquant:false, tatManquant:false };
     return { bilanManquant: !bilanAnimation(e.id),
-      soldeManquant: totalSoldeAvecTat(e) > 0 && !e.solde_encaisse,
+      soldeManquant: !horsCaisseHistorique(e) && totalSoldeAvecTat(e) > 0 && !e.solde_encaisse,
       tatManquant: peutGererTatouages(e) && tatouagesACompleter(e) };
   }
   // Clôture commune à l'équipe : même les tatouages suivis par l'ACC doivent
@@ -3664,7 +3671,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if (estEvenementInterne(e)) return [];
     const manque = [];
     if (!bilanAnimation(e.id)) manque.push("📝 bilan");
-    if (totalSoldeAvecTat(e) > 0 && !e.solde_encaisse) manque.push("💶 solde");
+    if (!horsCaisseHistorique(e) && totalSoldeAvecTat(e) > 0 && !e.solde_encaisse) manque.push("💶 solde");
     if (tatouagesACompleter(e)) manque.push("🦋 tatouages");
     return manque;
   }
@@ -4118,6 +4125,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const terminees = [];
     notificationsApp = notifs.flatMap(n => {
       const fiche = n.evenement_id && events.find(e => String(e.id) === String(n.evenement_id));
+      if(horsCaisseHistorique(fiche)&&["encaisse","nonpaye","acompte"].includes(n.type))return [];
       if (!isResp() && fiche?.statut === "en_attente") { terminees.push(n.id); return []; }
       // Les réservations du site sont déjà affichées dans le bloc dédié
       // « Réservations d'événements (site) » : ne pas ajouter un doublon
@@ -4262,11 +4270,11 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const maps = e.adresse ? `https://maps.google.com/?q=${encodeURIComponent(e.adresse)}` : "";
     let pay = "";
     if (isResp() && e.prix) pay += `<span class="badge">${euro(e.prix)}</span>`;
-    if (isResp() && (e.acompte || e.acompte_paye)) pay += `<span class="badge ${e.acompte_paye?"ok":"ko"}">Acompte ${e.acompte?euro(e.acompte)+" ":""}${e.acompte_paye?"payé ✓":"à recevoir"}</span>`;
+    if (isResp() && (!horsCaisseHistorique(e)||e.acompte_paye) && (e.acompte || e.acompte_paye)) pay += `<span class="badge ${e.acompte_paye?"ok":"ko"}">Acompte ${e.acompte?euro(e.acompte)+" ":""}${e.acompte_paye?"payé ✓":"à recevoir"}</span>`;
     if (ENCEINTES[e.enceinte]) pay = `<span class="badge ${e.enceinte}">🔊 ${ENCEINTES[e.enceinte]}</span>` + pay;
     const MODES = { cash: "liquide", virement: "virement", payconiq: "Payconiq" };
     const extraTxt = extras(e) ? " (avec autre supplément)" : "";
-    if (e.solde || extras(e) || totalTatouages(e)) pay += e.solde_encaisse === "non" ? `<span class="badge solde-ko">⚠️ Solde ${euro(totalSoldeAvecTat(e))} non payé</span>`
+    if (e.solde || extras(e) || totalTatouages(e)) pay += horsCaisseHistorique(e)&&(!e.solde_encaisse||e.solde_encaisse==="non") ? `<span class="badge">Historique · hors caisse</span>` : e.solde_encaisse === "non" ? `<span class="badge solde-ko">⚠️ Solde ${euro(totalSoldeAvecTat(e))} non payé</span>`
       : e.solde_encaisse ? `<span class="badge solde-ok">✅ Solde ${euro(totalSoldeAvecTat(e))} encaissé${extraTxt} (${MODES[e.solde_encaisse]}${e.solde_encaisse_par ? " · " + esc(e.solde_encaisse_par) : ""})</span>`
       : `<span class="badge solde">💶 Solde à encaisser : ${euro(totalSoldeAvecTat(e))}</span>`;
     if (tatouagesDemandes(e)) pay += e.tatouages_nb == null ? `<span class="badge solde">🦋 Tatouages à compter (2 €/enfant)</span>`
@@ -4283,7 +4291,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     // Aucun montant à afficher aux membres sur une simple proposition.
     if (e.statut === "en_attente" && !isGest()) pay = "";
     const canPhotos = past && peutEnvoyerPhotos() && !interne && e.type_evenement === "animation"; // photos : Jordan uniquement
-    const canEnc = past && !interne && e.type_evenement === "animation" && (e.solde || extras(e) || isResp()) && (!e.solde_encaisse || e.solde_encaisse === "non" || isResp());
+    const canEnc = past && !horsCaisseHistorique(e) && !interne && e.type_evenement === "animation" && (e.solde || extras(e) || isResp()) && (!e.solde_encaisse || e.solde_encaisse === "non" || isResp());
     const canTat = !interne && e.type_evenement === "animation" && e.date <= todayISO() && tatouagesDemandes(e) && peutGererTatouages(e);
     const missing = checklistApplicable(e) && e.materiel_manquant ? `<div class="missing">⚠️ Matériel manquant : ${esc(e.materiel_manquant)}</div>` : "";
     const mat = e.materiel ? `<span style="white-space:pre-line">🎒 ${esc(e.materiel)}</span>` : "";
@@ -4567,7 +4575,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   function mouvementsEspecesEquipe() {
     const lignes = [];
     events.forEach(e => {
-      if (e.statut === "annule") return;
+      if (e.statut === "annule" || horsCaisseHistorique(e)) return;
       const commun = { id: e.id, titre: e.titre || e.enfant || "Animation", date: e.date };
       const solde = totalSolde(e), parSolde = (e.solde_encaisse_par || "Non précisé").trim();
       const tatouages = totalTatouages(e), parTat = (e.tatouages_paiement_par || "Non précisé").trim();
@@ -4625,7 +4633,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if (remiseEnCours || !peutConfirmerRemise()) return;
     const ev = events.find(x => String(x.id) === btn.dataset.remiseJordan);
     const type = btn.dataset.remiseType, annuler = btn.dataset.remiseAnnuler === "1";
-    if (!ev || !["solde", "tatouages", "ensemble"].includes(type)) return;
+    if (!ev || horsCaisseHistorique(ev) || !["solde", "tatouages", "ensemble"].includes(type)) return;
     const ligne = mouvementsEspecesEquipe().find(x => String(x.id) === String(ev.id) && x.type === type);
     if (!ligne || (!!ligne.remis) !== annuler) return;
     if (!confirm(annuler ? `Annuler la confirmation de dépôt en caisse de ${euro(ligne.montant)} ?` : `Confirmes-tu avoir déposé ${euro(ligne.montant)} en espèces dans la caisse ?`)) return;
@@ -4692,7 +4700,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     for (const e of events) {
       // Une annulation ultérieure de la prestation ne retire pas les billets
       // physiquement déposés dans la caisse : une sortie est alors nécessaire.
-      if (e.type_evenement !== "animation" || estEvenementInterne(e)) continue;
+      if (e.type_evenement !== "animation" || estEvenementInterne(e) || horsCaisseHistorique(e)) continue;
       const commun = { automatique: true, evenement_id: e.id, titre: e.titre || e.enfant || "Animation", type: "entree", annule: false };
       const solde = totalSolde(e), tat = totalTatouages(e);
       if (e.solde_encaisse === "cash" && solde > 0 && e.solde_remis_jordan_le && Date.parse(e.solde_remis_jordan_le) >= debut)
@@ -5698,7 +5706,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       return !r||!["encode","sans_objet"].includes(r.statut)||Number(r.prestation)!==Number(p.prestation)||r.date_prestation!==e.date;
     });
     const lienPaie=(liste,filtre)=>liste?.map(({p,e})=>btn(p.prenom+" · "+fmtLong(e.date)+" · "+(e.titre||"Prestation"),'data-mois-paie="'+esc(normName(p.prenom))+'" data-rpi-mois="'+filtre+'"'))??null;
-    const clients=actes.filter(e=>estClient(e)&&!estEvenementInterne(e)&&((+e.acompte>0&&!e.acompte_paye)||(animationTerminee(e)&&totalSolde(e)>0&&(!e.solde_encaisse||e.solde_encaisse==="non"))));
+    const clients=actes.filter(e=>estClient(e)&&!estEvenementInterne(e)&&(acompteAVerifier(e)||(animationTerminee(e)&&soldeAVerifier(e))));
     const sansEnvoi=new Set(ccFactures.map(x=>String(x.facture)));
     zone.innerHTML='<p class="hint">Contrôle privé, sans verrouillage. Achats par date, factures par création, prestations jusqu’à aujourd’hui. Actualise après correction.</p>'+
       bloc("1 · Achats sans justificatif",achats.value?tickets(achats.value).filter(g=>!g.some(d=>d.ticket)).map(([d])=>btn(fmtLong(d.date)+" · "+(d.description||"Achat"),'data-mois-dep="'+esc(String(d.id))+'"')):null)+
@@ -5744,13 +5752,13 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         const manquants=personnagesNonAttribues(e);
         if(manquants.length)ajouter(e,"🎭","Attribution à vérifier · "+titre,date+" · Aucun rôle correspondant à "+manquants.join(", "),1);
       }
-      if (estClient(e) && e.statut === "confirme" && +e.acompte > 0 && !e.acompte_paye) ajouter(e, "💶", "Acompte à vérifier · " + titre, date + " · " + euro(e.acompte), 1);
+      if (estClient(e) && e.statut === "confirme" && acompteAVerifier(e)) ajouter(e, "💶", "Acompte à vérifier · " + titre, date + " · " + euro(e.acompte), 1);
       if (estClient(e) && e.statut === "confirme" && e.date <= limiteFiche && !(e.fiche && e.fiche.recue_le)) ajouter(e, "📝", "Fiche client à vérifier · " + titre, date + " · À contrôler avant l'animation", 1);
       if (checklistApplicable(e) && String(e.materiel_manquant || "").trim()) ajouter(e, "🎒", "Matériel manquant · " + titre, date + " · " + String(e.materiel_manquant).trim().slice(0, 95), 1);
     });
     const termine=events.filter(e=>["confirme","termine"].includes(e.statut)&&estClient(e)&&animationTerminee(e));
     if(peutConfirmerRemise())for(const e of termine){
-      if(estEvenementInterne(e)||totalSolde(e)<=0||(e.solde_encaisse&&e.solde_encaisse!=="non"))continue;
+      if(estEvenementInterne(e)||!soldeAVerifier(e))continue;
       ajouter(e,"💶",(e.solde_encaisse==="non"?"Solde non encaissé":"Encaissement à vérifier")+" · "+(e.titre||e.enfant||"Animation"),fmtLong(e.date)+" · "+euro(totalSolde(e))+" · Vérifier la fiche avant toute relance",1);
     }
     termine.forEach(e=>{const nom=e.titre||e.enfant||"Animation";if(e.date>=iso(new Date(Date.now()-30*864e5))&&!bilanAnimation(e.id))ajouter(e,"📝","Bilan à compléter · "+nom,fmtLong(e.date),1);if(!estEvenementInterne(e)&&!e.photos_envoyees&&peutEnvoyerPhotos())ajouter(e,"📸","Photos à envoyer · "+nom,fmtLong(e.date),1);});
@@ -5978,6 +5986,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     $("optFold").open = false;
     editingId = ev ? ev.id : null;
     configOffres(ev);
+    $("horsCaisseInfo").hidden=!horsCaisseHistorique(ev);
     document.querySelectorAll("#evForm details.fold-auto").forEach(d => d.open = !ev);   // nouvelle fiche : tout ouvert ; fiche existante : replié
     $("formTitle").textContent = ev ? (ev.type_evenement === "evenement" ? "Modifier l'événement" : ev.type_evenement === "montage" ? "Modifier le montage" : ev.type_evenement === "repetition" ? "Modifier la répétition" : ev.type_evenement === "contrat_pro" ? "Modifier le contrat pro" : "Modifier l'animation") : "Nouvelle animation";
     $("delBtn").classList.toggle("hidden", !ev);
@@ -6072,7 +6081,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       $("fPhotos").classList.toggle("done", !!ev.photos_envoyees);
       $("fPhotos").classList.toggle("hidden", !peutEnvoyerPhotos());
       $("fEnc").classList.toggle("hidden", !(ev.solde || resp) || (ev.solde_encaisse && !resp));
-      $("fEnc").textContent = ev.solde_encaisse ? "💶 Modifier l'encaissement" : "💶 Valider le solde du jour";
+      $("fEnc").textContent = horsCaisseHistorique(ev) ? "📚 Renseigner le solde historique · hors caisse" : ev.solde_encaisse ? "💶 Modifier l'encaissement" : "💶 Valider le solde du jour";
     }
     $("sheetBg").classList.remove("hidden");
     document.body.style.overflow = "hidden";
@@ -6236,9 +6245,9 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       else if(devis?.envoye_le){titre="⏳ Devis envoyé";desc="Le devis a été envoyé. La réservation attend l'accord du client.";action="Consulter le devis";cible="devisBox";}
       else{titre="📨 Devis prêt à envoyer";desc="Vérifie le détail puis envoie le devis au client.";action="Envoyer le devis";cible="devisBtn";}
     }else if(!anims(ev).length){titre="🎭 Affecter l'équipe";desc="La prestation est confirmée, mais personne n'est encore affecté.";action="Ajouter les membres";cible="addAnim";}
-    else if(ev.acompte>0&&!ev.acompte_paye){titre="💰 Acompte à vérifier";desc="Vérifie la réception de l'acompte dans les informations financières.";action="Vérifier l'acompte";cible="acompte_paye";}
+    else if(acompteAVerifier(ev)){titre="💰 Acompte à vérifier";desc="Vérifie la réception de l'acompte dans les informations financières.";action="Vérifier l'acompte";cible="acompte_paye";}
     else if(ev.date>todayISO()){titre="👗 Préparer la prestation";desc="Vérifie l'équipe, les costumes et le matériel avant le jour J.";action="Voir les tenues";cible="evCostAssignBtn";}
-    else if(ev.statut!=="termine"){titre="🏁 Clôturer la prestation";desc="Vérifie le solde, les photos et le bilan de l'animation.";action="Ouvrir les actions de fin";cible="afterBox";}
+    else if(ev.statut!=="termine"&&!horsCaisseHistorique(ev)){titre="🏁 Clôturer la prestation";desc="Vérifie le solde, les photos et le bilan de l'animation.";action="Ouvrir les actions de fin";cible="afterBox";}
     else if((ev.paies||[]).some(p=>!p.paye&&totPaie(p)>0)){titre="👛 Équipe à payer";desc="La prestation est terminée. Il reste des rémunérations à régler.";action="Voir les paiements";cible="gPaies";}
     else{titre="✅ Prestation terminée";desc="Les principales étapes sont clôturées.";action="";cible="";}
     $("ficheGuideTitle").textContent=titre;$("ficheGuideText").textContent=desc;
@@ -6370,7 +6379,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         $("ficheActions").dataset.msg = msg;
       }
     } else $("ficheActions").innerHTML = "";
-    if(resp&&Number(ev.acompte)>0&&!ev.acompte_paye){
+    if(resp&&acompteAVerifier(ev)){
       st.innerHTML="⏳ Acompte de "+esc(euro(+ev.acompte))+" non reçu. La fiche anniversaire sera envoyée après validation du paiement."+(f?.envoyee_le?" ⚠️ Une fiche a déjà été envoyée le "+esc(fmt(f.envoyee_le))+".":"");
       $("ficheActions").innerHTML=ev.statut==="confirme"&&ev.email?`<button type="button" class="sig enc" id="ficheDemandeAcompte">💳 Envoyer / renvoyer la demande d’acompte</button>`:"";
     }
@@ -7027,7 +7036,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
           <button type="button" class="btn" data-jour="enfants">Enregistrer le nombre d’enfants</button>` : ""}
       </div>` : ""}
       <div class="after-btns">
-        ${solde && (!ev.solde_encaisse || ev.solde_encaisse === "non" || isResp()) ? `<button type="button" class="sig enc" data-jour="enc" data-jour-unlock="date" ${jourAtteint ? "" : "disabled"}>${ev.solde_encaisse === "non" ? "💶 Solde finalement reçu ?" : ev.solde_encaisse ? "💶 Modifier l'encaissement" : "💶 Confirmer le solde reçu (liquide, virement, Payconiq)"}</button>` : ""}
+        ${solde && !horsCaisseHistorique(ev) && (!ev.solde_encaisse || ev.solde_encaisse === "non" || isResp()) ? `<button type="button" class="sig enc" data-jour="enc" data-jour-unlock="date" ${jourAtteint ? "" : "disabled"}>${ev.solde_encaisse === "non" ? "💶 Solde finalement reçu ?" : ev.solde_encaisse ? "💶 Modifier l'encaissement" : "💶 Confirmer le solde reçu (liquide, virement, Payconiq)"}</button>` : ""}
         ${peutEnvoyerPhotos() ? `<button type="button" class="sig photo ${ev.photos_envoyees ? "done" : ""}" data-jour="photos" data-jour-unlock="fin" ${prestationFinie ? "" : "disabled"}>${ev.photos_envoyees ? "✅ Photos envoyées · voir / corriger" : "📨 Envoyer les photos au client"}</button>` : ""}
         <button type="button" class="sig ${bilanAnimation(ev.id) ? "done" : ""}" data-jour="sig" data-jour-unlock="fin" ${prestationFinie ? "" : "disabled"}>${bilanAnimation(ev.id) ? "✅ Bilan de l'équipe envoyé · Matériel" : "📝 Remplir le bilan + vérifier le matériel"}</button>
       </div>` : peutEnvoyerPhotos() && ev.date <= todayISO() ? `<h3 class="etape">📸 Suivi de l'événement</h3><div class="after-btns"><button type="button" class="sig photo" data-jour="photos">${ev.photos_envoyees ? "✅ Photos envoyées" : "📸 Photos envoyées au client"}</button></div>` : ""}`;
@@ -7310,7 +7319,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     }
     // 💳 Confirmation d'une animation avec e-mail client : sans acompte, aucune demande d'acompte ne part
     const avantStatut = editingId ? (events.find(x => x.id === editingId) || {}).statut : null;
-    if (isResp() && ev.type_evenement === "animation" && ev.statut === "confirme" && avantStatut !== "confirme" && ev.email && !(+ev.acompte > 0) && !ev.acompte_paye
+    if (isResp() && !horsCaisseHistorique(ev) && ev.type_evenement === "animation" && ev.statut === "confirme" && avantStatut !== "confirme" && ev.email && !(+ev.acompte > 0) && !ev.acompte_paye
         && !confirm("Aucun acompte n'est indiqué : le client recevra directement la fiche anniversaire, sans demande d'acompte.\n\nOK = envoyer quand même · Annuler = je mets l'acompte d'abord")) { $("acompte")?.focus(); return; }
     // Une indisponibilité du calendrier reste contournable, mais jamais à l'insu
     // du responsable. Les réponses aux sondages ne sont PAS utilisées ici.
@@ -10130,6 +10139,9 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   let encEv = null;
   function openEnc(ev) {
     encEv = ev;
+    const ancien=horsCaisseHistorique(ev);
+    $("encBg").querySelector("h2").textContent=ancien?"📚 Solde historique":"💶 Solde du jour";
+    $("encConsigne").textContent=ancien?"Ce paiement est enregistré dans l’historique de la prestation. Aucun mouvement de caisse ni rappel de dépôt.":"Confirmez si vous avez reçu le solde et par quel moyen. Le responsable 👑 est prévenu.";
     $("encFor").textContent = `${ev.titre || ev.enfant || "Animation"} · ${fmtLong(ev.date)}`;
     $("encSup").value = ev.supplement || ""; $("encSupNote").value = ev.supplement_note || "";
     majEnc();
@@ -10180,7 +10192,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
           tatouages_paiement_le: tatouagesComptes && mode && mode !== "non" ? horodatage : null,
           ...(remiseAReverifier ? { tatouages_remis_jordan_le: null, tatouages_remis_jordan_par: null } : {}),
         } : {}) });
-      closeEnc(); toast(mode === "non" ? "⚠️ Noté : solde non payé" : mode ? "💶 Merci ! Le responsable est prévenu" : "Remis « à encaisser »");
+      closeEnc(); toast(horsCaisseHistorique(encEv)?"Historique mis à jour · caisse inchangée":mode === "non" ? "⚠️ Noté : solde non payé" : mode ? "💶 Merci ! Le responsable est prévenu" : "Remis « à encaisser »");
       if (mode && mode !== "non") magicBurst();
       await reload();
     } catch (err) { $("encErr").textContent = "Erreur : " + (err.message || err); }
@@ -10402,11 +10414,11 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const encaisseSolde = prestations.reduce((t, e) => t + montantSoldeEncaisse(e), 0);
     const encaisseTat = prestations.reduce((t, e) => t + montantTatouagesEncaisses(e), 0);
     const encaisse = encaisseSolde + encaisseTat;
-    const aEncaisserSolde = prestations.filter(e => totalSolde(e) && (!e.solde_encaisse || e.solde_encaisse === "non")).reduce((t, e) => t + totalSolde(e), 0);
-    const aEncaisserTat = prestations.filter(e => totalTatouages(e) && !montantTatouagesEncaisses(e)).reduce((t, e) => t + totalTatouages(e), 0);
+    const aEncaisserSolde = prestations.filter(e => !horsCaisseHistorique(e) && totalSolde(e) && (!e.solde_encaisse || e.solde_encaisse === "non")).reduce((t, e) => t + totalSolde(e), 0);
+    const aEncaisserTat = prestations.filter(e => !horsCaisseHistorique(e) && totalTatouages(e) && !montantTatouagesEncaisses(e)).reduce((t, e) => t + totalTatouages(e), 0);
     const aEncaisser = aEncaisserSolde + aEncaisserTat;
     const acomptesRecus = prestations.filter(e => e.acompte_paye).reduce((t, e) => t + (+e.acompte || 0), 0);
-    const acomptesAttendus = prestations.filter(e => e.statut === "confirme" && !e.acompte_paye).reduce((t, e) => t + (+e.acompte || 0), 0);
+    const acomptesAttendus = prestations.filter(e => !horsCaisseHistorique(e) && e.statut === "confirme" && !e.acompte_paye).reduce((t, e) => t + (+e.acompte || 0), 0);
     const caNonConfirme = caDe(month.filter(e => e.statut === "en_attente"));
     const paieTot = month.reduce((t, e) => t + (e.paies || []).reduce((a, p) => a + totPaie(p), 0), 0);
     const paieRestant = month.reduce((t, e) => t + (e.paies || []).filter(p => !p.paye).reduce((a, p) => a + totPaie(p), 0), 0);
@@ -17389,7 +17401,7 @@ ${url}
   function autoCK(e) {   // vérifications automatiques
     const out = [];
     if (estClient(e) && e.statut === "confirme") out.push(["📝 Fiche anniversaire reçue", !!(e.fiche && e.fiche.recue_le)]);
-    if (+e.acompte) out.push(["💰 Acompte reçu", !!e.acompte_paye]);
+    if (!horsCaisseHistorique(e)&&+e.acompte) out.push(["💰 Acompte reçu", !!e.acompte_paye]);
     const bc = besoinsCostumes(e); if (bc.length) out.push(["👗 Costumes & perruques prêts", bc.every(x => x.pret && !x.conflit)]);
     if (checklistApplicable(e) && (e.materiel_manquant || "").trim()) out.push(["🎒 Matériel manquant réglé", false]);
     if (!anims(e).length) out.push(["👥 Équipe complète", false]);
