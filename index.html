@@ -4542,7 +4542,14 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   const painsNoms=["Jambon","Fromage","Poulet curry","Salade végé","Américain","Thon mayo","Autres"];
   const painsSomme=q=>(q||[]).reduce((a,b)=>a+b,0);
   const painsDetail=(q,note)=>q.map((n,i)=>n?n+" × "+painsNoms[i]+(i===6?" ("+note+")":""):"").filter(Boolean).join(" · ")||"Aucun petit pain";
-  function painsInscrit(e){
+  async function ouvrirRappelRepas(id){
+  const evenement=events.find(e=>String(e.id)===String(id));
+  if(!evenement||!painsAcces(evenement)||!painsInscrit(evenement)){toast("Cette commande n’est plus disponible.");return;}
+  if(!painsDlg.open)painsDlg.showModal();
+  $("painsTitre").textContent=evenement.titre+" · "+fmtLong(evenement.date);
+  await painsAction(evenement);
+}
+function painsInscrit(e){
     const prenom=myMember()?.prenom;
     return !!prenom&&anims(e).some(n=>n.trim().toLowerCase()===prenom.trim().toLowerCase());
   }
@@ -5364,12 +5371,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
           const n = notification;
           const evenement = events.find(x => String(x.id) === String(n?.evenement_id));
           closeCloche();
-          if(n?.type==="repas"){
-          if(!painsAcces(evenement)||!painsInscrit(evenement)){toast("Cette commande n’est plus disponible.");return;}
-          if(!painsDlg.open)painsDlg.showModal();
-          $("painsTitre").textContent=evenement.titre+" · "+fmtLong(evenement.date);
-          await painsAction(evenement);return;
-        }
+          if(n?.type==="repas") return ouvrirRappelRepas(n.evenement_id);
         if(n?.type==="proposition"){
             document.querySelector('.tab[data-view="mine"]').click();await lireOffres(true);
             if($("offresHome").childElementCount)$("offresHome").scrollIntoView({block:"center"});else toast("Cette proposition n’est plus en attente.");return;
@@ -10188,6 +10190,12 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   function openFromLink() {
     if (linkHandled) return;
     const qs = new URLSearchParams(location.search);
+    if (qs.get("vue") === "repas") {
+      linkHandled=true;
+      history.replaceState(null,"",location.pathname);
+      ouvrirRappelRepas(qs.get("ev"));
+      return;
+    }
     if (qs.get("vue") === "gains") {
       linkHandled = true;
       history.replaceState(null, "", location.pathname);
@@ -10245,6 +10253,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       return;
     }
     if (e.data && e.data.checklist) { openCK(); return; }
+    if (e.data?.vue === "repas") { ouvrirRappelRepas(e.data.ev); return; }
     if (e.data?.vue === "gains") { ouvrirPaiementMembre(e.data.ev); return; }
     if (e.data && e.data.vue === "reserve") { openReserve(); return; }
     if (e.data && e.data.vue) { const tb = document.querySelector(`.tab[data-view="${e.data.vue}"]`); if (tb) tb.click(); return; }
