@@ -4541,13 +4541,32 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   const painsNoms=["Jambon","Fromage","Poulet curry","Salade végé","Américain","Thon mayo","Autres"];
   const painsSomme=q=>(q||[]).reduce((a,b)=>a+b,0);
   const painsDetail=(q,note)=>q.map((n,i)=>n?n+" × "+painsNoms[i]+(i===6?" ("+note+")":""):"").filter(Boolean).join(" · ")||"Aucun petit pain";
-  function painsAcces(e){
-    return !DEMO&&!apercuMembre&&e?.type_evenement==="evenement"&&!estHors(e)&&!estNM(e)&&e.statut!=="annule"&&(peutConfirmerRemise()||anims(e).some(n=>estMoi(n)));
+  function painsInscrit(e){
+    const prenom=myMember()?.prenom;
+    return !!prenom&&anims(e).some(n=>n.trim().toLowerCase()===prenom.trim().toLowerCase());
   }
-  function painsAccueil(){
-    const liste=events.filter(e=>painsAcces(e)&&e.date>=todayISO()&&e.statut!=="termine").sort((a,b)=>a.date.localeCompare(b.date));
-    const zone=$("painsAccueil"),ouvert=zone.querySelector("details")?.open;
-    zone.innerHTML=liste.length?'<details class="simple-group" '+(ouvert?"open":"")+'><summary>🥪 Mes petits pains · événements</summary>'+liste.map(e=>'<button type="button" class="sig photo" style="width:100%;margin:5px 0;white-space:normal" data-pains="'+esc(e.id)+'">'+esc(e.titre||"Événement")+' · '+esc(fmtLong(e.date))+'</button>').join("")+'</details>':"";
+  function painsAcces(e){
+    return !DEMO&&!apercuMembre&&e?.type_evenement==="evenement"&&!estHors(e)&&!estNM(e)&&e.statut!=="annule"&&(peutConfirmerRemise()||painsInscrit(e));
+  }
+  let painsAccueilSeq=0;
+  async function painsAccueil(){
+    const seq=++painsAccueilSeq,uid=currentUser?.id,zone=$("painsAccueil");
+    if(painsDlg.open&&!painsAcces(events.find(e=>String(e.id)===painsDlg.dataset.event)))painsDlg.close();
+    const liste=events.filter(e=>painsAcces(e)&&painsInscrit(e)&&e.date>=todayISO()&&e.statut!=="termine").sort((a,b)=>a.date.localeCompare(b.date));
+    if(!uid||!liste.length){zone.replaceChildren();return;}
+    const lignes=await Promise.all(liste.map(async ev=>{
+      let d;
+      try{const r=await sb.rpc("fk_petits_pains",{eid:ev.id});if(!r.error)d=r.data;}catch{}
+      const inscrit=painsInscrit(ev);
+      const attente=!!d&&!d.ferme&&d.q==null&&inscrit;
+      const etat=!d?"Vérifier ma commande":d.ferme?"Commandes clôturées":attente?"À répondre":d.q==null?"Commandes de l’équipe":painsSomme(d.q)?"Commande enregistrée · "+painsSomme(d.q):"Réponse enregistrée · aucun petit pain";
+      const bouton='<button type="button" class="'+(attente?"btn primary":"sig photo")+'" style="width:100%;margin:5px 0;white-space:normal" data-pains="'+esc(ev.id)+'">'+esc(ev.titre||"Événement")+' · '+esc(fmtLong(ev.date))+'<br>'+esc(etat)+'</button>';
+      return {bouton,attente};
+    }));
+    if(seq!==painsAccueilSeq||uid!==currentUser?.id||apercuMembre||$("app").classList.contains("hidden"))return;
+    const aFaire=lignes.filter(x=>x.attente),autres=lignes.filter(x=>!x.attente);
+    zone.innerHTML=(aFaire.length?'<div class="mine-head"><h3>🥪 Tes petits pains · réponse attendue</h3><p>Choisis tes garnitures ou indique « Je ne commande rien ».</p>'+aFaire.map(x=>x.bouton).join("")+'</div>':"")+
+      (autres.length?'<details class="simple-group" '+(zone.querySelector("details")?.open?"open":"")+'><summary>🥪 Mes petits pains · événements</summary>'+autres.map(x=>x.bouton).join("")+'</details>':"");
   }
   function bilanPains(liste){
     const valides=liste.filter(x=>x.actif&&x.q),attente=liste.filter(x=>x.actif&&!x.q),retires=liste.filter(x=>!x.actif);
@@ -4569,6 +4588,10 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     painsAction(ev);
   });
   async function painsAction(ev,action="lire",quantites=null,precision_autre=""){
+    const actuel=events.find(e=>e.id===ev.id);
+    if(!painsAcces(actuel)||(action==="commander"&&!painsInscrit(actuel))){painsDlg.close();return;}
+    ev=actuel;
+    painsDlg.dataset.event=ev.id;
     const seq=++painsSeq,zone=$("painsBody"),uid=currentUser?.id;
     const valide=()=>seq===painsSeq&&uid===currentUser?.id&&painsDlg.open&&!apercuMembre;
     if(action==="lire")zone.textContent="Chargement…";
@@ -4578,6 +4601,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       if(!valide())return;
       if(error)throw error;
       afficherPains(ev,data,zone,action);
+      if(action!=="lire")painsAccueil();
     }catch(err){
       if(!valide())return;
       if(action==="lire")zone.textContent=err.message;
@@ -4585,9 +4609,9 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     }finally{if(valide())zone.inert=false;}
   }
   function afficherPains(ev,d,zone,action){
-    const q=d.q||painsNoms.map(()=>0);
-    zone.innerHTML='<p data-info role="status">'+(action==="commander"?"✅ Commande enregistrée. ":"")+(d.ferme?"Commandes clôturées.":d.q?"Tu peux modifier ta réponse.":"Indique le nombre de petits pains mous par garniture.")+'</p>'+
-      (d.ferme?'<p>'+esc(d.q?painsDetail(q,d.autre):"Aucune réponse enregistrée.")+'</p>':
+    const q=d.q||painsNoms.map(()=>0),inscrit=painsInscrit(ev);
+    zone.innerHTML='<p data-info role="status">'+(action==="commander"?"✅ Commande enregistrée. ":"")+(d.ferme?"Commandes clôturées.":!inscrit?"Suivi des commandes de l’équipe":d.q?"Tu peux modifier ta réponse.":"Indique le nombre de petits pains mous par garniture.")+'</p>'+
+      (!inscrit?"":d.ferme?'<p>'+esc(d.q?painsDetail(q,d.autre):"Aucune réponse enregistrée.")+'</p>':
       '<form><fieldset style="border:0;padding:0;margin:0"><legend><b>Ma commande</b></legend>'+painsNoms.map((nom,i)=>'<div class="pains-row"><label for="pain'+i+'">'+nom+'</label><button type="button" data-pas="-1" aria-label="Retirer un · '+nom+'">−</button><input id="pain'+i+'" type="number" inputmode="numeric" min="0" max="999" required step="1" value="'+q[i]+'"><button type="button" data-pas="1" aria-label="Ajouter un · '+nom+'">+</button></div>').join("")+
       '<label data-precision>Autres garnitures et quantités<input type="text" maxlength="240" placeholder="Ex. 2 salami, 1 poulet nature"></label></fieldset><button type="submit" class="btn primary" style="width:100%;margin:10px 0"></button></form>');
     const form=zone.querySelector("form");
@@ -7102,7 +7126,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         <div class="time">${ev.heure_debut ? hhmm(ev.heure_debut) + (ev.heure_fin ? " – " + hhmm(ev.heure_fin) : "") : "Toute la journée"}</div>
         <div class="hint" style="text-transform:capitalize;margin:0">${esc(fmtLong(ev.date))}</div>${cd ? `<span class="cd">${cd}</span>` : ""}</div>
       <button type="button" class="sig" style="width:100%;margin:8px 0;min-height:44px" data-fk-musique>🎵 Musiques de la prestation</button>
-      ${painsAcces(ev)?'<button type="button" class="sig photo" data-pains="'+esc(ev.id)+'" style="width:100%">🥪 Petits pains</button>':""}
+      ${painsAcces(ev)&&painsInscrit(ev)?'<button type="button" class="sig photo" data-pains="'+esc(ev.id)+'" style="width:100%">🥪 Petits pains</button>':""}
       ${missionHtml}
       ${fkMontageEligible(ev)?`<button type="button" class="btn primary" data-fk-montage="${esc(ev.id)}" style="width:100%;margin:8px 0">🛠️ Tâches de montage de l’équipe</button>`:""}
       ${fkRetourEligible(ev)?`<button type="button" class="btn ghost" data-fk-retour="${esc(ev.id)}" style="width:100%;margin:6px 0">📝 Signalement matériel / bilan interne</button>`:""}
