@@ -2841,6 +2841,20 @@ Deno.serve(async (req) => {
       // 📜 Devis envoyés sans réponse : un avis à 3 jours puis à 5 jours.
       try { resultats.push(...(await rappelsDevisClients(equipe))); }
       catch (err) { console.error("Rappels devis clients", err); }
+      // Propositions privées : la cloche existe déjà, le serveur choisit les destinataires.
+      if (PUSH_OK) {
+        try {
+          const {data,error}=await sb.rpc("fk_push_propositions");
+          if(error) throw error;
+          for(const a of data||[]) {
+            try {
+              await envoyerPush(a.email,{title:"✨ Proposition de prestation",body:a.contenu,
+                url:"./index.html?vue=mine",tag:a.tag},
+                {dejaEnCloche:true,categorie:"rappels",ttl:3600});
+            } catch { console.error("Échec du push de proposition"); }
+          }
+        } catch { console.error("Notifications des propositions indisponibles"); }
+      }
       // Les rappels repas sont déjà dans la cloche. Une seule prise par notification.
       if (PUSH_OK) {
         try {
