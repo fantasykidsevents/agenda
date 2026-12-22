@@ -1,7 +1,7 @@
 // Service worker : permet l'installation et l'ouverture hors connexion.
 // Stratégie « réseau d'abord » : on prend toujours la version la plus
 // récente, et on retombe sur le cache si pas de réseau.
-const CACHE = "fk-agenda-v218-paiements";
+const CACHE = "fk-agenda-v219-repas";
 const FICHIERS = [
   "./", "./index.html", "./dark-mode-fixes.css", "./fiche-onglets.js", "./gestion-bilans.js", "./suivi-fantasy.js", "./devis.html", "./anticipation.html", "./attente.html", "./factures.html", "./factures-pdf.js", "./factures-fond-magique.jpg", "./config.js", "./manifest.json",
   "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png", "./logo.png", "./nuit-magique.png",
@@ -129,7 +129,7 @@ self.addEventListener("notificationclick", (e) => {
   e.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const w of wins) {
-      if (vue === "gains" && !["./", "index.html"].some(path => new URL(path, self.registration.scope).pathname === new URL(w.url).pathname)) continue;
+      if (["gains","repas"].includes(vue) && !["./", "index.html"].some(path => new URL(path, self.registration.scope).pathname === new URL(w.url).pathname)) continue;
       if (w.url.startsWith(self.registration.scope)) {
         await w.focus();
         if (ev || chat || costumes || tenue || checklist || vue) w.postMessage({ ev, signal, chat, costumes, tenue, checklist, vue });
