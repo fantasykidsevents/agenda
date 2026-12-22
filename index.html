@@ -4482,6 +4482,16 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   };
   setInterval(()=>{if(!document.hidden&&view==="mine"&&currentUser&&!DEMO&&!apercuMembre)lireOffres();},60000);
   let offreAbort,offreAncienneEquipe;
+  function communeOffre(adresse){
+    const texte=String(adresse||"").replace(/\r?\n/g,", ").replace(/\s+/g," ").trim()
+      .replace(/[\s,;]+(?:Belgique|Belgium|België|France|BE|FR)$/iu,"").trim();
+    const cp=texte.match(/(?:^|[\s,;])(?:B[E]?[- ]?)?\d{4,5}[\s,;-]+([^,;]+)$/iu);
+    const nom=(cp?cp[1]:texte.split(/[,;]/).pop()).trim().replace(/\s+\d{4,5}$/,"");
+    if(!/^[\p{L}][\p{L}’' .-]{0,99}$/u.test(nom))return "";
+    if(/(?:^|[\s.-])(?:rue|avenue|av|chaussée|chaussee|route|place|chemin|quai|boulevard|bd|allée|impasse|straat|laan|salle|école|chez|domicile|inconnu|à préciser|à confirmer)(?:$|[\s.-])/iu.test(nom))return "";
+    if(!cp&&!/[,;]/.test(texte)&&/\s/.test(nom)&&!/\d{4,5}$/.test(texte))return "";
+    return nom;
+  }
   function configOffres(ev){
     offreAbort?.abort();offreAbort=new AbortController();
     offreAncienneEquipe=ev?.animateurs||"";
@@ -4495,9 +4505,10 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       try{
         const data=await offreRPC("choix",{ev:ev.id});
         if(seq!==offreFormSeq||!peutConfirmerRemise())return;
-        box.innerHTML='<h3>📩 Proposition privée</h3><p class="hint">Sur la fiche enregistrée · '+esc(fmtLong(ev.date))+' à '+esc(hhmm(ev.heure_debut))+'. Enregistre d’abord tes modifications.</p><label>Personnage ou acc pour accompagnement<input data-role-offre list="rolesList" placeholder="Elsa ou acc"></label><label>Commune uniquement<input data-lieu-offre placeholder="Namur"></label><label>Prestation hors déplacement (€)<input data-prix-offre type="number" step="0.01" min="0" placeholder="À préciser"></label><p class="hint">Ton ordre reste privé. Les chiffres sur 30 jours sont indicatifs. Rappel après 12 h, passage au suivant après 24 h ou dès un refus. Une question suspend le délai.</p><div data-ordre></div><details><summary>Choisir les membres</summary><div data-candidats></div></details><div class="after-btns"><button type="button" class="sig" data-pref>Garder cet ordre pour ce rôle</button><button type="button" class="sig" data-revoir>Reprendre mes priorités</button><button type="button" class="btn primary" data-lance>Lancer la proposition</button></div>';
+        box.innerHTML='<h3>📩 Proposition privée</h3><p class="hint">Sur la fiche enregistrée · '+esc(fmtLong(ev.date))+' à '+esc(hhmm(ev.heure_debut))+'. Enregistre d’abord tes modifications.</p><label>Personnage ou acc pour accompagnement<input data-role-offre list="rolesList" placeholder="Elsa ou acc"></label><label>Commune uniquement<input data-lieu-offre placeholder="Commune à préciser"></label><label>Prestation hors déplacement (€)<input data-prix-offre type="number" step="0.01" min="0" placeholder="À préciser"></label><p class="hint">Ton ordre reste privé. Les chiffres sur 30 jours sont indicatifs. Rappel après 12 h, passage au suivant après 24 h ou dès un refus. Une question suspend le délai.</p><div data-ordre></div><details><summary>Choisir les membres</summary><div data-candidats></div></details><div class="after-btns"><button type="button" class="sig" data-pref>Garder cet ordre pour ce rôle</button><button type="button" class="sig" data-revoir>Reprendre mes priorités</button><button type="button" class="btn primary" data-lance>Lancer la proposition</button></div>';
         $("rolesList").innerHTML='<option value="acc">Accompagnement</option>'+fichesGuide().map(x=>'<option value="'+esc(x.nom)+'"></option>').join("");
         const el=k=>box.querySelector("[data-"+k+"]"),role=()=>el("role-offre").value.trim(),key=()=>role().toLowerCase();
+        el("lieu-offre").value=communeOffre(ev.adresse);
         let ordre=[];
         const trouve=id=>data.membres.find(m=>m.id===id);
         function dessiner(){
