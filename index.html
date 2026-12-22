@@ -2365,6 +2365,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   <form class="sheet" id="evForm" novalidate>
     <div class="grab"></div>
     <h2 id="formTitle">Nouvelle animation</h2>
+    <section id="offresSuivi" class="mine-head hidden" hidden></section>
     <nav id="ficheTabs" aria-label="Rubriques de la fiche" style="display:flex;gap:7px;overflow-x:auto;padding:8px 0 12px"><button type="button" data-fiche-tab="resume">📋 Essentiel</button><button type="button" data-fiche-tab="client">👤 Client</button><button type="button" data-fiche-tab="animation">🎭 Animation</button><button type="button" data-fiche-tab="finances">💶 Finances</button><button type="button" data-fiche-tab="suivi">📸 Suivi</button></nav>
     <div id="ficheGuide" class="mine-head resp-only hidden" style="margin:5px 0 12px;background:linear-gradient(115deg,#f1faff,#f8efff)"><b id="ficheGuideTitle">✨ Prochaine étape</b><p class="hint" id="ficheGuideText" style="margin:5px 0 8px"></p><button type="button" class="sig photo" id="ficheGuideAction">Continuer</button></div>
     <div class="seg" id="typeSeg" style="margin-bottom:6px">
@@ -4496,12 +4497,45 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if(!cp&&!/[,;]/.test(texte)&&/\s/.test(nom)&&!/\d{4,5}$/.test(texte))return "";
     return nom;
   }
+  function lignesOffresFiche(files){
+    return files.map(f=>{
+      const tours=f.tours||[],actif=tours.find(t=>["attente","question"].includes(t.etat));
+      const statut={attente:"⏳ En attente",question:"💬 Question",acceptée:"✅ Acceptée",déclinée:"❌ Refusée",expirée:"Délai expiré",arrêtée:"Arrêtée"};
+      const titre=esc(offreRole(f.role))+" · "+esc(f.etat)+(f.places>1?" · "+tours.filter(t=>t.etat==="acceptée").length+"/"+f.places+" places":"");
+      const lignes=tours.map(t=>'<div style="margin-top:6px"><b>'+esc(offreNom(t.membre))+'</b> · '+esc(statut[t.etat]||t.etat)+(t===actif?'<p class="hint">'+esc(offreDelai(t))+'</p>':"")+(t.fil?.length?'<details><summary>Échanges</summary>'+offreFil(t)+'</details>':"")+'</div>').join("");
+      return '<div style="border-top:1px solid #dbc9ed;padding:8px 0"><strong>'+titre+'</strong>'+ (lignes||'<p>Aucun membre sollicité.</p>')+
+        (actif?.etat==="question"?offreBtn("repondre",actif.id,"💬 Répondre"):"")+
+        (f.etat==="ouverte"?offreBtn("stop",f.id,"Arrêter la proposition"):"")+'</div>';
+    }).join("")||'<p class="hint">Aucune proposition enregistrée pour cette fiche.</p>';
+  }
+  let suiviVersion=0;
+  async function suiviOffresFiche(ev,seq){
+    const cible=$("offresSuivi"),version=++suiviVersion;
+    const valide=()=>seq===offreFormSeq&&version===suiviVersion&&!DEMO&&!apercuMembre&&peutConfirmerRemise()&&String(editingId)===String(ev.id);
+    try{
+      const data=await offreRPC("liste",{fiche:ev.id});
+      if(!valide()||!data.chef)return;
+      const files=data.files.filter(f=>String(f.ev)===String(ev.id));
+      cible.innerHTML='<b>📩 Propositions de rôles ('+files.length+')</b> <button type="button" class="sig" data-relire>Actualiser</button>'+lignesOffresFiche(files);
+    }catch{
+      if(valide())cible.innerHTML='Suivi indisponible. <button type="button" class="sig" data-relire>Réessayer</button>';
+    }
+  }
   function configOffres(ev){
     offreAbort?.abort();offreAbort=new AbortController();
     offreAncienneEquipe=ev?.animateurs||"";
     const box=$("offresForm"),seq=++offreFormSeq;
     box.onclick=null;box.replaceChildren();box.hidden=true;box.classList.add("hidden");
-    if(DEMO||apercuMembre||!peutConfirmerRemise()||!["animation","evenement","contrat_pro"].includes(ev?.type_evenement)||estNM(ev)||estHors(ev)||!["confirme","en_attente"].includes(ev.statut)||ev.date<todayISO())return;
+    const suivi=$("offresSuivi");suivi.replaceChildren();suivi.hidden=true;suivi.classList.add("hidden");suivi.onclick=null;
+    if(DEMO||apercuMembre||!peutConfirmerRemise()||!["animation","evenement","contrat_pro"].includes(ev?.type_evenement)||estNM(ev)||estHors(ev)||!ev.id)return;
+    suivi.classList.remove("hidden");suivi.hidden=false;suivi.textContent="📩 Chargement des propositions…";
+    suiviOffresFiche(ev,seq);
+    suivi.onclick=async event=>{
+      if(event.target.closest("[data-offre-op]"))await $("offresHome").onclick(event);
+      else if(!event.target.closest("[data-relire]"))return;
+      if(seq===offreFormSeq)suiviOffresFiche(ev,seq);
+    };
+    if(!["confirme","en_attente"].includes(ev.statut)||ev.date<todayISO())return;
     box.hidden=false;box.classList.remove("hidden");
     const bouton=document.createElement("button");bouton.className="sig photo";bouton.type="button";bouton.textContent=ev.type_evenement==="animation"?"📩 Proposer cette animation":"📩 Proposer une prestation";box.append(bouton);
     bouton.onclick=async()=>{
@@ -4509,7 +4543,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       try{
         const data=await offreRPC("choix",{ev:ev.id});
         if(seq!==offreFormSeq||!peutConfirmerRemise())return;
-        box.innerHTML='<h3>📩 Proposition privée</h3><p class="hint">Sur la fiche enregistrée · '+esc(fmtLong(ev.date))+' · '+esc(horaireOffre(ev.heure_debut,ev.heure_fin))+'. Enregistre d’abord tes modifications.</p><label>Poste, personnage ou acc pour accompagnement<input data-role-offre list="rolesList" placeholder="Bar, accueil, Elsa ou acc"></label>'+(ev.type_evenement==="evenement"?'<label>Places supplémentaires à pourvoir<input type="number" min="1" step="1" data-places value="1"></label><p class="hint">Les personnes déjà attribuées restent en place. Les invitations partent une par une dans ton ordre jusqu’à remplir ces places.</p>':'')+'<label>Commune uniquement<input data-lieu-offre placeholder="Commune à préciser"></label><label>Montant par personne hors déplacement (€)<input data-prix-offre type="number" step="0.01" min="0" placeholder="À préciser"></label><p class="hint">Ton ordre reste privé. Les chiffres sur 30 jours sont indicatifs. Rappel après 12 h, passage au suivant après 24 h ou dès un refus. Une question suspend le délai.</p><div data-ordre></div><details><summary>Choisir les membres</summary><div data-candidats></div></details><div class="after-btns"><button type="button" class="sig" data-pref>Garder cet ordre pour ce rôle</button><button type="button" class="sig" data-revoir>Reprendre mes priorités</button><button type="button" class="btn primary" data-lance>Lancer la proposition</button></div>';
+        box.innerHTML='<h3>📩 Proposition privée</h3><p class="hint">Sur la fiche enregistrée · '+esc(fmtLong(ev.date))+' · '+esc(horaireOffre(ev.heure_debut,ev.heure_fin))+'. Enregistre d’abord tes modifications.</p><label>Poste, personnage ou acc pour accompagnement<input data-role-offre list="rolesList" placeholder="Bar, accueil, Elsa ou acc"></label>'+(ev.type_evenement==="evenement"?'<label>Places supplémentaires à pourvoir<input type="number" min="1" step="1" data-places value="1"></label><p class="hint">Les personnes déjà attribuées restent en place. Les invitations partent une par une dans ton ordre jusqu’à remplir ces places.</p>':'')+'<label>Commune uniquement<input data-lieu-offre placeholder="Commune à préciser"></label><label>Montant par personne hors déplacement (€)<input data-prix-offre type="number" step="0.01" min="0" placeholder="À préciser"></label><p class="hint">Ton ordre reste privé. Les chiffres sur 30 jours sont indicatifs. Rappel après 12 h, passage au suivant après 24 h ou dès un refus. Une question suspend le délai.</p><div data-ordre></div><details><summary>Choisir les membres</summary><div data-candidats></div></details><div class="after-btns"><button type="button" class="sig" data-pref>Garder cet ordre pour ce rôle</button><button type="button" class="sig" data-revoir>Reprendre mes priorités</button><button type="button" class="btn primary" data-lance>Envoyer la proposition</button></div><p data-retour role="status">Brouillon · Enregistrer la fiche ne lance pas la proposition.</p>';
         $("rolesList").innerHTML='<option value="acc">Accompagnement</option>'+(ev.type_evenement==="animation"?"":["Accueil","Bar","Photos","Atelier","Montage","Buffet"].map(n=>'<option value="'+n+'"></option>').join(""))+fichesGuide().map(x=>'<option value="'+esc(x.nom)+'"></option>').join("");
         const el=k=>box.querySelector("[data-"+k+"]"),role=()=>el("role-offre").value.trim(),key=()=>role().toLowerCase();
         el("lieu-offre").value=communeOffre(ev.adresse);
@@ -4534,21 +4568,22 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
             return dessiner();
           }
           if(b===el("revoir"))return reprendre();
-          if(!role()||!ordre.length)return toast("Choisis un rôle et au moins un membre.");
-          const places=el("places")?.valueAsNumber??1,pref=b===el("pref"),lieu=el("lieu-offre").value.trim(),prix=el("prix-offre");
+          const signaler=msg=>{el("retour").textContent="⚠️ Proposition non envoyée · "+msg;toast(msg);};
+          if(!role()||!ordre.length)return signaler("Choisis un rôle et au moins un membre.");
+          const places=el("places")?.valueAsNumber??1,pref=b===el("pref"),lieu=el("lieu-offre").value.trim()||"Commune à préciser",prix=el("prix-offre");
           if(!pref){
-            if($("date").value!==ev.date||$("heure_debut").value.slice(0,5)!==(ev.heure_debut||"").slice(0,5)||$("heure_fin").value.slice(0,5)!==(ev.heure_fin||"").slice(0,5))return toast("Enregistre les changements d’horaires avant de proposer.");
-            if(!Number.isInteger(places)||places<1||places>ordre.length)return toast("Choisis au moins un candidat par place.");
-            if(!lieu||!prix.checkValidity())return toast("Vérifie la commune et le tarif.");
-            if(ordre.some(id=>!trouve(id)||trouve(id).bloc))return toast("Retire les indisponibles de cette proposition.");
-            if(!confirm((ordre.some(id=>trouve(id)?.incertain)?"⚠️ Vérifie les horaires des membres ayant une autre prestation ce jour.\n":"")+(places>1?places+" places à pourvoir. ":"")+"Proposer "+role()+" à "+trouve(ordre[0]).nom+" puis suivre cet ordre ?\n"+ordre.map(offreNom).join(" → ")))return;
+            if($("date").value!==ev.date||$("heure_debut").value.slice(0,5)!==(ev.heure_debut||"").slice(0,5)||$("heure_fin").value.slice(0,5)!==(ev.heure_fin||"").slice(0,5))return signaler("Enregistre les changements d’horaires avant de proposer.");
+            if(!Number.isInteger(places)||places<1||places>ordre.length)return signaler("Choisis au moins un candidat par place.");
+            if(!lieu||!prix.checkValidity())return signaler("Vérifie la commune et le tarif.");
+            if(ordre.some(id=>!trouve(id)||trouve(id).bloc))return signaler("Retire les indisponibles de cette proposition.");
+            if(!confirm("Commune · "+lieu+"\n"+(ordre.some(id=>trouve(id)?.incertain)?"⚠️ Vérifie les horaires des membres ayant une autre prestation ce jour.\n":"")+(places>1?places+" places à pourvoir. ":"")+"Proposer "+role()+" à "+trouve(ordre[0]).nom+" puis suivre cet ordre ?\n"+ordre.map(offreNom).join(" → ")))return;
           }
           b.disabled=true;
           try{
             await offreRPC(pref?"priorites":"lancer",{ev:ev.id,role:role(),ordre,places,jour:ev.date,h:ev.heure_debut,lieu,prix:prix.value===""?null:prix.valueAsNumber});
-            if(pref){data.prefs[key()]=[...ordre];toast("Priorités privées enregistrées");}
+            if(pref){data.prefs[key()]=[...ordre];el("retour").textContent="Ordre enregistré. Clique sur Envoyer la proposition pour lancer les invitations.";toast("Priorités privées enregistrées");}
             else{toast("Proposition lancée");configOffres(ev);lireOffres(true);}
-          }catch(err){toast(err.message);}finally{b.disabled=false;}
+          }catch(err){el("retour").textContent="⚠️ "+err.message+" · Actualise le suivi avant de réessayer.";suiviOffresFiche(ev,seq);toast(err.message);}finally{b.disabled=false;}
         };
         dessiner();
       }catch(err){toast(err.message);bouton.disabled=false;}
@@ -19236,7 +19271,7 @@ async function integrerBonus(btn){
   }
   function showLogin() {
     if(painsDlg.open)painsDlg.close();$("painsAccueil").replaceChildren();
-    ++offreSeq;++offreFormSeq;offreCache="";$("offresHome").replaceChildren();$("offresForm").replaceChildren();$("offresForm").onclick=null;
+    ++offreSeq;++offreFormSeq;$("offresSuivi").replaceChildren();$("offresSuivi").hidden=true;offreCache="";$("offresHome").replaceChildren();$("offresForm").replaceChildren();$("offresForm").onclick=null;
     fkParcours.length=0;fkRetourDisponible();
     ++fkSeqDevisAccueil;fkDevisAccueil.clear();
     ++fkPaieSession;mesPaies=[];fkMesPaiesErreur=false;
@@ -19562,7 +19597,7 @@ function init() {
   if(anticipation)anticipation.dataset.ficheTabSection="resume";
   for(const el of all)if(!el.dataset.ficheTabSection)el.dataset.ficheTabSection="resume";
   // Toutes les actions globales restent visibles quel que soit l'onglet.
-  for(const id of ["formTitle","formErr","jourBtnBox","ficheTabs"]){
+  for(const id of ["formTitle","formErr","jourBtnBox","ficheTabs","offresSuivi"]){
     const el=top(id);if(el)el.dataset.ficheTabSection="always";
   }
   const actions=form.querySelector(":scope > .actions");
