@@ -5260,7 +5260,26 @@ function painsInscrit(e){
       if(view==="mine")renderMemberTodo(memberTodoRecent,memberTodoFuture,false);
     }).finally(()=>{memberTodoLoading=false;});
   }
+  // 🧹 Accueil simplifié (responsables) : en haut, seulement la recherche, les raccourcis et « 📋 À faire ».
+  // Tout le reste est rangé dans « ➕ Plus » (fermé). Les éléments gardent leur id : rien d'autre ne change.
+  const ACCUEIL_GARDER=new Set(["memberPreviewExit","mineHead","fkStart","fkAccueilPerso","centreControle"]);
+  let accueilRanges=null;
+  function rangerAccueil(){
+    const vue=$("viewMine");if(!vue)return;
+    const on=isResp()&&!apercuMembre;let plus=$("accueilPlus");
+    if(on&&!plus){
+      plus=document.createElement("details");plus.id="accueilPlus";plus.className="simple-group";plus.style.marginTop="12px";
+      plus.innerHTML='<summary>➕ Plus · propositions, prestations, planning, tenues, paiements…</summary><div id="accueilPlusBody"></div>';
+      try{plus.open=localStorage.getItem("fk_accueil_plus")==="1"}catch(e){}
+      plus.addEventListener("toggle",()=>{try{localStorage.setItem("fk_accueil_plus",plus.open?"1":"0")}catch(e){}});
+      accueilRanges=[...vue.children].filter(el=>!ACCUEIL_GARDER.has(el.id)).map(el=>{const marque=document.createComment("accueil");el.before(marque);return [el,marque];});
+      vue.appendChild(plus);const body=plus.querySelector("#accueilPlusBody");accueilRanges.forEach(([el])=>body.appendChild(el));
+    }else if(!on&&plus){
+      (accueilRanges||[]).forEach(([el,marque])=>{marque.replaceWith(el);});plus.remove();accueilRanges=null;
+    }
+  }
   function renderMemberTodo(recent,futures=[],fetch=true){
+    try{rangerAccueil()}catch(e){}
     const box=$("memberTodo");if(!box)return;
     memberTodoRecent=recent;memberTodoFuture=futures;
     const pending=[...new Map(recent.filter(e=>modeDisponible(e)&&prestationACloturer(e)).map(e=>[String(e.id),e])).values()];
