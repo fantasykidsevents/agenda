@@ -5198,7 +5198,10 @@ function painsInscrit(e){
         form.onsubmit=async e=>{
           e.preventDefault(); const b=form.querySelector("button"); b.disabled=true;
           try {
-            const {error}=await sb.from("retours_tenues").upsert({evenement_id:ev.id,membre:moi,...Object.fromEntries(new FormData(form))},{onConflict:"evenement_id,membre"});
+            const champs=Object.fromEntries(new FormData(form));
+            // Enregistrement côté serveur (le membre est reconnu par son e-mail) : évite les refus de sécurité.
+            let {error}=await sb.rpc("fk_retour_tenue",{ev:ev.id,p_costume:champs.costume||"",p_perruque:champs.perruque||"",p_note:champs.note||""});
+            if(error&&/fk_retour_tenue|function|schema cache/i.test(error.message||""))({error}=await sb.from("retours_tenues").upsert({evenement_id:ev.id,membre:moi,...champs},{onConflict:"evenement_id,membre"}));
             if(error) throw error;
             await charger(); msg.textContent="Ton retour est enregistré.";
             if(view==="mine")refreshMemberTodo(true);
