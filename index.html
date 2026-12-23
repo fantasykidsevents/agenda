@@ -4469,7 +4469,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
               const a=tours.find(x=>x.membre===id);
               return '<p>'+(i+1)+'. '+esc(offreNom(id))+' · '+esc(a?.etat||(i+1<f.pos?"indisponible":"non sollicité"))+'</p>'+(a&&!["attente","question"].includes(a.etat)?offreFil(a):"");
             }).join("")+'</details>';
-          (tours.some(t=>t.etat==="question")?questions:actif).push('<div class="mine-head">'+groupe+tours.filter(t=>["attente","question"].includes(t.etat)).map(t=>'<p>'+esc(offreNom(t.membre))+' · '+esc(offreDelai(t))+'</p>'+offreFil(t)+(t.etat==="question"?offreBtn("repondre",t.id,"💬 Répondre et reprendre"):relanceOffre(t))).join("")+offreBtn("stop",f.id,"Arrêter")+'</div>');
+          (tours.some(t=>t.etat==="question")?questions:actif).push('<div class="mine-head">'+groupe+tours.filter(t=>["attente","question"].includes(t.etat)).map(t=>'<p>'+esc(offreNom(t.membre))+' · '+esc(offreDelai(t))+'</p>'+offreFil(t)+(t.etat==="question"?offreBtn("repondre",t.id,"💬 Répondre et reprendre"):relanceOffre(t))+offreBtn("annuler",t.id,"✖️ Retirer à "+esc(offreNom(t.membre)))).join("")+offreBtn("stop",f.id,"Arrêter")+'</div>');
         }else{
           actif.push('<div class="mine-head"><h3>✨ Jordan te propose une prestation</h3>'+titre+'<p>'+esc(horaireOffre(f.h,f.fin))+' · '+esc(f.lieu)+' · '+esc(f.formule||"Animation")+'</p><p>'+(f.prix==null?"Tarif à préciser":euro(f.prix)+" hors déplacement")+'</p>'+offreFil(f)+'<p class="hint">'+esc(offreDelai(f))+'</p><div class="after-btns">'+offreBtn("accepter",f.id,"✅ J’accepte")+offreBtn("decliner",f.id,"Je décline")+offreBtn("question",f.id,"💬 J’ai une question")+'</div></div>');
         }
@@ -4486,9 +4486,9 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if(["question","repondre"].includes(op)){
       texte=prompt(op==="question"?"Ta question privée pour Jordan":"Ta réponse privée au membre")?.trim();
       if(!texte)return;
-    }else if(!confirm(op==="relancer"?b.textContent+" pour cette proposition ?":op==="stop"?"Arrêter cette proposition ?":op==="accepter"?"Confirmer ta participation ?":"Décliner cette prestation ?"))return;
+    }else if(!confirm(op==="annuler"?b.textContent.replace("✖️ ","")+" ?\n\nLa proposition lui est retirée et passe automatiquement à la personne suivante de ta liste (s'il y en a une).":op==="relancer"?b.textContent+" pour cette proposition ?":op==="stop"?"Arrêter cette proposition ?":op==="accepter"?"Confirmer ta participation ?":"Décliner cette prestation ?"))return;
     b.disabled=true;
-    try{await offreRPC(op,{id:b.dataset.offreId,texte});toast(op==="relancer"?"🔔 Relance enregistrée":texte?"Message transmis":"Réponse enregistrée");if(op==="accepter")await reload();}
+    try{await offreRPC(op,{id:b.dataset.offreId,texte});toast(op==="annuler"?"✖️ Proposition retirée":op==="relancer"?"🔔 Relance enregistrée":texte?"Message transmis":"Réponse enregistrée");if(op==="accepter")await reload();}
     catch(e){toast(e.message);}
     finally{b.disabled=false;await lireOffres(true);}
   };
@@ -4507,9 +4507,9 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   function lignesOffresFiche(files){
     return files.map(f=>{
       const tours=f.tours||[],actifs=tours.filter(t=>["attente","question"].includes(t.etat));
-      const statut={attente:"⏳ En attente",question:"💬 Question",acceptée:"✅ Acceptée",déclinée:"❌ Refusée",expirée:"Délai expiré",arrêtée:"Arrêtée"};
+      const statut={attente:"⏳ En attente",question:"💬 Question",acceptée:"✅ Acceptée",déclinée:"❌ Refusée",expirée:"Délai expiré",arrêtée:"Arrêtée",annulée:"✖️ Retirée par Jordan"};
       const titre=esc(offreRole(f.role))+" · "+esc(f.etat)+(f.places>1?" · "+tours.filter(t=>t.etat==="acceptée").length+"/"+f.places+" places":"");
-      const lignes=tours.map(t=>'<div style="margin-top:6px"><b>'+esc(offreNom(t.membre))+'</b> · '+esc(statut[t.etat]||t.etat)+(actifs.includes(t)?'<p class="hint">'+esc(offreDelai(t))+'</p>'+relanceOffre(t):"")+(t.fil?.length?'<details><summary>Échanges</summary>'+offreFil(t)+'</details>':"")+'</div>').join("");
+      const lignes=tours.map(t=>'<div style="margin-top:6px"><b>'+esc(offreNom(t.membre))+'</b> · '+esc(statut[t.etat]||t.etat)+(actifs.includes(t)?'<p class="hint">'+esc(offreDelai(t))+'</p>'+relanceOffre(t)+offreBtn("annuler",t.id,"✖️ Retirer à "+esc(offreNom(t.membre))):"")+(t.fil?.length?'<details><summary>Échanges</summary>'+offreFil(t)+'</details>':"")+'</div>').join("");
       return '<div style="border-top:1px solid #dbc9ed;padding:8px 0"><strong>'+titre+'</strong>'+ (lignes||'<p>Aucun membre sollicité.</p>')+
         actifs.filter(t=>t.etat==="question").map(t=>offreBtn("repondre",t.id,"💬 Répondre à "+esc(offreNom(t.membre)))).join("")+
         (f.etat==="ouverte"?offreBtn("stop",f.id,"Arrêter la proposition"):"")+'</div>';
