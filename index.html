@@ -3812,15 +3812,15 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       if (DEMO) { await store.patch(evId, { fiche: { token, created_at: new Date().toISOString() } }); return token; }
       const { error } = await sb.from("fiches").insert({ evenement_id: evId, token }); if (error) throw error; return token;
     },
-    async setPaid(rows, paye) {   // rows : [{evId, prenom}]
-      const le = paye ? todayISO() : null;
+    async setPaid(rows, paye, mode = null) {   // rows : [{evId, prenom}] · mode : "virement" | "liquide"
+      const le = paye ? todayISO() : null, modePaie = paye && ["virement", "liquide"].includes(mode) ? mode : null;
       if (DEMO) {
         const all = JSON.parse(localStorage.getItem(LS_KEY) || "[]");
-        rows.forEach(r => { const e = all.find(x => x.id === r.evId); (e?.paies || []).forEach(p => { if (normName(p.prenom) === normName(r.prenom)) { if(p.paye!==paye){p.arrondi_5c=paye;p.paye = paye; p.paye_le = le;} } }); });
+        rows.forEach(r => { const e = all.find(x => x.id === r.evId); (e?.paies || []).forEach(p => { if (normName(p.prenom) === normName(r.prenom)) { if(p.paye!==paye){p.arrondi_5c=paye;p.paye = paye; p.paye_le = le; p.mode_paiement = modePaie;} } }); });
         localStorage.setItem(LS_KEY, JSON.stringify(all)); return;
       }
       for (const r of rows) {
-        const { error } = await sb.from("paies").update({ paye, paye_le: le,arrondi_5c:paye }).or(paye?"paye.is.null,paye.eq.false":"paye.eq.true").eq("evenement_id", r.evId).eq("prenom", r.prenom);
+        const { error } = await sb.from("paies").update({ paye, paye_le: le,arrondi_5c:paye, mode_paiement: modePaie }).or(paye?"paye.is.null,paye.eq.false":"paye.eq.true").eq("evenement_id", r.evId).eq("prenom", r.prenom);
         if (error) throw error;
       }
       if (paye && rows.length) {
@@ -3855,13 +3855,13 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         if (paies) {
           if(peutConfirmerRemise() && (ev.type_evenement==="evenement" || paies.some(p=>+p.bonus_personnel>0))){
             const lignes=paies.map(p => ({ bonus_personnel:p.bonus_personnel||0,motif_bonus:p.motif_bonus||null, prenom: p.prenom,
-              deplacement: p.deplacement || 0, prestation: p.prestation || 0, bonus_points:p.bonus_points||0,nb_points:p.nb_points??null,benefice_points:p.benefice_points??null, arrondi_5c:p.arrondi_5c??null,paye: !!p.paye, paye_le: p.paye_le || null }));
+              deplacement: p.deplacement || 0, prestation: p.prestation || 0, bonus_points:p.bonus_points||0,nb_points:p.nb_points??null,benefice_points:p.benefice_points??null, arrondi_5c:p.arrondi_5c??null,paye: !!p.paye, paye_le: p.paye_le || null, mode_paiement: p.paye ? (p.mode_paiement || null) : null }));
             const {error}=await sb.rpc("fk_sauver_paies_bonus",{ev:evId,lignes}); if(error)throw error;
           }else{
           const { error: e2 } = await sb.from("paies").delete().eq("evenement_id", evId); if (e2) throw e2;
           if (paies.length) {
             const { error: e3 } = await sb.from("paies").insert(paies.map(p => ({ evenement_id: evId, prenom: p.prenom,
-              deplacement: p.deplacement || 0, prestation: p.prestation || 0, bonus_points:p.bonus_points||0,nb_points:p.nb_points??null,benefice_points:p.benefice_points??null, arrondi_5c:p.arrondi_5c??null,paye: !!p.paye, paye_le: p.paye_le || null })));
+              deplacement: p.deplacement || 0, prestation: p.prestation || 0, bonus_points:p.bonus_points||0,nb_points:p.nb_points??null,benefice_points:p.benefice_points??null, arrondi_5c:p.arrondi_5c??null,paye: !!p.paye, paye_le: p.paye_le || null, mode_paiement: p.paye ? (p.mode_paiement || null) : null })));
             if (e3) throw e3;
           }
           }
@@ -10124,7 +10124,7 @@ function painsInscrit(e){
         const k=normName(p.prenom);
         const groupe=parPersonne.get(k)||{nom:p.prenom,lignes:[],du:0};
         const personnage=parseTeam(e.animateurs).find(a=>normName(a.nom)===k)?.role || "—";
-        groupe.lignes.push({rpi,evId:e.id,prenom:p.prenom,paye:!!p.paye,montant,date:e.date,titre:e.titre||e.theme||e.enfant||"Prestation",type:e.type_evenement==="animation"?(e.theme||"Animation"):e.type_evenement==="contrat_pro"?"Contrat pro":e.type_evenement==="montage"?"Montage":e.type_evenement==="repetition"?"Répétition":"Événement",personnage,depl:+p.deplacement||0,prest:+p.prestation||0,payeLe:p.paye_le});
+        groupe.lignes.push({rpi,evId:e.id,prenom:p.prenom,paye:!!p.paye,montant,date:e.date,titre:e.titre||e.theme||e.enfant||"Prestation",type:e.type_evenement==="animation"?(e.theme||"Animation"):e.type_evenement==="contrat_pro"?"Contrat pro":e.type_evenement==="montage"?"Montage":e.type_evenement==="repetition"?"Répétition":"Événement",personnage,depl:+p.deplacement||0,prest:+p.prestation||0,payeLe:p.paye_le,mode:p.mode_paiement||""});
         if (!p.paye) groupe.du=r2(groupe.du+montant);
         parPersonne.set(k,groupe);
       }
@@ -10148,24 +10148,24 @@ function painsInscrit(e){
       </div>
       <small class="hint">Les sommes payées sont comptées selon la date de validation du paiement, même si la prestation a eu lieu une autre année. Les filtres ci-dessous ne modifient pas ce bilan annuel.</small>
     </div>
-    <div class="mine-head" style="margin:10px 0"><b>💶 Reste à verser dans le tableau affiché : ${euro(total)}</b><small>La date du virement est enregistrée automatiquement quand tu cliques sur « Payé ».</small></div>
+    <div class="mine-head" style="margin:10px 0"><b>💶 Reste à verser dans le tableau affiché : ${euro(total)}</b><small>Clique sur 🏦 Virement ou 💶 Liquide : la date et le mode de paiement sont enregistrés automatiquement.</small></div>
       <div style="overflow-x:auto;width:100%;margin-top:10px">
       <table class="rpiTable" style="width:100%;min-width:830px;border-collapse:collapse;font-size:13px">
-        <thead><tr style="background:#f1e9ff;text-align:left"><th style="padding:10px 6px">Date</th><th>Type / animation</th><th>Personnage</th><th>Membre</th><th>Total<br><small>Presta + trajet</small></th><th>Virement le</th><th>Suivi RPI</th><th>Action</th></tr></thead>
+        <thead><tr style="background:#f1e9ff;text-align:left"><th style="padding:10px 6px">Date</th><th>Type / animation</th><th>Personnage</th><th>Membre</th><th>Total<br><small>Presta + trajet</small></th><th>Payé le</th><th>Suivi RPI</th><th>Action</th></tr></thead>
         <tbody>${lignes.map(l=>`<tr style="border-bottom:1px solid #eadff9">
           <td style="padding:9px 6px;white-space:nowrap">${esc(dateFr(l.date))}</td>
           <td><b>${esc(l.type)}</b><br><small>${esc(l.titre)}</small></td>
           <td>${esc(l.personnage)}</td><td><b>${esc(l.nom)}</b></td>
           <td><b>${euro(l.montant)}</b><br><small style="font-weight:500">Presta ${euro(l.prest)} · Trajet ${euro(l.depl)}${r2(l.prest+l.depl-l.montant)>0?' · Arrondi −'+euro(r2(l.prest+l.depl-l.montant)):''}</small></td>
-          <td>${l.paye?'<span style="color:#17714f">✅ '+esc(dateFr(l.payeLe))+'</span>':'⏳ En attente'}</td>
-          <td>${champRpi(l)}</td><td><button type="button" class="sig ${l.paye?"done":""}" data-g-paie-id="${esc(l.evId)}" data-g-paie-nom="${esc(l.prenom)}" data-g-paie-to="${l.paye?0:1}">${l.paye?"↩ Annuler":"✅ Payé"}</button></td>
+          <td>${l.paye?'<span style="color:#17714f">✅ '+esc(dateFr(l.payeLe))+'</span>'+(l.mode?'<br><small>'+(l.mode==="liquide"?"💶 Liquide":"🏦 Virement")+'</small>':''):'⏳ En attente'}</td>
+          <td>${champRpi(l)}</td><td>${l.paye?`<button type="button" class="sig done" data-g-paie-id="${esc(l.evId)}" data-g-paie-nom="${esc(l.prenom)}" data-g-paie-to="0">↩ Annuler</button>`:`<button type="button" class="sig" data-g-paie-id="${esc(l.evId)}" data-g-paie-nom="${esc(l.prenom)}" data-g-paie-to="1" data-g-paie-mode="virement">🏦 Virement</button><button type="button" class="sig" data-g-paie-id="${esc(l.evId)}" data-g-paie-nom="${esc(l.prenom)}" data-g-paie-to="1" data-g-paie-mode="liquide">💶 Liquide</button>`}</td>
         </tr>`).join("")||'<tr><td colspan="8" style="padding:15px">Aucun paiement à afficher.</td></tr>'}</tbody>
       </table></div>
-      ${groupes.filter(g=>!filtreRpi&&g.lignes.filter(l=>!l.paye).length>1).map(g=>`<button type="button" class="sig photo" style="width:100%;margin-top:8px" data-g-paie-tous="${esc(g.nom)}">✅ Tout marquer payé pour ${esc(g.nom)} (${euro(g.du)})</button>`).join("")}
+      ${groupes.filter(g=>!filtreRpi&&g.lignes.filter(l=>!l.paye).length>1).map(g=>`<div class="after-btns" style="margin-top:8px"><b style="width:100%">Tout marquer payé pour ${esc(g.nom)} (${euro(g.du)}) :</b><button type="button" class="sig photo" data-g-paie-tous="${esc(g.nom)}" data-g-paie-mode="virement">🏦 Par virement</button><button type="button" class="sig photo" data-g-paie-tous="${esc(g.nom)}" data-g-paie-mode="liquide">💶 En liquide</button></div>`).join("")}
       <button type="button" class="sig" id="gPaiesExport" style="width:100%;margin-top:12px">📥 Exporter ce tableau (Excel/CSV)</button>`;
     $("gPaiesExport").onclick=()=>{
       const q=x=>'"'+String(x??"").replace(/"/g,'""')+'"';
-      const rows=[["Date","Type","Animation","Personnage","Membre","Animation (€)","Déplacements (€)","Prestation totale, déplacement inclus (€)","Payé","Date du virement","RPI","Statut RPI mis à jour le"],...lignes.map(l=>[dateFr(l.date),l.type,l.titre,l.personnage,l.nom,l.prest,l.depl,l.montant,l.paye?"oui":"non",l.paye?dateFr(l.payeLe):"",rpiLibelles[l.rpi],rpiPret?suiviRpi.get(cleRpi(l.evId,l.prenom))?.modifie_le||"":"" ])];
+      const rows=[["Date","Type","Animation","Personnage","Membre","Animation (€)","Déplacements (€)","Prestation totale, déplacement inclus (€)","Payé","Date du paiement","Mode de paiement","RPI","Statut RPI mis à jour le"],...lignes.map(l=>[dateFr(l.date),l.type,l.titre,l.personnage,l.nom,l.prest,l.depl,l.montant,l.paye?"oui":"non",l.paye?dateFr(l.payeLe):"",l.paye?({virement:"Virement",liquide:"Liquide"}[l.mode]||""):"",rpiLibelles[l.rpi],rpiPret?suiviRpi.get(cleRpi(l.evId,l.prenom))?.modifie_le||"":"" ])];
       const csv=String.fromCharCode(0xFEFF)+rows.map(r=>r.map(q).join(";")).join(String.fromCharCode(13,10));
       const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
       const a=document.createElement("a");a.href=url;a.download="fantasy-paiements-equipe.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -10206,11 +10206,12 @@ function painsInscrit(e){
         }
     }
     const paye=!!tous||un.dataset.gPaieTo==="1";
+    const mode=(un||tous).dataset.gPaieMode||null;
     if(!lignes.length)return;
-    if(!confirm(paye?`Confirmer que ${euro(montant)} ont bien été versés à ${prenom} ? Cette action informe le membre.`:`Annuler l'enregistrement du paiement de ${euro(montant)} à ${prenom} ?`))return;
+    if(!confirm(paye?`Confirmer que ${euro(montant)} ont bien été versés à ${prenom} ${mode==="liquide"?"en liquide 💶":"par virement 🏦"} ? Cette action informe le membre.`:`Annuler l'enregistrement du paiement de ${euro(montant)} à ${prenom} ?`))return;
     const btn=un||tous;btn.disabled=true;
     try {
-      const resultat=await store.setPaid(lignes,paye);
+      const resultat=await store.setPaid(lignes,paye,mode);
       await reload();renderGestionPaies();
       if(un&&$("bilanBody").contains(un)&&!$("bilanBg").classList.contains("hidden"))await openBilan($("bilanBody").dataset.ev,"fkPaie");
       toast(resultat?.notifError?"⚠️ Paiement enregistré, mais notification non envoyée : "+resultat.notifError:paye?"✅ Paiement enregistré et membre prévenu":"↩ Paiement remis en attente");
@@ -10862,11 +10863,24 @@ function painsInscrit(e){
         ${sansCalc ? `<p class="hint">⚠️ ${sansCalc} jour${sansCalc > 1 ? "s" : ""} passé${sansCalc > 1 ? "s" : ""} sans déplacements calculés.</p>` : ""}</div>
       ${jours ? `<div class="panel"><h3>📅 Par jour</h3>${jours}</div>` : ""}`;
   }
+  // 💶 Petit choix « Virement / Liquide » (renvoie null si on ferme)
+  function demanderModePaie() {
+    return new Promise((ok) => {
+      const bg = document.createElement("div"); bg.className = "sheet-bg";
+      bg.innerHTML = `<div class="sheet" style="max-width:380px"><div class="grab"></div><h2>Comment as-tu payé ?</h2>
+        <div class="actions" style="flex-direction:column;gap:8px"><button type="button" class="btn primary" data-m="virement">🏦 Par virement</button><button type="button" class="btn primary" data-m="liquide">💶 En liquide</button><button type="button" class="btn ghost" data-m="">Annuler</button></div></div>`;
+      const fin = (v) => { bg.remove(); ok(v || null); };
+      bg.addEventListener("click", (e) => { const b = e.target.closest("[data-m]"); if (b) fin(b.dataset.m); else if (e.target === bg) fin(null); });
+      document.body.appendChild(bg);
+    });
+  }
   $("statsBody").addEventListener("click", async (e) => {
     const o = e.target.closest("[data-open-ev]"); if (o) { const ev = events.find(x => String(x.id) === o.dataset.openEv); if (ev) openForm(ev); return; }
     const b = e.target.closest("[data-paid]"); if (!b) return;
     try {
-      const result = await store.setPaid(JSON.parse(b.dataset.paid), b.dataset.to === "1");
+      let mode = null;
+      if (b.dataset.to === "1") { mode = await demanderModePaie(); if (!mode) return; }
+      const result = await store.setPaid(JSON.parse(b.dataset.paid), b.dataset.to === "1", mode);
       toast(result?.notifError ? "⚠️ Paie enregistrée, mais notification non envoyée : " + result.notifError :
         (b.dataset.to === "1" ? "✅ Paie marquée payée · équipe prévenue" : "Paie remise à payer"));
       await reload();
