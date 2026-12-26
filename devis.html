@@ -115,8 +115,8 @@
       <div class="dv-response hidden" id="reponseBox">
         <h2 id="reponseTitre">Votre réponse</h2>
         <div id="reponseMotifBox" class="hidden">
-          <label class="q" for="reponseMotif">Pour quelle raison ? (facultatif)</label>
-          <select id="reponseMotif"><option value="">Je préfère ne pas préciser</option><option>Le budget ne convient pas</option><option>La date a changé</option><option>Le projet est annulé</option><option>J'ai choisi une autre solution</option><option>Autre raison</option></select>
+          <label class="q" for="reponseMotif">Pour quelle raison ? (obligatoire)</label>
+          <select id="reponseMotif" required><option value="" disabled selected>Choisissez une raison</option><option>Trop cher</option><option>Frais de déplacement</option><option>Durée de la formule</option><option>Date ou heure ne convient plus</option><option>A choisi un autre prestataire</option><option>Fête annulée / reportée par la famille</option><option>Autre</option><option>Je préfère ne pas le dire</option></select>
         </div>
         <label class="q" for="reponseMessage" id="reponseMessageLabel">Votre message (facultatif)</label>
         <textarea id="reponseMessage" maxlength="1000" placeholder="Un petit mot pour notre équipe…"></textarea>
@@ -214,10 +214,10 @@
       $("reponseBox").classList.remove("hidden");
       $("reponseBox").dataset.choix = choix.dataset.reponse;
       const refus = choix.dataset.reponse === "refuse";
-      $("reponseTitre").textContent = refus ? "❌ Refuser ce devis" : "💬 Votre demande de modification";
+      $("reponseTitre").textContent = refus ? "Dommage ! 😢 Pouvez-vous nous dire pourquoi ? Ça nous aide beaucoup à nous améliorer." : "💬 Votre demande de modification";
       $("reponseMotifBox").classList.toggle("hidden", !refus);
-      $("reponseMessageLabel").textContent = refus ? "Un message pour nous ? (facultatif)" : "Que souhaitez-vous modifier ?";
-      $("reponseMessage").placeholder = refus ? "Vous pouvez nous laisser un petit mot…" : "Expliquez-nous la modification souhaitée…";
+      $("reponseMessageLabel").textContent = refus ? "Un mot à ajouter ? (facultatif)" : "Que souhaitez-vous modifier ?";
+      $("reponseMessage").placeholder = refus ? "Ex. : budget, durée souhaitée…" : "Expliquez-nous la modification souhaitée…";
       $("reponseEnvoyer").textContent = refus ? "Confirmer mon refus" : "Envoyer ma demande";
       $("err").textContent = "";
       $("reponseBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -227,6 +227,7 @@
     if (e.target.id === "reponseEnvoyer") {
       const reponse = $("reponseBox").dataset.choix;
       const message = $("reponseMessage").value.trim();
+      if (reponse === "refuse" && !$("reponseMotif").value) { $("err").textContent = "Veuillez choisir une raison, ou Je préfère ne pas le dire."; return; }
       if (reponse === "modification" && message.length < 5) { $("err").textContent = "Précisez ce que vous souhaitez modifier (au moins 5 caractères)."; return; }
       const b = e.target; b.disabled = true; b.textContent = "✨ Envoi en cours…"; $("err").textContent = "";
       try {
@@ -240,7 +241,7 @@
         }
         $("devis").classList.add("hidden");
         $("reponseDone").innerHTML = reponse === "refuse"
-          ? `<div class="big">💜</div><h2>Merci de nous avoir prévenus !</h2><p>Votre refus est enregistré. Nous espérons vous retrouver pour une autre aventure magique.</p>`
+          ? `<div class="big">💜</div><h2>Merci de nous avoir prévenus !</h2><p>Merci pour votre réponse. Nous espérons fêter un prochain anniversaire avec vous ! 💜</p>`
           : `<div class="big">💬</div><h2>Message bien reçu !</h2><p>Votre demande est transmise à notre équipe. Nous reviendrons vers vous dès que possible.</p>`;
         $("reponseDone").classList.remove("hidden"); scrollTo({ top: 0, behavior: "smooth" }); burst();
       } catch (err) { $("err").textContent = "Votre réponse n'a pas pu être enregistrée. Réessayez ou répondez à notre e-mail."; b.disabled = false; b.textContent = reponse === "refuse" ? "Confirmer mon refus" : "Envoyer ma demande"; }
