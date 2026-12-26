@@ -18311,10 +18311,19 @@ ${url}
       else { const { error } = await sb.from("pins").delete().eq("prenom", prenom); if (error) throw error; }
     },
   };
+  // ⭐ Points ajoutés à la main (+ / −), par événement et par prénom
+  window.fkPtBonus = new Map();
+  async function ptLireBonus() {
+    if (DEMO || !isResp()) return;
+    try { const { data, error } = await sb.from("points_bonus").select("evenement_id,prenom,points"); if (error) throw error;
+      const m = new Map(); (data || []).forEach(r => m.set(String(r.evenement_id) + "|" + normName(r.prenom), +r.points || 0)); window.fkPtBonus = m; }
+    catch (e) { window.fkPtBonus = new Map(); }
+  }
   async function ptReload() {
     const depuis = iso(new Date(new Date().getFullYear() - 1, 0, 1)) + "T00:00:00";
     try { await ptLireClotures(); pointages = await ptStore.list(depuis); } catch (e) { console.error(e); if(!isResp())pointages=[]; }
     try { pinsResp = await ptStore.pins(); } catch (e) { pinsResp = {}; }
+    await ptLireBonus();
     if (view === "pt") renderPtVue();
     if (view === "stats") renderStats();
     if (!$("borneBg").classList.contains("hidden")) renderBorne();
@@ -18704,11 +18713,11 @@ async function integrerBonus(btn){
   document.addEventListener("click",e=>{const b=e.target.closest("[data-bonus-nom]");if(b)integrerBonus(b)});
   // ⭐ + / − : 1 point en plus par clic (jamais sous les points du pointage)
   document.addEventListener("click",async e=>{const b=e.target.closest("[data-pts-delta]");if(!b)return;
-    const panel=b.closest("[data-pt-panel]"),ev=ptCiblePaie(panel?.dataset.ptCycle),box=b.closest("[data-pt-calcul]");
-    if(!ev||!box)return toast("Événement introuvable.");
+    const panel=b.closest("[data-pt-panel]"),box=b.closest("[data-pt-calcul]"),ev=b.dataset.ptsEv?{id:b.dataset.ptsEv}:ptCiblePaie(panel?.dataset.ptCycle);
+    if(!ev)return toast("Événement introuvable.");
     b.disabled=true;
     try{const {error}=await sb.rpc("fk_points_bonus",{p_ev:ev.id,p_nom:b.dataset.ptsNom,p_delta:+b.dataset.ptsDelta});if(error)throw error;
-      toast((+b.dataset.ptsDelta>0?"⭐ +1 point pour ":"−1 point pour ")+b.dataset.ptsNom+" · pense à cliquer « Actualiser » pour mettre à jour sa prestation");await apercuBonus(box);}
+      toast((+b.dataset.ptsDelta>0?"⭐ +1 point pour ":"−1 point pour ")+b.dataset.ptsNom);if(box)await apercuBonus(box);else{await ptLireBonus();if(view==="pt")renderPtVue();}}
     catch(err){b.disabled=false;toast(/fk_points_bonus|function/i.test(err.message||"")?"Lance d'abord supabase_points_bonus.sql dans Supabase.":(err.message||"Impossible de modifier les points."))}});
   function panelPointages(debut, fin, an) {
     const groupes=ptGroupes(debut,fin),periode=debut+"|"+fin;let cle=ptChoixCycles.get(periode);if(!groupes.some(g=>g[0]===cle))cle=groupes[0]?.[0]||"";ptChoixCycles.set(periode,cle);
@@ -18725,9 +18734,11 @@ async function integrerBonus(btn){
       ${totNP?`<div class="alert-bar gold" style="margin:0 0 8px">⭐ ${totNP} points pour la répartition des bonus</div>`:""}
       ${noms.length ? noms.map(n => `<div class="pt-pers"><div><b style="border-left:5px solid ${couleurDe(n)};padding-left:8px">${esc(n)}</b>
           <small>${dureeTxt(par[n].ms)} · ${par[n].n} pointage${par[n].n > 1 ? "s" : ""}</small></div>
-          <div class="pt-r"><b>${par[n].pts} ⭐</b>
+          <div class="pt-r">${(() => { const cible = isResp() && !ferme ? ptCiblePaie(cle) : null, ex = cible ? (window.fkPtBonus.get(String(cible.id) + "|" + normName(n)) || 0) : 0;
+            if (!cible) return `<b>${par[n].pts} ⭐</b>`;
+            return `<span class="fk-ptsb"><button type="button" class="ghost" data-pts-delta="-1" data-pts-nom="${esc(n)}" data-pts-ev="${esc(cible.id)}" ${ex > 0 ? "" : "disabled"} title="Retirer 1 point ajouté">−</button><b>${par[n].pts + ex} ⭐</b><button type="button" class="ghost" data-pts-delta="1" data-pts-nom="${esc(n)}" data-pts-ev="${esc(cible.id)}" title="Ajouter 1 point">+</button></span>${ex ? `<small style="display:block;color:#7b4fa0">dont +${ex} ajouté${ex > 1 ? "s" : ""}</small>` : ""}`; })()}
           ${par[n].enService ? `<small style="color:#17714f;display:block">🟢 en service</small>` : ""}
-          ${par[n].nonPayes ? ptAction(cle,n,par[n].nonPayes) : !par[n].enService && par[n].pointsPayes > 0 ? '<small>✅ Points réglés</small>' : ""}</div></div>`).join("")
+          ${par[n].nonPayes ? ptAction(cle,n,par[n].nonPayes + (isResp() && !ferme && ptCiblePaie(cle) ? (window.fkPtBonus.get(String(ptCiblePaie(cle).id) + "|" + normName(n)) || 0) : 0)) : !par[n].enService && par[n].pointsPayes > 0 ? '<small>✅ Points réglés</small>' : ""}</div></div>`).join("")
         : `<p class="hint">Aucun pointage sur cette période.</p>`}
       ${ptListe.length ? `<details class="pt-det"><summary>Détail des pointages (${ptListe.length})</summary>${ptListe.map(p => {
         const ev = p.evenement_id ? events.find(x => String(x.id) === String(p.evenement_id)) : null;
