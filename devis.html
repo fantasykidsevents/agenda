@@ -105,6 +105,17 @@
       <table class="dv" id="lignes"></table>
     </div>
     <div class="card" id="zoneOk">
+      <div id="expireBox" class="hidden" style="margin:0 0 14px;padding:12px 14px;border-radius:14px;background:#fff6e6;border:2px solid #ef902c;font-size:15px">⏳ <b>Ce devis a expiré</b>, mais votre date est peut-être encore libre : validez-le maintenant pour la réserver.</div>
+      <div id="promo11Box" class="hidden" style="margin:0 0 14px;padding:12px 14px;border-radius:14px;background:#f8f2ff;border:2px solid #b07cf0;font-size:15px">🎉 <b>Fantasy fête ses 11 ans !</b> Les 11 premières familles qui valident un anniversaire princesse du 5 au 11 janvier reçoivent la couronne de princesse <b>offerte</b> 👑</div>
+      <div id="optBox" class="hidden" style="margin:0 0 16px;padding:14px;border-radius:16px;background:#f8f2ff">
+        <p style="margin:0 0 10px;font-size:17px;font-weight:800">✨ Envie d'encore plus de magie ?</p>
+        <label id="optCouronneRow" class="hidden" style="display:flex;gap:10px;align-items:flex-start;margin:8px 0;font-size:15px"><input type="checkbox" id="optCouronne" style="width:22px;height:22px;flex:none" /> <span>👑 <b>Couronne de princesse</b> pour l'enfant fêté (métal doré et strass, à garder) — <b>+10 €</b></span></label>
+        <div style="display:flex;gap:10px;align-items:center;margin:8px 0;font-size:15px;flex-wrap:wrap"><span>👧 <b>Enfants en plus</b> — +7 € par enfant</span>
+          <span style="display:inline-flex;align-items:center;gap:8px"><button type="button" class="dv-choice" id="optMoins" style="padding:4px 14px">−</button><b id="optNb">0</b><button type="button" class="dv-choice" id="optPlus" style="padding:4px 14px">+</button></span></div>
+        <label id="optTatRow" class="hidden" style="display:flex;gap:10px;align-items:flex-start;margin:8px 0;font-size:15px"><input type="checkbox" id="optTat" style="width:22px;height:22px;flex:none" /> <span>✨ <b>Atelier tatouage paillettes</b> — 2 € par enfant, <b>à régler le jour même</b><br><small id="optTatInfo" style="color:#6b6385"></small></span></label>
+        <p id="optAlerte" style="margin:6px 0 0;color:#b45309;font-size:14px"></p>
+        <p style="margin:10px 0 0;font-size:17px"><b id="optTotal"></b></p>
+      </div>
       <p style="margin:0 0 12px;font-size:16px">Tout vous convient ? Un petit clic et on s'occupe de la suite 💖</p>
       <button type="button" class="ok-btn" id="okBtn">✅ J'accepte le devis</button>
       <p class="note">Vous recevrez ensuite par e-mail les infos pour l'acompte, afin de bloquer la date rien que pour vous 🔒</p>
@@ -153,7 +164,7 @@
   const eur = (n) => (Math.round(n * 100) / 100).toLocaleString("fr-BE", { minimumFractionDigits: Number.isInteger(+n) ? 0 : 2, maximumFractionDigits: 2 }) + " €";
   const OPT = { hors_zone: ["🚗 Forfait hors zone", 25], enfant: ["👧 Enfant supplémentaire", 7], tatouage: ["🦋 Atelier tatouage paillettes", 2], perso_flash: ["🎭 Personnage supplémentaire · Flash (30 min)", 40],
     perso_magic: ["🎭 Personnage supplémentaire · Magic (1 h)", 65], perso_fantastic: ["🎭 Personnage supplémentaire · Fantastic (1 h 30)", 80],
-    perso_celebration: ["🎭 Personnage supplémentaire · Célébration (2 h)", 90], mascotte: ["🐭 Mascotte surprise (30 min)", 100], couronne: ["👑 Couronne de princesse pour l'enfant fêté", 10],
+    perso_celebration: ["🎭 Personnage supplémentaire · Célébration (2 h)", 90], mascotte: ["🐭 Mascotte surprise (30 min)", 100], couronne: ["👑 Couronne de princesse pour l'enfant fêté", 10], couronne_offerte: ["👑 Couronne de princesse — offerte (11 ans de Fantasy)", 0],
     perso_30: ["🎤 Personnage supplémentaire · 30 min", 40], perso_1h: ["🎤 Personnage supplémentaire · 1 h", 45] };
 
   function remplir(d) {
@@ -170,17 +181,60 @@
     let L = `<tr><td>✨ Formule ${esc(d.theme || "Animation")}</td><td>${eur(formule + remise)}</td></tr>`;
     if (remise) L += `<tr><td>❄️ Remise janvier-février</td><td>−${eur(remise)}</td></tr>`;
     Object.entries(d.options || {}).filter(([, n]) => +n > 0).forEach(([k, n]) => { const o = OPT[k]; if (!o) return;
-      L += `<tr><td>${esc(o[0])}${+n > 1 ? ` × ${n}` : ""}${k === "tatouage" ? "<br><small style='color:#6b6385'>à régler le jour même, selon le nombre d'enfants tatoués</small>" : ""}</td><td>${k === "tatouage" ? eur(o[1]) + " / enfant" : eur(o[1] * n)}</td></tr>`; });
+      L += `<tr><td>${esc(o[0])}${+n > 1 ? ` × ${n}` : ""}${k === "tatouage" ? "<br><small style='color:#6b6385'>à régler le jour même, selon le nombre d'enfants tatoués</small>" : ""}</td><td>${k === "tatouage" ? eur(o[1]) + " / enfant" : k === "couronne_offerte" ? "offerte" : eur(o[1] * n)}</td></tr>`; });
     if (/\bpack\b/.test(t) && !(+d.options?.couronne > 0)) L += `<tr><td>👑 Couronne de princesse pour l'enfant fêté</td><td>offerte</td></tr>`;
     if (deplacement) L += `<tr><td>🚗 Frais de déplacement</td><td>${eur(deplacement)}</td></tr>`;
     if (+d.prix) L += `<tr class="tot"><td>Total</td><td>${eur(+d.prix)}</td></tr>`;
     if (+d.acompte) L += `<tr class="sub"><td>💳 Acompte pour réserver la date</td><td>${eur(+d.acompte)}</td></tr>`;
     if (+d.prix && +d.acompte && +d.prix > +d.acompte) L += `<tr class="sub"><td>💰 Solde le jour de la fête</td><td>${eur(+d.prix - +d.acompte)}</td></tr>`;
     $("lignes").innerHTML = L;
+    preparerOptions(d);
     if (d.accepte_le || d.statut === "confirme" || d.statut === "termine") {
       $("zoneOk").innerHTML = `<p style="margin:0;font-size:16px;text-align:center">✅ Ce devis est déjà accepté, merci ! 💖</p>`;
     }
   }
+  // ✨ Options proposées au moment de valider (recalculées par le serveur à la validation)
+  let D = null, nbAjout = 0;
+  function regleTat(t) {
+    if (/\bpack\b/.test(t) || /flash|rising star/.test(t)) return 0;
+    if (/celebration|superstar/.test(t)) return -1;
+    if (/fantastic/.test(t)) return 10;
+    if (/magic|surprise|idol party/.test(t)) return 5;
+    return 0;
+  }
+  function preparerOptions(d) {
+    D = d; const t = String(d.theme || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""), o = d.options || {};
+    if (d.accepte_le || d.statut === "confirme" || d.statut === "termine") return;
+    $("expireBox").classList.toggle("hidden", !d.expire);
+    $("promo11Box").classList.toggle("hidden", !d.promo11);
+    const pack = /\bpack\b/.test(t);
+    const couronne = d.princesse !== false && !pack && !(+o.couronne > 0) && !(+o.couronne_offerte > 0);
+    $("optCouronneRow").classList.toggle("hidden", !couronne);
+    const tmax = regleTat(t), dejaTat = o.tatouage === true || +o.tatouage > 0;
+    $("optTatRow").classList.toggle("hidden", !(tmax > 0) || dejaTat);
+    $("optTatInfo").textContent = tmax > 0 ? `Possible jusqu'à ${tmax} enfants au total avec cette formule${d.nb_enfants != null ? ` (vous avez prévu ${d.nb_enfants} enfants)` : ""}.` : "";
+    $("optBox").classList.remove("hidden");
+    majOptions();
+  }
+  function majOptions() {
+    if (!D) return;
+    const t = String(D.theme || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""), tmax = regleTat(t);
+    $("optNb").textContent = nbAjout;
+    const total = (D.nb_enfants != null ? +D.nb_enfants : 0) + nbAjout;
+    $("optAlerte").textContent = "";
+    if ($("optTat").checked && tmax > 0 && total > tmax) {
+      $("optTat").checked = false;
+      $("optAlerte").textContent = `L'atelier tatouage n'est possible que jusqu'à ${tmax} enfants avec cette formule : nous l'avons retiré.`;
+    }
+    $("optTat").disabled = tmax > 0 && total >= tmax + 1;
+    const ajout = ($("optCouronne").checked && !$("optCouronneRow").classList.contains("hidden") ? 10 : 0) + 7 * nbAjout;
+    $("optTotal").textContent = ajout ? `Nouveau total : ${eur((+D.prix || 0) + ajout)}` : (+D.prix ? `Total : ${eur(+D.prix)}` : "");
+  }
+  document.addEventListener("change", (e) => { if (["optCouronne", "optTat"].includes(e.target.id)) majOptions(); });
+  document.addEventListener("click", (e) => {
+    if (e.target.id === "optPlus") { nbAjout = Math.min(10, nbAjout + 1); majOptions(); }
+    if (e.target.id === "optMoins") { nbAjout = Math.max(0, nbAjout - 1); majOptions(); }
+  });
   function afficherEtat(s) {
     if (s?.accepte_le) {
       $("zoneOk").innerHTML = `<p style="margin:0;text-align:center">✅ Ce devis a déjà été accepté, merci ! 💖</p>`;
@@ -253,7 +307,12 @@
     if (e.target.id !== "okBtn") return;
     const b = e.target; b.disabled = true; b.textContent = "✨ Validation…"; $("err").textContent = "";
     try {
-      if (!DEMO) { const { data, error } = await sb.rpc("devis_accepter", { p_token: token }); if (error || data !== true) throw new Error(error?.message || "lien invalide"); }
+      const choix = { couronne: $("optCouronne").checked && !$("optCouronneRow").classList.contains("hidden"), enfants: nbAjout, tatouage: $("optTat").checked && !$("optTatRow").classList.contains("hidden") };
+      if (!DEMO) {
+        const { data, error } = await sb.rpc("devis_accepter", { p_token: token, p_options: choix });
+        if (error || data !== true) { const m = String(error?.message || ""); if (/plus disponible|plus valable/i.test(m)) { $("err").textContent = m; b.disabled = false; b.textContent = "✅ J'accepte le devis"; return; } throw new Error(m || "lien invalide"); }
+        try { const { data: f } = await sb.rpc("devis_get", { p_token: token }); if (+f?.options?.couronne_offerte > 0) $("done").insertAdjacentHTML("beforeend", "<p style='font-size:16px'>🎉 Bonne nouvelle : la <b>couronne de princesse vous est offerte</b> pour les 11 ans de Fantasy ! 👑</p>"); } catch (_) {}
+      }
       $("devis").classList.add("hidden"); $("done").classList.remove("hidden"); scrollTo({ top: 0, behavior: "smooth" });
       burst(); setTimeout(() => burst(innerWidth * .3, innerHeight * .4), 200); setTimeout(() => burst(innerWidth * .7, innerHeight * .45), 400);
     } catch (err) { $("err").textContent = "Oups, ça n'a pas fonctionné. Réessayez dans un instant ou répondez simplement à notre e-mail."; b.disabled = false; b.textContent = "✅ J'accepte le devis"; }

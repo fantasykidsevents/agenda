@@ -1917,12 +1917,13 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
 .fk-bcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:7px;margin:12px 0}
 .fk-bcards div{font-size:12px;background:#a35fff14;border-radius:12px;padding:10px}
 .fk-bcards b{display:block;font-size:16px;margin-top:3px}
-.fk-brow{display:grid;grid-template-columns:minmax(0,1fr) 32px 78px 96px;align-items:center;text-align:right;padding:7px 0;border-bottom:1px solid #aa86bc38;font-size:14px;font-variant-numeric:tabular-nums}
+.fk-ptsb{display:inline-flex;align-items:center;gap:3px;justify-content:flex-end}.fk-ptsb button{width:26px;height:26px;padding:0;border-radius:50%;font-weight:900;line-height:1}
+.fk-brow{display:grid;grid-template-columns:minmax(0,1fr) 92px 78px 96px;align-items:center;text-align:right;padding:7px 0;border-bottom:1px solid #aa86bc38;font-size:14px;font-variant-numeric:tabular-nums}
 .fk-brow>:first-child{text-align:left;overflow-wrap:anywhere}
 .fk-bhead{font-size:12px;font-weight:800;margin-top:10px}
 .fk-brow button{background:#7034a3;border:0;border-radius:18px;color:white;font:inherit;font-weight:700;min-height:36px;padding:6px 10px;cursor:pointer}
 .fk-brow button:disabled{opacity:.55}
-@media(max-width:480px){.fk-bonus{padding:7px}.fk-brow{font-size:12px;grid-template-columns:minmax(0,1fr) 24px 62px 76px}.fk-brow button{padding:5px}}
+@media(max-width:480px){.fk-bonus{padding:7px}.fk-brow{font-size:12px;grid-template-columns:minmax(0,1fr) 84px 62px 76px}.fk-brow button{padding:5px}}
 </style><style>
 #depForm #depLignes{container-type:inline-size;min-width:0}
 #depForm #depLignes .dl{display:grid!important;grid-template-columns:minmax(0,1fr) 7.5rem 44px;gap:8px;align-items:center;margin-bottom:10px}
@@ -6216,7 +6217,7 @@ function painsInscrit(e){
     ["tatouage", "🦋 Atelier tatouage paillettes", 2, "par enfant · payé le jour même"],
     ["perso_30", "🎤 Personnage suppl. · 30 min", 40, ""],
     ["perso_1h", "🎤 Personnage suppl. · 1 h", 45, ""]];
-  const OPTIONS_TOUTES = Object.fromEntries([...OPTIONS_FEE, ...OPTIONS_KPOP].map(o => [o[0], o]));
+  const OPTIONS_TOUTES = Object.fromEntries([...OPTIONS_FEE, ...OPTIONS_KPOP, ["couronne_offerte", "👑 Couronne de princesse — offerte (11 ans de Fantasy)", 0, "promo des 11 ans"]].map(o => [o[0], o]));
   const estKpopTxt = (t) => /k-?pop|idol|superstar|rising star|huntrix|rumi|mira|zoey/i.test(t || "");
   const optCatalogue = () => estKpopTxt(`${$("theme").value} ${$("titre") ? $("titre").value : ""}`) ? OPTIONS_KPOP : OPTIONS_FEE;
   const optPrixDansTotal = (o) => o && o[0] !== "tatouage";
@@ -6684,7 +6685,7 @@ function painsInscrit(e){
       && (!anticipationActive(ev) || ["reconfirmee","a_traiter"].includes(ev.anticipation.statut));
     box.classList.toggle("hidden", !ok); if (!ok) { renderEtapeFiche(ev); return; }
     let d = null;
-    if (!DEMO) { try { ({ data: d } = await sb.from("devis").select("envoye_le,accepte_le,reponse_client,reponse_motif,reponse_message,reponse_le,relance_le,relance_nombre,echeance_relance,auto_suivi,auto_relance_etat,devis_reponses_externes(envoi,recue_le,note)").eq("evenement_id", ev.id).maybeSingle()); } catch (_) {} }
+    if (!DEMO) { try { ({ data: d } = await sb.from("devis").select("envoye_le,accepte_le,reponse_client,reponse_motif,reponse_message,reponse_le,relance_le,relance_nombre,echeance_relance,auto_suivi,auto_relance_etat,cycle,options_ajoutees,options_montant,devis_reponses_externes(envoi,recue_le,note)").eq("evenement_id", ev.id).maybeSingle()); } catch (_) {} }
     if (editingId !== ev.id) return;
     renderEtapeFiche(ev,d);
     const f = (x) => new Date(x).toLocaleString("fr-BE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -6700,10 +6701,21 @@ function painsInscrit(e){
     const texteBouton = d?.reponse_client === "refuse" ? "📨 Envoyer une nouvelle proposition" : d?.reponse_client === "modification" ? "📨 Envoyer le devis modifié" : d?.envoye_le ? "🔁 Renvoyer le devis" : "📨 Enregistrer et envoyer le devis";
     box.innerHTML = `<div class="sec" style="margin-top:0">📨 Devis pour le client</div>
       <p class="hint" style="margin:0 0 8px">${horsLien ? "📞 Réponse reçue le "+dateLocale(contact.recue_le)+(contact.note ? " · "+esc(contact.note) : "") : explication}</p>
-      ${enAttente && !horsLien && d.auto_suivi && !d.relance_le ? `<p class="hint">${d.auto_relance_etat==="echec"?"⚠️ Relance automatique à vérifier dans Gmail":d.auto_relance_etat==="envoi"?"Relance automatique en cours":"Relance automatique prévue le "+dateLocale(new Date(Date.parse(d.envoye_le)+72*3600000))}</p>` : ""}
-      ${enAttente && d.echeance_relance ? `<p>Relancé le ${dateLocale(d.relance_le)}<br><b>Annulation prévue le ${dateLocale(d.echeance_relance)}</b></p>` : ""}
+      ${enAttente && !horsLien && d.cycle === "v2" ? `<p class="hint">🔔 ${ev.ne_pas_relancer ? "Aucun rappel au client (« Ne pas relancer » coché)" : `1er rappel ${(d.relance_nombre||0) >= 1 ? "envoyé" : "le " + dateLocale(Date.parse(d.envoye_le) + 24*3600000)} · dernier rappel ${(d.relance_nombre||0) >= 2 ? "envoyé" : "le " + dateLocale(Date.parse(d.envoye_le) + 72*3600000)}`}<br>⌛ Expiration (date libérée) le ${dateLocale(d.echeance_relance || Date.parse(d.envoye_le) + 96*3600000)}</p>` : ""}
+      ${d?.accepte_le && d.options_ajoutees && Object.keys(d.options_ajoutees).length ? `<p class="hint">✨ Options ajoutées par le client en validant : ${esc(optTexte(d.options_ajoutees))}${+d.options_montant ? " (+" + euro(+d.options_montant) + ")" : ""}</p>` : ""}
+      ${enAttente && !horsLien && d.auto_suivi && !d.relance_le && d.cycle !== "v2" ? `<p class="hint">${d.auto_relance_etat==="echec"?"⚠️ Relance automatique à vérifier dans Gmail":d.auto_relance_etat==="envoi"?"Relance automatique en cours":"Relance automatique prévue le "+dateLocale(new Date(Date.parse(d.envoye_le)+72*3600000))}</p>` : ""}
+      ${enAttente && d.echeance_relance && d.cycle !== "v2" ? `<p>Relancé le ${dateLocale(d.relance_le)}<br><b>Annulation prévue le ${dateLocale(d.echeance_relance)}</b></p>` : ""}
       ${["confirme","termine","annule"].includes(ev.statut) ? "" : `<button type="button" class="btn ${d?.envoye_le ? "ghost" : "primary"}" id="devisBtn" style="width:100%">${texteBouton}</button>`}`;
     if (editingId !== ev.id) return;
+    if (ev.statut === "en_attente") {   // 🔕 Case « Ne pas relancer » : bloque les rappels, pas l'expiration
+      const l = document.createElement("label"); l.style.cssText = "display:flex;gap:8px;align-items:center;margin:8px 0;font-size:14px";
+      l.innerHTML = `<input type="checkbox" style="width:auto" ${ev.ne_pas_relancer ? "checked" : ""} /> 🔕 Ne pas relancer ce client automatiquement`;
+      box.appendChild(l);
+      l.querySelector("input").onchange = async (x) => {
+        try { await store.patch(ev.id, { ne_pas_relancer: x.target.checked }); ev.ne_pas_relancer = x.target.checked; toast(x.target.checked ? "🔕 Plus de rappel automatique pour ce client" : "🔔 Rappels automatiques réactivés"); renderDevis(ev); }
+        catch (err) { x.target.checked = !x.target.checked; toast(/ne_pas_relancer|column/i.test(err.message || "") ? "Lance d'abord supabase_devis_2027.sql dans Supabase." : "Erreur : " + (err.message || err)); }
+      };
+    }
     if(enAttente && !horsLien){
       const bouton=document.createElement("button");
       bouton.type="button"; bouton.className="btn ghost"; bouton.textContent="📞 Le client m’a répondu";
@@ -7801,15 +7813,16 @@ function painsInscrit(e){
     if(demandeSansReponse(e))return {statut:"sans",motif:"Pas de réponse",source:"auto",le:(e.suivi_client?.historique||[]).slice(-1)[0]?.date||null,commentaire:"",recontacter:false,recupere:false};
     return null;
   }
-  let rfxDevis=new Map(),rfxJournal=new Map();
+  let rfxDevis=new Map(),rfxJournal=new Map(),rfxPromo11=null;
   async function openRefus(){
     if(!isResp())return toast("Réservé aux responsables.");
     rfxDevis=new Map();rfxJournal=new Map();
     if(!DEMO){
-      try{const {data,error}=await sb.from("devis").select("evenement_id,envoye_le,accepte_le,relance_le,relance_nombre,reponse_client");if(error)throw error;(data||[]).forEach(d=>rfxDevis.set(String(d.evenement_id),d));}catch(x){console.warn("Devis",x?.message||x);}
+      try{const {data,error}=await sb.from("devis").select("evenement_id,envoye_le,accepte_le,relance_le,relance_nombre,reponse_client,options_montant,options_ajoutees");if(error)throw error;(data||[]).forEach(d=>rfxDevis.set(String(d.evenement_id),d));}catch(x){console.warn("Devis",x?.message||x);}
       try{const {data,error}=await sb.from("devis_suivi_actions").select("evenement_id,action,detail,cree_le").order("cree_le").limit(3000);if(error)throw error;(data||[]).forEach(a=>{const k=String(a.evenement_id);if(!rfxJournal.has(k))rfxJournal.set(k,[]);rfxJournal.get(k).push({le:a.cree_le,txt:{envoi:"📜 devis envoyé",relance:"🔔 relance",accepte:"✅ accepté",refuse:"🙅 refusé",modification:"💬 modification demandée"}[a.action]||a.action});});}catch(x){console.warn("Historique devis",x?.message||x);}
       try{const {data,error}=await sb.from("relances_manuelles").select("evenement_id,le,canal");if(error)throw error;(data||[]).forEach(a=>{const k=String(a.evenement_id);if(!rfxJournal.has(k))rfxJournal.set(k,[]);rfxJournal.get(k).push({le:a.le,txt:"📞 relance "+(a.canal||"manuelle")});});}catch(x){}
       rfxJournal.forEach(l=>l.sort((a,b)=>String(a.le).localeCompare(String(b.le))));
+      try{const {count,error}=await sb.from("promo_couronnes_11ans").select("evenement_id",{count:"exact",head:true});if(error)throw error;rfxPromo11=count||0;}catch(x){rfxPromo11=null;}
     }
     const demandes=events.filter(e=>estClient(e)&&!estDemandeTest(e));
     const mois=[...new Set(demandes.map(e=>moisDe(e.created_at||e.date)).filter(Boolean))].sort().reverse();
@@ -7825,11 +7838,12 @@ function painsInscrit(e){
       const D=toutes.filter(e=>moisDe(e.created_at||e.date)===m),dv=D.map(e=>rfxDevis.get(String(e.id))).filter(x=>x?.envoye_le);
       const delais=D.map(e=>{const d=rfxDevis.get(String(e.id));return d?.envoye_le&&e.created_at?(Date.parse(d.envoye_le)-Date.parse(e.created_at))/3600000:null;}).filter(x=>x!=null&&x>=0);
       const val=D.filter(e=>["confirme","termine"].includes(e.statut)),ref=D.filter(refusClient),exp=D.filter(demandeSansReponse);
-      const dec=val.length+ref.length+exp.length,opt=val.reduce((t,e)=>t+optTotal(e.options||{}),0);
+      const dec=val.length+ref.length+exp.length,avecOpt=D.map(e=>rfxDevis.get(String(e.id))).filter(x=>x?.accepte_le&&x.options_ajoutees&&Object.keys(x.options_ajoutees).length),opt=avecOpt.reduce((t,x)=>t+(+x.options_montant||0),0);
       const moy=delais.length?delais.reduce((a,b)=>a+b,0)/delais.length:null;
-      return `<tr><td>${esc(moisLabel(m))}</td><td>${D.length}</td><td>${DEMO?"—":dv.length}</td><td>${moy==null?"—":moy<24?Math.round(moy)+" h":(moy/24).toFixed(1).replace(".",",")+" j"}</td><td>${val.length}</td><td>${ref.length}</td><td>${exp.length}</td><td>${dec?Math.round(val.length/dec*100)+" %":"—"}</td><td>${opt?euro(opt):"—"}</td></tr>`;
+      return `<tr><td>${esc(moisLabel(m))}</td><td>${D.length}</td><td>${DEMO?"—":dv.length}</td><td>${moy==null?"—":moy<24?Math.round(moy)+" h":(moy/24).toFixed(1).replace(".",",")+" j"}</td><td>${val.length}</td><td>${ref.length}</td><td>${exp.length}</td><td>${dec?Math.round(val.length/dec*100)+" %":"—"}</td><td>${avecOpt.length?avecOpt.length+" devis · "+euro(opt):"—"}</td></tr>`;
     };
-    $("rfxMoisTable").innerHTML=`<div style="overflow-x:auto"><table class="g-table" style="width:100%;font-size:13px;border-collapse:collapse"><thead><tr><th>Mois</th><th>Demandes</th><th>Devis envoyés</th><th>Délai de réponse</th><th>Validés</th><th>Refusés</th><th>Sans réponse</th><th>Conversion</th><th>Options (validés)</th></tr></thead><tbody>${mois.map(ligne).join("")}</tbody></table></div>`;
+    const promo=rfxPromo11!=null&&(rfxPromo11>0||todayISO()<="2027-01-15")?`<p style="font-weight:800;margin:6px 0">👑 Couronnes des 11 ans : ${rfxPromo11} / 11 ${todayISO()<"2027-01-05"?"· la promo commence le 5 janvier":todayISO()>"2027-01-11"||rfxPromo11>=11?"· promo terminée":"· en cours jusqu’au 11 janvier"}</p>`:"";
+    $("rfxMoisTable").innerHTML=promo+`<div style="overflow-x:auto"><table class="g-table" style="width:100%;font-size:13px;border-collapse:collapse"><thead><tr><th>Mois</th><th>Demandes</th><th>Devis envoyés</th><th>Délai de réponse</th><th>Validés</th><th>Refusés</th><th>Sans réponse</th><th>Conversion</th><th>Options ajoutées en validant</th></tr></thead><tbody>${mois.map(ligne).join("")}</tbody></table></div>`;
     // ⏳ Devis envoyés, toujours sans réponse
     const att=toutes.filter(e=>e.statut==="en_attente"&&e.date>=todayISO()&&!anticipationActive(e)).map(e=>[e,rfxDevis.get(String(e.id))]).filter(([,d])=>d?.envoye_le&&!d.accepte_le&&!d.reponse_client)
       .sort((a,b)=>String(a[1].envoye_le).localeCompare(String(b[1].envoye_le)));
@@ -18656,7 +18670,8 @@ async function apercuBonus(box){
  const lignes=x.lignes.sort((a,b)=>a.nom.localeCompare(b.nom,"fr")).map(l=>{
  const p=ptLigne(cle,l.nom),inclus=p?.nb_points!=null,identique=inclus&&Number(p.bonus_points)===l.bonus&&p.nb_points===l.pts&&Number(p.benefice_points)===x.benefice;
  const bouton=p?.paye?"Payé":identique?"✓ Intégré":x.ouvert?"En cours":`<button type="button" data-bonus-nom="${esc(l.nom)}">${inclus?"Actualiser":"Ajouter"}</button>`;
- return `<div class="fk-brow"><strong>${esc(l.nom)}</strong><span>${l.pts}</span><b>${euro(l.bonus)}</b><span>${bouton}</span></div>`;
+ const pm=p?.paye?`${l.pts}`:`<span class="fk-ptsb"><button type="button" class="ghost" data-pts-delta="-1" data-pts-nom="${esc(l.nom)}" ${l.extra>0?"":"disabled"} title="Retirer 1 point ajouté">−</button><b>${l.pts}</b><button type="button" class="ghost" data-pts-delta="1" data-pts-nom="${esc(l.nom)}" title="Ajouter 1 point">+</button></span>`;
+ return `<div class="fk-brow"><strong>${esc(l.nom)}${l.extra?` <small style="font-weight:600;color:#7b4fa0">(+${l.extra} ajouté${l.extra>1?"s":""})</small>`:""}</strong><span>${pm}</span><b>${euro(l.bonus)}</b><span>${bouton}</span></div>`;
  }).join("");
  out.innerHTML=`<div class="fk-bcards"><div>Bénéfice avant bonus<b>${euro(x.benefice)}</b></div><div>À répartir<b>${euro(x.enveloppe)}</b></div><div>${total} points<b>${total?"≈ "+euro(x.enveloppe/total)+" / pt":"—"}</b></div></div>
  <p class="hint">Calcul provisoire · ${euro(x.achats)} d’achats associés. Vérifie les frais avant d’ajouter les bonus.${x.ouvert?" Des pointages sont encore ouverts.":""}</p>
@@ -18687,6 +18702,14 @@ async function integrerBonus(btn){
  }catch(err){toast(err.message||"Impossible de confirmer le bonus.")}finally{btn.disabled=false}
 }
   document.addEventListener("click",e=>{const b=e.target.closest("[data-bonus-nom]");if(b)integrerBonus(b)});
+  // ⭐ + / − : 1 point en plus par clic (jamais sous les points du pointage)
+  document.addEventListener("click",async e=>{const b=e.target.closest("[data-pts-delta]");if(!b)return;
+    const panel=b.closest("[data-pt-panel]"),ev=ptCiblePaie(panel?.dataset.ptCycle),box=b.closest("[data-pt-calcul]");
+    if(!ev||!box)return toast("Événement introuvable.");
+    b.disabled=true;
+    try{const {error}=await sb.rpc("fk_points_bonus",{p_ev:ev.id,p_nom:b.dataset.ptsNom,p_delta:+b.dataset.ptsDelta});if(error)throw error;
+      toast((+b.dataset.ptsDelta>0?"⭐ +1 point pour ":"−1 point pour ")+b.dataset.ptsNom+" · pense à cliquer « Actualiser » pour mettre à jour sa prestation");await apercuBonus(box);}
+    catch(err){b.disabled=false;toast(/fk_points_bonus|function/i.test(err.message||"")?"Lance d'abord supabase_points_bonus.sql dans Supabase.":(err.message||"Impossible de modifier les points."))}});
   function panelPointages(debut, fin, an) {
     const groupes=ptGroupes(debut,fin),periode=debut+"|"+fin;let cle=ptChoixCycles.get(periode);if(!groupes.some(g=>g[0]===cle))cle=groupes[0]?.[0]||"";ptChoixCycles.set(periode,cle);
     ptListe=cle?pointages.filter(p=>ptCle(p)===cle):[];
