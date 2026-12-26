@@ -5396,7 +5396,7 @@ function painsInscrit(e){
     const carteAgenda = e.target.closest("#mineList .member-agenda-card");
     if (carteAgenda && !e.target.closest("button,a")) {
       const ev = events.find(x => String(x.id) === String(carteAgenda.dataset.id));
-      if (ev && jeVoisEv(ev)) { e.preventDefault(); e.stopPropagation(); ev.statut === "en_attente" ? openForm(ev) : openJour(ev); }
+      if (ev && jeVoisEv(ev)) { e.preventDefault(); e.stopPropagation(); ev.statut === "en_attente" || isGest() ? openForm(ev) : openJour(ev); }
       return;
     }
     const open = e.target.closest("[data-member-open]");
@@ -5406,7 +5406,7 @@ function painsInscrit(e){
     if (!btn) return;
     const ev = events.find(x => String(x.id) === String(btn.dataset.memberOpen || btn.dataset.memberTenue || btn.dataset.memberChat));
     if (!ev || !jeVoisEv(ev) || ev.statut === "en_attente") return;
-    if (open) openJour(ev);
+    if (open) isGest() ? openForm(ev) : openJour(ev);
     else if (tenue) openCostAssign(ev);
     else if (chat && jePeuxVoir(ev)) openChat("ev:" + ev.id);
   });
@@ -5415,7 +5415,7 @@ function painsInscrit(e){
     const carte = e.target.closest("#mineList .member-agenda-card");
     if (!carte) return;
     const ev = events.find(x => String(x.id) === String(carte.dataset.id));
-    if (ev && jeVoisEv(ev)) { e.preventDefault(); e.stopPropagation(); ev.statut === "en_attente" ? openForm(ev) : openJour(ev); }
+    if (ev && jeVoisEv(ev)) { e.preventDefault(); e.stopPropagation(); ev.statut === "en_attente" || isGest() ? openForm(ev) : openJour(ev); }
   });
   function renderModeAccueil() {
     const box = $("modeAccueil"); if (!box) return;
@@ -5448,7 +5448,7 @@ function painsInscrit(e){
     b.innerHTML = `<span class="big">${U ? U[2] : "🪄"}</span><span><small>${next.statut === "en_attente" ? "⏳ Affectation provisoire" : n ? "Ta prochaine magie" : "Prochaine magie"}</small><b>${esc(next.titre || next.enfant || "Animation")}</b><small style="text-transform:capitalize">${esc(fmtLong(next.date))}${next.heure_debut ? " · " + hhmm(next.heure_debut) : ""}</small></span><span class="cd">${cd}</span>`;
     b.dataset.id = next.id; b.dataset.magWorld = mondeMagique(next); b.classList.remove("hidden");
   }
-  $("nextMagic").addEventListener("click", () => { const ev = events.find(x => String(x.id) === $("nextMagic").dataset.id); if (ev) { magicBurst(); setTimeout(() => ev.statut === "en_attente" && !isGest() ? openForm(ev) : openJour(ev), 150); } });
+  $("nextMagic").addEventListener("click", () => { const ev = events.find(x => String(x.id) === $("nextMagic").dataset.id); if (ev) { magicBurst(); setTimeout(() => ev.statut === "en_attente" || isGest() ? openForm(ev) : openJour(ev), 150); } });
 
   const slugP = (n) => String(n || "").normalize("NFD").replace(/[^\x00-\x7f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   // 🦸 petite photo ronde du personnage préféré (ou rien si pas de photo)
