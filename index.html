@@ -2265,7 +2265,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
           <h3 style="margin:0">📜 Suivi des devis clients</h3>
           <button type="button" class="sig" id="gDevisClose">✕ Fermer</button>
         </div>
-        <p class="hint">Réponses des clients, dates d'envoi et relances. Nouveaux devis : relance automatique après 72 h, puis clôture après 72 h sans réponse. Si le client répond par mail ou téléphone, enregistre sa réponse dans la fiche.</p>
+        <p class="hint">Réponses des clients, dates d'envoi et relances. Nouveaux devis : 1er rappel après 24 h, dernier rappel après 72 h, puis expiration (date libérée) après 96 h sans réponse. Si le client répond par mail ou téléphone, enregistre sa réponse dans la fiche.</p>
         <div class="actions" style="margin:9px 0;justify-content:flex-start">
           <select id="devisFiltre" aria-label="Filtrer les devis" style="flex:1;min-width:160px"><option value="actifs">✨ À suivre</option><option value="tout">Tous les devis</option><option value="relance">⏰ À relancer</option><option value="modification">💬 Modifications</option><option value="refuse">❌ Refusés</option><option value="accepte">✅ Acceptés</option><option value="sans_reponse">⌛ Sans réponse</option></select>
           <button type="button" class="btn ghost" id="devisActualiser">🔄 Actualiser</button>
@@ -19984,6 +19984,68 @@ async function integrerBonus(btn){
     clearTimeout(tQuitter);
     tQuitter = setTimeout(() => { if (history.state && history.state.fk === "base") history.pushState({ fk: "app" }, ""); }, 2500);
   });
+})();
+</script>
+<script>
+/* ↩️ « Fermer te ramène où tu étais » (v230) : quand une fenêtre en ouvre une autre (ex. Suivi des demandes → fiche),
+   fermer la 2e rouvre la 1re au même endroit, au lieu de retomber sur l'accueil. Aucune donnée n'est modifiée. */
+(function () {
+  const parent = new Map();          // fenêtre → { el, scroll } de la fenêtre qui l'a ouverte
+  const vu = new Map();              // état visible connu de chaque fenêtre
+  let dernierFermee = null;          // { el, scroll, t } dernière fenêtre fermée
+  let restauree = null;              // { el, t } fenêtre rouverte par ce module
+  let dernierClic = { cible: null, t: 0 };
+  const rouvertes = new WeakSet();
+  let ouvertures = 0;
+  document.addEventListener("click", e => { dernierClic = { cible: e.target, t: Date.now() }; }, true);
+  const fermetureVoulue = (el) => {           // clic sur ✕ / Fermer / le fond : l'utilisateur veut vraiment fermer
+    if (Date.now() - dernierClic.t > 400 || !dernierClic.cible) return false;
+    const c = dernierClic.cible; if (c === el) return true;
+    const b = c.closest && c.closest("button,a,[role=button]"); if (!b || !el.contains(b)) return false;
+    const txt = (b.textContent || "").trim();
+    return /^(✕|×|✖|✖️|x|fermer|annuler|retour|←)$/i.test(txt) || /(^|[^a-z])(close|fermer|x)$/i.test(b.id || "") || b.classList.contains("x") || b.classList.contains("close") || b.getAttribute("aria-label") === "Fermer";
+  };
+  const visibles = () => [...document.querySelectorAll(".sheet-bg:not(.hidden)")];
+  const scrollDe = (el) => { const sh = el.querySelector(".sheet") || el; return sh.scrollTop; };
+  const remettre = (el, y) => { const sh = el.querySelector(".sheet") || el; sh.scrollTop = y; };
+  function changement(el) {
+    const v = !el.classList.contains("hidden"), avant = vu.get(el) || false;
+    if (v === avant) return; vu.set(el, v);
+    const t = Date.now();
+    if (!v) {                                    // une fenêtre se ferme
+      const p = parent.get(el); parent.delete(el);
+      dernierFermee = fermetureVoulue(el) && !p ? null : { el, scroll: scrollDe(el), t, parent: p };
+      if (!p) return;
+      const n0 = ouvertures;
+      setTimeout(() => {                         // si rien d'autre ne s'ouvre, on revient à la fenêtre d'avant
+        if (ouvertures !== n0 || visibles().length || !p.el.isConnected || !p.el.classList.contains("hidden")) return;
+        rouvertes.add(p.el); p.el.classList.remove("hidden"); document.body.style.overflow = "hidden";
+        requestAnimationFrame(() => remettre(p.el, p.scroll));
+        restauree = { el: p.el, t: Date.now() };
+        if (p.parent) parent.set(p.el, p.parent);
+      }, 350);
+      return;
+    }
+    // une fenêtre s'ouvre
+    ouvertures++;
+    if (rouvertes.has(el)) { rouvertes.delete(el); dernierFermee = null; return; }   // c'est ce module qui la rouvre
+    if (restauree && restauree.el !== el && t - restauree.t < 2500 && !restauree.el.classList.contains("hidden")) {
+      const r = restauree.el; restauree = null;   // on avait rouvert la fenêtre d'avant mais le code ouvre autre chose : on la range derrière
+      parent.set(el, { el: r, scroll: scrollDe(r), parent: parent.get(r) }); parent.delete(r);
+      vu.set(r, false); r.classList.add("hidden"); return;
+    }
+    if (dernierFermee && dernierFermee.el !== el && t - dernierFermee.t < 2500 && dernierFermee.el.classList.contains("hidden") && !parent.has(el)) {
+      const d = dernierFermee.el;
+      if (visibles().filter(x => x !== el).length === 0) parent.set(el, { el: d, scroll: dernierFermee.scroll, parent: dernierFermee.parent });
+    }
+    dernierFermee = null;
+  }
+  function init() {
+    document.querySelectorAll(".sheet-bg").forEach(el => vu.set(el, !el.classList.contains("hidden")));
+    new MutationObserver(ms => ms.forEach(m => { if (m.target.classList && m.target.classList.contains("sheet-bg")) changement(m.target); }))
+      .observe(document.body, { subtree: true, attributes: true, attributeFilter: ["class"] });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();
 </script>
 <script>
