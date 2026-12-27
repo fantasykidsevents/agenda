@@ -4316,6 +4316,23 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     return `<span>👥 <b>${eq.length} personne${eq.length > 1 ? "s" : ""}</b>${eq.length ? " · " + Object.entries(c).map(([k, n]) => `${n} ${esc(k)}`).join(" · ") : ""}</span>`
       + (moi ? `<span class="mon-poste">⭐ Ton poste : ${roleEmoji(moi.role)} <b>${esc(moi.role || "à définir")}</b>${horaireDe(e, moi.nom) ? " · 🕐 " + horaireDe(e, moi.nom) : ""}${voitureTxt(e, moi.nom) ? " · " + esc(voitureTxt(e, moi.nom)) : ""}</span>` : "");
   }
+  function badgesOptionsClient(e) {
+    if (!e || !estClient(e)) return "";
+    const o=e.options||{}, notes=String(e.notes||"");
+    const nom=(notes.match(/Personnage supplémentaire souhaité\s*:\s*([^\r\n]+)/i)?.[1]||"").trim();
+    const demande=nom||Object.keys(o).some(k=>k.startsWith("perso_")&&Number(o[k])>0)||/personnage supplémentaire/i.test(notes);
+    const badge=(t,bg="#ede9fe",fg="#51328a")=>'<span class="badge" style="background:'+bg+';color:'+fg+';font-weight:700">'+esc(t)+'</span>';
+    let h="";
+    if(demande) {
+      h+=badge(nom?"➕ 2e personnage : "+nom:"⚠️ Personnage supplémentaire demandé : à préciser avec le client",nom?"#ede9fe":"#ffedd5",nom?"#51328a":"#9a3412");
+      if(e.statut!=="annule"&&parseTeam(e.animateurs).filter(p=>p.nom&&estRoleCostume(p)).length<2)h+=badge("⚠️ Deuxième interprète à attribuer","#ffedd5","#9a3412");
+    }
+    if(o.couronne||o.couronne_offerte)h+=badge("👑 Couronne"+(o.couronne_offerte?" offerte":""));
+    if(o.mascotte)h+=badge("🐭 Mascotte surprise");
+    if(o.tatouage)h+=badge("✨ Tatouages");
+    if(Number(o.enfant)>0)h+=badge("👧 "+Number(o.enfant)+" enfant(s) supplémentaire(s)");
+    return h;
+  }
   function card(e, showDate) {
     const st = statutAffiche(e);
     const interne = estEvenementInterne(e);
@@ -4366,6 +4383,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         <span class="badge st" style="--c:${st.color}">${st.label}</span>
       </div>
       <h3>${e.type_evenement === "montage" ? "🛠️ " : e.type_evenement === "repetition" ? "🎭 " : e.type_evenement === "evenement" ? "🎪 " : e.type_evenement === "contrat_pro" ? "💼 " : ""}${title}</h3>${kidLine}
+      ${badgesOptionsClient(e) ? `<div class="badges">${badgesOptionsClient(e)}</div>` : ""}
       ${e.theme ? `<div class="theme">✨ ${esc(e.theme)}</div>` : ""}
       <div class="meta">
         ${e.adresse ? `<span>📍 <a href="${maps}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${esc(e.adresse)}</a></span>` : ""}
@@ -6411,6 +6429,10 @@ function painsInscrit(e){
     $("horsCaisseInfo").hidden=!horsCaisseHistorique(ev);
     document.querySelectorAll("#evForm details.fold-auto").forEach(d => d.open = !ev);   // nouvelle fiche : tout ouvert ; fiche existante : replié
     $("formTitle").textContent = ev ? (ev.type_evenement === "evenement" ? "Modifier l'événement" : ev.type_evenement === "montage" ? "Modifier le montage" : ev.type_evenement === "repetition" ? "Modifier la répétition" : ev.type_evenement === "contrat_pro" ? "Modifier le contrat pro" : "Modifier l'animation") : "Nouvelle animation";
+    let optAlert=$("optionsClientAlert");
+    if(!optAlert){optAlert=document.createElement("div");optAlert.id="optionsClientAlert";optAlert.className="badges";$("formTitle").insertAdjacentElement("afterend",optAlert);}
+    optAlert.innerHTML=badgesOptionsClient(ev);
+    optAlert.hidden=!optAlert.innerHTML;
     $("delBtn").classList.toggle("hidden", !ev);
     $("evChatBtn").classList.toggle("hidden", !ev || !jePeuxVoir(ev) || (ev.statut === "en_attente" && !isGest()));
     $("evCostAssignBtn").textContent = ev && tenuesAttribuees(ev) ? "✓ Modifier les tenues attribuées" : "👗 Attribuer les tenues";
