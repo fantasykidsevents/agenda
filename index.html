@@ -2452,6 +2452,10 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <p class="hint" style="margin:5px 0 0">Le choix ajoute directement les membres ci-dessous. Ils seront affectés à l'enregistrement de l'événement. Vous pourrez modifier leurs rôles pour cette date.</p>
     </div>
     <input id="animateurs" type="hidden" />
+    <div id="extraCasting" hidden>
+      <label>Deuxième personnage<input id="extraNom" placeholder="À préciser" maxlength="80" list="rolesList"></label>
+      <label>Deuxième interprète<select id="extraMembre"></select></label>
+    </div>
     <div id="pickList"></div><div id="offresForm" class="panel" hidden></div>
     <div id="driverRow" class="driver-row hidden">
       <label for="driverSel">🚗 Qui conduit ?</label>
@@ -4316,11 +4320,29 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     return `<span>👥 <b>${eq.length} personne${eq.length > 1 ? "s" : ""}</b>${eq.length ? " · " + Object.entries(c).map(([k, n]) => `${n} ${esc(k)}`).join(" · ") : ""}</span>`
       + (moi ? `<span class="mon-poste">⭐ Ton poste : ${roleEmoji(moi.role)} <b>${esc(moi.role || "à définir")}</b>${horaireDe(e, moi.nom) ? " · 🕐 " + horaireDe(e, moi.nom) : ""}${voitureTxt(e, moi.nom) ? " · " + esc(voitureTxt(e, moi.nom)) : ""}</span>` : "");
   }
+  function cleSupplement(theme) {
+    const t = String(theme || "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+    if (/\bpack\b/.test(t)) return "";
+    if (/idol party/.test(t)) return "perso_1h";
+    if (/rising star/.test(t)) return "perso_30";
+    const formule = t.match(/flash|magic|fantastic|celebration|surprise/)?.[0];
+    return formule ? "perso_" + (formule === "surprise" ? "magic" : formule) : "";
+  }
+  function supplement(e) {
+    const o=e?.options||{}, notes=String(e?.notes||"");
+    const nom=String(o.personnage_supplementaire ?? notes.match(/Personnage supplémentaire souhaité\s*:\s*([^\r\n]+)/i)?.[1] ?? "").trim();
+    const cle=Object.keys(o).find(k=>k.startsWith("perso_") && +o[k]>0);
+    return cle || nom || /personnage supplémentaire/i.test(notes)
+      ? {cle,nom:/^(à préciser|à définir|aucun)$/i.test(nom)?"":nom} : null;
+  }
+  function remunerationRole(role,equipe,paies) {
+    const principal=equipe.find(p=>estRoleCostume(p)&&normName(p.role)!==normName(role));
+    const ligne=principal && paies.find(p=>normName(p.prenom)===normName(principal.nom));
+    return ligne ? Math.max(0,r2(+ligne.prestation-(+ligne.bonus_personnel||0)-(+ligne.bonus_points||0))) : 0;
+  }
   function badgesOptionsClient(e) {
     if (!e || !estClient(e)) return "";
-    const o=e.options||{}, notes=String(e.notes||"");
-    const nom=(notes.match(/Personnage supplémentaire souhaité\s*:\s*([^\r\n]+)/i)?.[1]||"").trim();
-    const demande=nom||Object.keys(o).some(k=>k.startsWith("perso_")&&Number(o[k])>0)||/personnage supplémentaire/i.test(notes);
+    const o=e.options||{}, demande=supplement(e), nom=demande?.nom;
     const badge=(t,bg="#ede9fe",fg="#51328a")=>'<span class="badge" style="background:'+bg+';color:'+fg+';font-weight:700">'+esc(t)+'</span>';
     let h="";
     if(demande) {
@@ -4631,6 +4653,14 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         el("lieu-offre").value=communeOffre(ev.adresse);
         const draft=etat.brouillon,envoi=draft?.envoi||crypto.randomUUID();
         let ordre=draft?.ordre||[],file=Promise.resolve(),timer;
+        const extra=supplement(ev);
+        if(extra && !draft && ev.type_evenement==="animation"){
+          const equipe=parseTeam(ev.animateurs);
+          if(extra.nom && !equipe.some(p=>normName(p.role)===normName(extra.nom))){
+            el("role-offre").value=extra.nom;
+            el("prix-offre").value=remunerationRole(extra.nom,equipe,ev.paies||[])||"";
+          }else if(!extra.nom)el("role-offre").placeholder="Deuxième personnage à préciser";
+        }
         if(draft){
           el("role-offre").value=draft.role||"";
           el("lieu-offre").value=draft.lieu||"";
@@ -4660,7 +4690,10 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         const reprendre=()=>{ordre=[...(data.prefs[key()]||[])];dessiner();conserver();};
         el("annee").onchange=dessiner;
         if(el("places"))el("places").oninput=dessiner;
-        el("role-offre").onchange=()=>{if(!ordre.length)reprendre();else dessiner();};
+        el("role-offre").onchange=()=>{
+          if(extra && !el("prix-offre").value && normName(role())===normName(extra.nom))
+            el("prix-offre").value=remunerationRole(role(),parseTeam(ev.animateurs),ev.paies||[])||"";
+          if(!ordre.length)reprendre();else dessiner();};
         box.addEventListener("keydown",event=>{if(event.key==="Enter"&&event.target.tagName==="INPUT")event.preventDefault();},{signal:offreAbort.signal});
         box.onclick=async e=>{
           const b=e.target.closest("button");if(!b||b.disabled)return;
@@ -4684,6 +4717,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
           if(!pref){
             if($("date").value!==ev.date||$("heure_debut").value.slice(0,5)!==(ev.heure_debut||"").slice(0,5)||$("heure_fin").value.slice(0,5)!==(ev.heure_fin||"").slice(0,5))return signaler("Enregistre les changements d’horaires avant de proposer.");
             if(!Number.isInteger(places)||places<1||places>ordre.length)return signaler("Choisis au moins un candidat par place.");
+            if(extra && extra.nom && normName(role())===normName(extra.nom) && !prix.value)
+              return signaler("Précise la rémunération du deuxième interprète.");
             if(!lieu||!prix.checkValidity())return signaler("Vérifie la commune et le tarif.");
             if(ordre.some(id=>!trouve(id)||trouve(id).bloc))return signaler("Retire les indisponibles de cette proposition.");
             if(!confirm("Commune · "+lieu+"\n"+(ordre.some(id=>trouve(id)?.incertain)?"⚠️ Vérifie les horaires des membres ayant une autre prestation ce jour.\n":"")+(places>1?places+" places à pourvoir. ":"")+"Proposer "+role()+" à "+ordre.slice(0,places).map(offreNom).join(", ")+" ?"+(ordre.length>places?"\nEn réserve dans cet ordre · "+ordre.slice(places).map(offreNom).join(" → "):"")))return;
@@ -6018,7 +6053,7 @@ function painsInscrit(e){
     const normaliser=x=>x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]/g,"");
     const decouper=x=>x.split(/\s*(?:[,;+&\n]|\bet\b)\s*/i).map(t=>t.trim()).filter(Boolean);
     const roles=parseTeam(e.animateurs).filter(a=>a.nom).flatMap(a=>decouper(a.role).map(normaliser));
-    return [...new Set(decouper(choix))].filter(x=>{
+    return [...new Set([...decouper(choix),supplement(e)?.nom||""])].filter(x=>{
       const k=normaliser(x);
       return k&&!["apreciser","adefinir","auchoix","sans","aucun"].includes(k)&&!roles.includes(k);
     });
@@ -6268,6 +6303,7 @@ function painsInscrit(e){
   });
   $("prix").addEventListener("input",renderPrixDetail);
   const optTexte = (sel) => Object.entries(sel || {}).filter(([k, n]) => k === "tatouage" ? tatouagesDemandes({ options: sel }) : +n > 0).map(([k, n]) => { const o = OPTIONS_TOUTES[k]; return o ? `${o[1]}${k === "tatouage" ? " · 2 € par enfant réellement tatoué" : +n > 1 ? " ×" + n : ""}` : ""; }).filter(Boolean).join(" · ");
+  let supplementVerrouille=false;
   let optSel = {};
   // 💶 Prix de base des formules (tarifs du site)
   // Nouveaux tarifs pour les fiches créées à partir du 01/01/2027 (les devis déjà faits gardent leur prix enregistré).
@@ -6305,6 +6341,10 @@ function painsInscrit(e){
   // Option possible pour la formule choisie ? → null si oui, sinon la raison (affichée sous l'option).
   function optionBloquee(k) {
     const f = `${$("theme").value} ${$("titre") ? $("titre").value : ""}`;
+    if(k.startsWith("perso_")){
+      if(supplement({options:optSel})?.cle)return "Déjà compté";
+      if(cleSupplement(f) && k!==cleSupplement(f))return "Autre formule";
+    }
     if (k === "couronne" && estPack(f)) return "👑 Déjà offerte dans le pack";
     if (k === "tatouage") {
       const r = regleTatouage(f), ev = editingId ? events.find(x => String(x.id) === String(editingId)) : null;
@@ -6320,7 +6360,8 @@ function painsInscrit(e){
     return r.mode === "option" ? ` · jusqu'à ${r.max} enfants (${r.duree})` : r.mode === "manuel" ? " · formule sur mesure : à décider" : "";
   }
   function renderOptions() {
-    const cat = optCatalogue(), resp = isResp();
+    renderExtra();
+    const cat = [...optCatalogue()], resp = isResp();
     Object.keys(optSel).forEach(k => { if (!cat.some(o => o[0] === k) && OPTIONS_TOUTES[k]) cat.push(OPTIONS_TOUTES[k]); });
     $("optList").innerHTML = cat.map(([k, nom, prix, note]) => { const n = k === "tatouage" ? (tatouagesDemandes({ options: optSel }) ? 1 : 0) : (+optSel[k] || 0);
       const bloc = optionBloquee(k), off = bloc && !n ? " disabled" : "";
@@ -6336,9 +6377,15 @@ function painsInscrit(e){
   $("optList").addEventListener("click", (e) => {
     const b = e.target.closest("[data-opt]"); if (!b) return;
     const k = b.dataset.opt, avant = optTotal(optSel);
+    if(k.startsWith("perso_") && supplementVerrouille){toast("Supplément verrouillé · devis accepté ou non vérifié.");return;}
     const ajout = b.dataset.toggle ? !tatouagesDemandes({ options: optSel }) : +b.dataset.d > 0, bloc = optionBloquee(k);
     if (ajout && bloc) { toast(bloc); return; }
     const n = b.dataset.toggle ? (tatouagesDemandes({ options: optSel }) ? 0 : 1) : Math.min(k === "hors_zone" || k === "couronne" ? 1 : Infinity, Math.max(0, (+optSel[k] || 0) + +b.dataset.d)); if (n) optSel[k] = n; else delete optSel[k];
+    if(k.startsWith("perso_") && n) $("optionsClientAlert").querySelector("[data-revision]")?.remove();
+    if(k.startsWith("perso_")&&!n){
+      delete optSel.personnage_supplementaire;
+      $("extraNom").value=supplement({notes:$("notes").value})?.nom||"";
+    }
     const diff = optTotal(optSel) - avant;   // 👑 le prix total suit les options
     if (diff && isResp()) {
       // prix vide : on part du prix de la formule (+ toutes les options), jamais des options seules
@@ -6356,7 +6403,12 @@ function painsInscrit(e){
   $("theme").addEventListener("focus", () => { formuleAvant = $("theme").value; });
   $("theme").addEventListener("change", () => {
     // 👑 Changer de formule ajuste aussi l'éventuelle remise du mois de la fête.
-    const diff = (prixFormule($("theme").value) - remiseCreux($("theme").value, $("date").value))
+    const ancien=supplement({options:optSel})?.cle, nouveau=cleSupplement($("theme").value);
+    const avant=optTotal(optSel);
+    if(isResp() && !supplementVerrouille && ancien && nouveau && ancien!==nouveau && +optSel[ancien]===1){
+      delete optSel[ancien]; optSel[nouveau]=1;
+    }
+    const diff = optTotal(optSel)-avant + (prixFormule($("theme").value) - remiseCreux($("theme").value, $("date").value))
       - (prixFormule(formuleAvant) - remiseCreux(formuleAvant, $("date").value));
     if (isResp() && diff && prixFormule($("theme").value)) {
       $("prix").value = $("prix").value !== "" && prixFormule(formuleAvant)
@@ -6421,7 +6473,9 @@ function painsInscrit(e){
   function openForm(ev, date) {
     retourComptes=null;
     $("evForm").classList.remove("paie-directe");
+    supplementVerrouille=!!ev && ev.type_evenement==="animation" && !DEMO;
     optSel = { ...((ev && ev.options) || {}) }; devisApres = false;
+    $("extraNom").value=supplement(ev)?.nom||"";
     $("personnages_client").value = String(ev?.options?.personnages_client || "");
     $("optFold").open = false;
     editingId = ev ? ev.id : null;
@@ -6716,10 +6770,25 @@ function painsInscrit(e){
     const ok = isResp() && ev && ev.id && ev.type_evenement === "animation" && !estEvenementInterne(ev)
       && (!anticipationActive(ev) || ["reconfirmee","a_traiter"].includes(ev.anticipation.statut));
     box.classList.toggle("hidden", !ok); if (!ok) { renderEtapeFiche(ev); return; }
-    let d = null;
-    if (!DEMO) { try { ({ data: d } = await sb.from("devis").select("envoye_le,accepte_le,reponse_client,reponse_motif,reponse_message,reponse_le,relance_le,relance_nombre,echeance_relance,auto_suivi,auto_relance_etat,cycle,options_ajoutees,options_montant,devis_reponses_externes(envoi,recue_le,note)").eq("evenement_id", ev.id).maybeSingle()); } catch (_) {} }
+    let d = null, erreurDevis=null;
+    if (!DEMO) { try { ({ data: d,error:erreurDevis } = await sb.from("devis").select("envoye_le,accepte_le,reponse_client,reponse_motif,reponse_message,reponse_le,relance_le,relance_nombre,echeance_relance,auto_suivi,auto_relance_etat,cycle,options_ajoutees,options_montant,devis_reponses_externes(envoi,recue_le,note)").eq("evenement_id", ev.id).maybeSingle()); } catch (err) { erreurDevis=err; } }
     if (editingId !== ev.id) return;
+    supplementVerrouille=!!(erreurDevis||d?.accepte_le);
     renderEtapeFiche(ev,d);
+    $("optionsClientAlert").querySelector("[data-revision]")?.remove();
+    const demande=supplement(ev), cle=cleSupplement(ev.theme);
+    if(demande && !demande.cle && cle && !supplementVerrouille && ev.statut==="en_attente"){
+      const btn=document.createElement("button");
+      btn.type="button"; btn.className="sig";
+      btn.dataset.revision="1";
+      btn.textContent="Supplément absent des options · ajouter "+euro(OPTIONS_TOUTES[cle][2])+" si non inclus";
+      btn.onclick=()=>{
+        if(d?.envoye_le&&!confirm("Réviser le montant du devis déjà envoyé ?"))return;
+        $("optList").querySelector(`[data-opt="${cle}"][data-d="1"]`)?.click();
+        btn.remove();
+      };
+      $("optionsClientAlert").append(btn);
+    }
     const f = (x) => new Date(x).toLocaleString("fr-BE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
     const explication = d?.accepte_le ? `✅ Accepté par le client le ${f(d.accepte_le)}`
       : d?.reponse_client === "refuse" ? `❌ Refusé le ${f(d.reponse_le)}. ${[d.reponse_motif,d.reponse_message].filter(Boolean).map(esc).join(" · ")}`
@@ -9503,7 +9572,34 @@ function painsInscrit(e){
     box.innerHTML = picked.length ? `<b>👥 ${picked.length} personne${picked.length > 1 ? "s" : ""}</b> · ` + Object.entries(c).map(([k, n]) => `${n} ${k}`).join(" · ") : "Ajoutez l'équipe ci-dessous : rôle + horaires (vide = toute la journée).";
     box.classList.remove("hidden");
   }
+  function renderExtra() {
+    const box=$("extraCasting"), demande=supplement({options:optSel,notes:$("notes").value});
+    box.hidden=!isGest() || $("type_evenement").value!=="animation" || !demande;
+    if(box.hidden)return;
+    const nom=demande.nom, select=$("extraMembre");
+    if(document.activeElement!==$("extraNom")) $("extraNom").value=nom;
+    const attribue=nom && picked.find(p=>normName(p.role)===normName(nom));
+    select.disabled=!nom || !!attribue;
+    select.replaceChildren(new Option(attribue?.nom || (nom?"À attribuer":"Préciser le personnage"),""));
+    for(const m of members)if(!picked.some(p=>normName(p.nom)===normName(m.prenom)))
+      select.add(new Option(m.prenom,m.prenom));
+  }
+  $("extraNom").oninput=()=>{
+    optSel.personnage_supplementaire=$("extraNom").value.trim();
+    renderExtra();
+  };
+  $("extraMembre").onchange=()=>{
+    const nom=$("extraMembre").value, role=$("extraNom").value.trim();
+    if(/[,()]/.test(role)){toast("Indique un seul personnage sans parenthèses.");renderExtra();return;}
+    if(!nom||!role||picked.some(p=>normName(p.nom)===normName(nom)||normName(p.role)===normName(role)))return;
+    const montant=remunerationRole(role,picked,[...paieMap.values()]);
+    if(isResp() && montant && !paieMap.has(normName(nom)))
+      paieMap.set(normName(nom),{prenom:nom,prestation:montant,deplacement:0});
+    picked.push({nom,role}); syncAnim(); renderPicked();
+    if(isResp() && !paieMap.get(normName(nom))?.prestation)toast("Rémunération de "+nom+" à préciser dans les finances.");
+  };
   function renderPicked() {
+    renderExtra();
     $("fkDuoBtn").classList.toggle("hidden",!peutConfirmerRemise()||picked.length<2);$("fkDuos").replaceChildren();
     renderPaie(); renderDriver(); renderAnimTransports(); syncHoraires(); renderEvtResume(); renderParkBox(); if (typeof planifierTrajets === "function") planifierTrajets();
     const conds = picked.filter(p => carDe(p.nom) === "conduit");
@@ -9529,7 +9625,7 @@ function painsInscrit(e){
     const i = e.target.dataset.role; if (i == null) return;
     if (e.target.value === "__autre") { picked[i].custom = true; picked[i].role = ""; syncAnim(); renderPicked();
       const inp = document.querySelector(`input[data-role="${i}"]`); if (inp) inp.focus(); return; }
-    picked[i].role = e.target.value.trim(); syncAnim(); syncHoraires(); renderEvtResume();
+    picked[i].role = e.target.value.trim(); renderExtra(); syncAnim(); syncHoraires(); renderEvtResume();
   });
   let swapIdx = null;
   function setSwap(i) {

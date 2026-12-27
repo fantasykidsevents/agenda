@@ -491,6 +491,40 @@ async function prevenir(email, prenom, type, ev, role, options: { sansEmail?: bo
 // ---------- import des demandes du site Wix ----------
 const WIX_FORM_ID = env("WIX_FORM_ID") || "cc4bc268-f8b9-4269-b00b-101d7703fc6d";
 const DUREES = { "30 min": 30, "1 h": 60, "1 h 30": 90, "2 h": 120 };
+// 💶 Prix reconnus par le NOM de la formule (pas par le prix affiché). Nouveaux tarifs pour les demandes reçues à partir du 01/01/2027.
+const GRILLE_2026: [string, number][] = [["pack grande fete", 210], ["pack duo", 235], ["superstar", 350], ["celebration", 330], ["fantastic", 225], ["surprise", 225], ["idol party", 180], ["magic", 175], ["rising star", 125], ["flash", 110]];
+const GRILLE_2027: [string, number][] = [["pack grande fete", 210], ["pack duo", 235], ["superstar", 355], ["celebration", 335], ["fantastic", 230], ["surprise", 230], ["idol party", 185], ["magic", 180], ["rising star", 130], ["flash", 115]];
+const sansAcc = (t: string) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+function prixParNom(formule: string, recuLe: string) {
+  const g = String(recuLe || "").slice(0, 10) >= "2027-01-01" ? GRILLE_2027 : GRILLE_2026, x = sansAcc(formule);
+  return g.find(([k]) => x.includes(k))?.[1] ?? null;
+}
+// ❄️ −5 € en janvier-février (date de la fête), formules d'1 h et plus, hors packs.
+const remiseHiver = (formule: string, date: string) => {
+  const m = String(date || "").slice(5, 7), x = sansAcc(formule);
+  return (m === "01" || m === "02") && !/flash|rising star|\bpack\b/.test(x) ? 5 : 0;
+};
+function cleSupplement(theme) {
+    const t = String(theme || "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+    if (/\bpack\b/.test(t)) return "";
+    if (/idol party/.test(t)) return "perso_1h";
+    if (/rising star/.test(t)) return "perso_30";
+    const formule = t.match(/flash|magic|fantastic|celebration|surprise/)?.[0];
+    return formule ? "perso_" + (formule === "surprise" ? "magic" : formule) : "";
+  }
+function supplementWix(v, formule) {
+  const option = String(v.option_souhaitee_a9ff || "");
+  const champ = Object.entries(v).find(([k,val]) =>
+    /personnage.*suppl|(?:deuxieme|2e|second).*personnage/.test(sansAcc(k)) && val);
+  const brut = String(champ?.[1] || option.match(/personnage suppl[ée]mentaire(?: souhait[ée])?\s*:\s*([^,;\n]+)/i)?.[1] || "").trim();
+  const nom = brut.split("·").pop().trim();
+  const demande = !/^(non|aucun|sans|false)$/i.test(nom) &&
+    (!!nom || /personnage supplementaire/.test(sansAcc(option)));
+  if (!demande) return null;
+  const cle = cleSupplement(formule);
+  return { cle, nom: /^(oui|true|je ne sais|a definir|a preciser|personnage suppl)|€/.test(sansAcc(nom)) ? "" : nom,
+    montant: cle ? OPTIONS_PRIX[cle][1] : 0 };
+}
 function plusMinutes(hhmmss, min) {
   const [h, m] = hhmmss.split(":").map(Number);
   const t = h * 60 + m + min;
@@ -522,14 +556,21 @@ async function importerDemandes() {
     if (/^je ne sais/i.test(perso)) perso = "personnage à définir";
     const parts = String(v.formule_l88xfq || "").split("·").map((x) => x.trim()).filter(Boolean);
     const prixTxt = parts.find((x) => /€/.test(x));
-    const prix = prixTxt ? Number(prixTxt.replace(/[^\d,.]/g, "").replace(",", ".")) : null;
+    const prixSite = prixTxt ? Number(prixTxt.replace(/[^\d,.]/g, "").replace(",", ".")) : null;
     const formule = parts.filter((x) => !/€/.test(x)).join(" · ");
+    const parNom = prixParNom(formule, s.createdDate);
+    const optionSite = String(v.option_souhaitee_a9ff || "");
+    const couronne = /couronne/i.test(optionSite) && !/\bpack\b/.test(sansAcc(formule));
+    const extra = supplementWix(v, formule);
+    const prixBase = parNom ?? prixSite;
+    const prix = prixBase != null && Number.isFinite(prixBase) ? prixBase - (parNom != null ? remiseHiver(formule, v.date_souhaitee_6yyz11) : 0) + (couronne ? 10 : 0) + (extra?.montant || 0) : null;
     const duree = DUREES[parts[1]] || null;
     const debut = v.heure_souhaitee_h3k9 ? String(v.heure_souhaitee_h3k9).slice(0, 5) : null;
     const notes = [
       "📩 Demande reçue via le site",
       v.type_d_evenement_bzwyq4 && `Type : ${v.type_d_evenement_bzwyq4}`,
       v.personnage_souhaite_u2u8hh && `Personnage souhaité : ${v.personnage_souhaite_u2u8hh}`,
+      extra && `Personnage supplémentaire souhaité : ${extra.nom || "À préciser"}`,
       v.nombre_d_enfants_3fecqa && `Nombre d'enfants : ${v.nombre_d_enfants_3fecqa}`,
       v.option_souhaitee_a9ff && v.option_souhaitee_a9ff !== "Pas d'option" && `Option : ${v.option_souhaitee_a9ff}`,
       v.un_petit_mot_sur_votre_enfant_prenom_age_tt3x8b && `À propos de l'enfant : ${v.un_petit_mot_sur_votre_enfant_prenom_age_tt3x8b}`,
@@ -548,7 +589,9 @@ async function importerDemandes() {
       email: v.e_mail_05euw2 || null,
       statut: "en_attente",
       notes,
-      options: perso ? { personnages_client: perso } : null,
+      options: perso || couronne || extra ? {
+        ...(extra?.cle ? { [extra.cle]: 1 } : {}),
+        ...(extra?.nom ? { personnage_supplementaire: extra.nom } : {}), ...(perso ? { personnages_client: perso } : {}), ...(couronne ? { couronne: 1 } : {}) } : null,
       source: "site",
       wix_submission_id: s.id,
     };
@@ -562,6 +605,7 @@ async function importerDemandes() {
 }
 
 // ---------- 🎟️ Réservations d'événements depuis le formulaire « Contact » du site (sujet « Bal de Noël »…) ----------
+
 const WIX_FORM_CONTACT_ID = env("WIX_FORM_CONTACT_ID") || "f6b5b9f3-65bb-48e0-9982-ab6ec0549ab0";
 const SUJETS_AUTRES = ["question sur une animation", "bon cadeau", "école, crèche ou entreprise", "partenariat ou presse", "autre"];
 function lireMessageResa(t) {
@@ -846,7 +890,7 @@ function etatAcompteAnimation(pv:any){
 }
 const commAnim = (ev) => `${ev.enfant || String(ev.parent || "").split(" ")[0] || "Anniversaire"} ${String(ev.date || "").split("-").reverse().join("/")}`.trim();
 // Le choix commercial vient de la fiche du client, jamais des noms de l'équipe.
-const personnagesChoisis = (ev) => String(ev.options?.personnages_client || "").trim();
+const personnagesChoisis = (ev) => [ev.options?.personnages_client, ev.options?.personnage_supplementaire].filter(Boolean).join(" et ").trim();
 const recapAnim = (ev) => `<table style="font-size:15px;border-collapse:collapse;margin:8px 0 14px">
       <tr><td style="padding:3px 12px 3px 0;color:#6b6385">📅 Quand</td><td>${esc(quand(ev))}</td></tr>
       ${ev.adresse ? `<tr><td style="padding:3px 12px 3px 0;color:#6b6385">📍 Où</td><td>${esc(ev.adresse)}</td></tr>` : ""}

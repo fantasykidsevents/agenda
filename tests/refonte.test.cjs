@@ -13,7 +13,7 @@ test('Syntaxe des scripts embarqués',()=>{
 test('Les deux périodes gardent les mêmes outils et la recherche ignore les accents',()=>{
  const afficher=new Function('periode','term',`
  const box={querySelectorAll:()=>[]},$=id=>id==='evtsBody'?box:{value:term,querySelectorAll:()=>[]};
- const todayISO=()=>"2026-12-19",estHors=()=>false,estNM=()=>false,esc=String,fmtLong=String,placesDispo=()=>null,placesResume=()=>"",isResp=()=>true,peutConfirmerRemise=()=>true;
+ const isGest=()=>true,painsAcces=()=>false,todayISO=()=>"2026-12-19",estHors=()=>false,estNM=()=>false,esc=String,fmtLong=String,placesDispo=()=>null,placesResume=()=>"",isResp=()=>true,peutConfirmerRemise=()=>true;
  ${section('const normaliserOutil=', 'let groupesAvantRecherche')}
  const events=[{id:'a',titre:'Bal de Noël',date:periode==='passes'?'2026-12-13':'2027-01-03',type_evenement:'evenement'}];
  let evtsPeriode=periode;
@@ -21,7 +21,7 @@ test('Les deux périodes gardent les mêmes outils et la recherche ignore les ac
  afficherEvts();return box.innerHTML;`);
  for(const p of ['passes','avenir']){
   const actions=[...afficher(p,'noel').matchAll(/data-qt="(.*?)"/g)].map(x=>x[1]).sort();
-  assert.deepEqual(actions,['achat','bilan','borne','caisse','der','dup','fiche','livre','montage','paiekm','prep','resa','retours','tourn']);
+  assert.deepEqual(actions,['achat','bilan','borne','caisse','courses','der','dup','fiche','livre','montage','paiekm','prep','resa','retours','tourn']);
  }
  assert.match(afficher('passes','13/12/2026'),/Bal de Noël/);
  assert.doesNotMatch(afficher('passes','recherche inconnue'),/data-qt/);
@@ -45,6 +45,7 @@ test('Mon paiement détaille les bonus une seule fois',()=>{
  const afficher=new Function(`
  let mesPaies=[{date:"2026-12-13",titre:"Test",prestation:67,bonus_points:12,bonus_personnel:30,nb_points:5,deplacement:6}],fkMesPaiesErreur=false,gY=2026,gM=11;
  const box={},$=()=>box,myMember=()=>({prenom:"A"}),pad=String,esc=String,parseISO=x=>new Date(x),euro=x=>x+"€",r2=Number;
+ ${section("function totPaie(p)", "function bars(")}
  ${section('function lignesGains(prenom)','$("myCostBtn").onclick = openCost;')}
  renderMesGains();return box.innerHTML`);
  for(const montant of ['25€','12€','30€','73€'])assert.ok(afficher().includes(montant));
