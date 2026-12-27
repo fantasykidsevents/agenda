@@ -10740,26 +10740,57 @@ function painsInscrit(e){
     }
     const sub = await currentSub();
     if (sub && Notification.permission === "granted") {
-      box.classList.add("ok"); box.innerHTML = "🔔 Notifications activées sur ce téléphone." + (mailLine ? "<br>" + mailLine : "");
+      const confirme = dernierPush?.email === emailPush() && dernierPush?.endpoint === sub.endpoint;
+      if (confirme) box.classList.add("ok");
+      box.innerHTML = (confirme ? "🔔 Notifications activées sur ce téléphone." : "🔔 Autorisées sur ce téléphone · inscription serveur non confirmée.") + (mailLine ? "<br>" + mailLine : "");
       btn.textContent = "Réactiver les notifications";
     } else {
       box.innerHTML = "Activez les notifications pour être prévenu(e) quand on vous ajoute à une animation, ou quand elle change." + (mailLine ? "<br><br>" + mailLine : "");
       btn.textContent = "🔔 Activer les notifications";
     }
   }
+  // Une ouverture de l'app répare aussi un abonnement supprimé côté serveur.
+  let dernierPush = null, inscriptionPush = null;
+  const emailPush = () => currentUser?.email?.toLowerCase();
+  function inscrirePush(email) {
+    if (inscriptionPush?.email === email) return inscriptionPush.promesse;
+    dernierPush = null;
+    const tentative = { email };
+    inscriptionPush = tentative;
+    tentative.promesse = (async () => {
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (inscriptionPush !== tentative || emailPush() !== email) return;
+      if (!sub) sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true, applicationServerKey: b64ToU8(CFG.VAPID_PUBLIC_KEY)
+      });
+      if (inscriptionPush !== tentative || emailPush() !== email) return;
+      const { endpoint, keys } = sub.toJSON();
+      const { error } = await sb.from("push_subscriptions").upsert(
+        { endpoint, p256dh: keys.p256dh, auth: keys.auth, email },
+        { onConflict: "endpoint" });
+      if (error) throw error;
+      if (inscriptionPush === tentative) dernierPush = { email, endpoint, date: Date.now() };
+    })().finally(() => {
+      if (inscriptionPush === tentative) inscriptionPush = null;
+    });
+    return tentative.promesse;
+  }
+  async function synchroniserPush() {
+    const email = emailPush();
+    if (DEMO || !email || !pushSupported() || Notification.permission !== "granted" || !CFG.VAPID_PUBLIC_KEY) return;
+    if (dernierPush?.email === email && Date.now() - dernierPush.date < 30 * 60 * 1000) return;
+    try { await inscrirePush(email); } catch { /* Réessayer au prochain retour. */ }
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") void synchroniserPush();
+  });
   $("notifBtn").onclick = async () => {
     try {
       if (!CFG.VAPID_PUBLIC_KEY) { toast("Clé VAPID_PUBLIC_KEY manquante dans config.js"); return; }
       const perm = await Notification.requestPermission();
       if (perm !== "granted") { await refreshNotifBox(); return; }
-      const reg = await navigator.serviceWorker.ready;
-      let sub = await reg.pushManager.getSubscription();
-      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(CFG.VAPID_PUBLIC_KEY) });
-      const j = sub.toJSON();
-      const { error } = await sb.from("push_subscriptions").upsert(
-        { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, email: currentUser.email.toLowerCase() },
-        { onConflict: "endpoint" });
-      if (error) throw error;
+      await inscrirePush(currentUser.email.toLowerCase());
       toast("Notifications activées ✓"); await refreshNotifBox();
     } catch (err) { console.error(err); toast("Erreur : " + (err.message || err)); }
   };
@@ -19801,6 +19832,7 @@ async function integrerBonus(btn){
     $("app").classList.remove("hidden");
     apercuMembre = false; // un nouveau début de session revient toujours aux droits affichés normaux
     currentUser = user;
+    void synchroniserPush();
     majLumi();
     majWho();
     $("logoutBtn").classList.toggle("hidden", DEMO);
@@ -19842,6 +19874,7 @@ async function integrerBonus(btn){
     }
   }
   function showLogin() {
+    currentUser = null; dernierPush = null; inscriptionPush = null;
     if(painsDlg.open)painsDlg.close();$("painsAccueil").replaceChildren();
     ++offreSeq;++offreFormSeq;$("offresSuivi").replaceChildren();$("offresSuivi").hidden=true;offreCache="";$("offresHome").replaceChildren();$("offresForm").replaceChildren();$("offresForm").onclick=null;
     fkParcours.length=0;fkRetourDisponible();
