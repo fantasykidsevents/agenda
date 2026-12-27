@@ -25,3 +25,20 @@ assert.deepEqual(achats([null,"virement","carte","autre"].map(mode_paiement=>({.
 assert.deepEqual(achats([{...achat,date:"2026-11-12"}]),[]);
 assert.deepEqual(achats([{...achat,montant:9}]),[["sortie",9]]);
 assert.deepEqual(achats([]),[]);
+
+require("node:test")("Caisse connectée : recettes, paies et achats restent distincts", async () => {
+  const tables = {
+    ventes:[{...vente,total:523.50}], reservations:[resa], depenses:[],
+    paies:[[40,0],[47.11,0],[30.05,2.38],[36.09,18.76]].map(([prestation,deplacement],id)=>
+      ({...paie,id,evenement_id:1,prestation,deplacement}))
+  };
+  const charger = new Function("DEMO","estHors","lignesStatsFantasy","cpFluxLiquide",
+    extrait("async function cpChargerFlux(", "function cpEtat(")+"return cpChargerFlux"
+  )(false,e=>e.hors,async table=>tables[table],calcul);
+  const lignes = await charger(init,events);
+  assert.deepEqual(lignes.map(m=>[m.type,m.montant]),[
+    ["entree",523.5],["entree",962.5],["sortie",40],["sortie",47.1],["sortie",32.4],["sortie",54.85]
+  ]);
+  tables.depenses.push(achat);
+  assert.deepEqual((await charger(init,events)).map(m=>m.montant),[523.5,962.5,40,47.1,32.4,54.85,12.3]);
+});

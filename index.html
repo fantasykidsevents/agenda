@@ -5198,7 +5198,7 @@ function painsInscrit(e){
     if (DEMO) return cpFluxLiquide(init,liste,lsJ(LS_VD,[]),resaStore._all(),
       liste.flatMap(e => (e.paies || []).map(p => ({...p,evenement_id:e.id}))), await depStore.list());
     const ids = liste.filter(e => e.type_evenement === "evenement" && !estHors(e)).map(e => e.id);
-    const [ventes, accueil, paies, achats] = await Promise.all([
+    const [achats, ventes, accueil, paies] = await Promise.all([
       lignesStatsFantasy("depenses","id,groupe,date,evenement_id,description,montant,mode_paiement","mode_paiement",["liquide"]),
       lignesStatsFantasy("ventes","id,evenement_id,mode,total,annulee,created_at","evenement_id",ids),
       lignesStatsFantasy("reservations","id,evenement_id,mode_paiement,paye_jour,arrive_le","evenement_id",ids),
