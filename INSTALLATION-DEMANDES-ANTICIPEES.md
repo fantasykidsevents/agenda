@@ -1,9 +1,20 @@
 # 💜 Demandes anticipées — mise en service
 
 Le parcours s'applique aux **nouvelles demandes d'animation** dont la date
-d'ouverture (date de prestation moins trois mois calendaires) est dans le futur.
+d'ouverture (calculée en mois calendaires, heure de Bruxelles) est dans le futur.
 Il ne convertit pas rétroactivement les anciennes fiches et **ne modifie
 jamais** les statuts, devis, acomptes ou confirmations existants.
+
+## Délais d’ouverture
+
+Pour une installation existante, appliquer `supabase_delais_anticipation.sql` puis déployer le notifier. Les contrats professionnels et les demandes Wix de type professionnel sont à traiter immédiatement. Pour les animations, appliquer la première règle correspondante.
+
+- Noël ou date du 1er au 25 décembre inclus → 6 mois.
+- Halloween ou date du 24 au 31 octobre inclus → 5 mois.
+- Superstar Experience → 4 mois.
+- Autres animations → 3 mois.
+
+La migration avance uniquement les relances futures non envoyées sans devis envoyé ou accepté. L'accusé déjà envoyé n'est pas répété.
 
 ## Étapes (à effectuer par Jordan dans Supabase)
 
@@ -26,14 +37,14 @@ jamais** les statuts, devis, acomptes ou confirmations existants.
 
 | Situation | Effet |
 |---|---|
-| Nouvelle demande > 3 mois | Fiche « En attente » inchangée + suivi violet « Demande anticipée ». |
+| Demande avant ouverture | Fiche « En attente » inchangée + suivi violet « Demande anticipée ». |
 | Premier passage du planificateur (après 9 h, heure belge) | Accusé de réception au client via Gmail professionnel. |
-| Trois mois calendaires avant la prestation | Mail d'intérêt avec deux liens vers `anticipation.html`. |
+| À la date annoncée dans l’accusé | Mail d'intérêt avec deux liens vers `anticipation.html`. |
 | Client intéressé | Suivi « Demande reconfirmée » + cloche admin + push au prochain passage. **Aucune réservation confirmée.** |
 | Client non intéressé | Suivi « Demande abandonnée » conservé, plus de relance. |
 | 7 jours après le mail d'ouverture | Rappel si aucune réponse. |
 | 14 jours après le mail d'ouverture | Suivi « Sans réponse », sans bloquer l'agenda. |
-| Date de prestation modifiée | Recalcul des trois mois et nouvelle version des liens. |
+| Date de prestation modifiée | Recalcul de la date d’ouverture et nouvelle version des liens. |
 | Prestation confirmée / annulée depuis la fiche | Suivi clôturé, rappels interrompus. |
 
 Les mails automatiques sont enregistrés dans `demandes_anticipees_emails`.

@@ -3647,9 +3647,19 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   const parseISO = (s) => { const [y,m,d] = s.split("-").map(Number); return new Date(y, m-1, d); };
   const todayISO = () => iso(new Date());
   const dateBelgeISO = () => new Intl.DateTimeFormat("sv-SE", {timeZone:"Europe/Brussels",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-  const ouvertureAnticipation = (s) => {
+  function moisAnticipation(s,e={}){
+    if((e.type_evenement&&e.type_evenement!=="animation")||/^Type *:[^\n]*(professionnel|entreprise|corporate|team building)/im.test(e.notes||""))return 0;
+    const motif=[e.theme,e.titre].join(" ");
+    const [,mois,jour]=s.split("-").map(Number);
+    if((mois===12&&jour<=25)||/no[ëe]l/i.test(motif))return 6;
+    if((mois===10&&jour>=24)||/halloween/i.test(motif))return 5;
+    return estSuperstar(e)?4:3;
+  }
+  const ouvertureAnticipation = (s,e={}) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(s||""))) return "";
-    const [y,m,j]=s.split("-").map(Number), cible=new Date(Date.UTC(y,m-4,1));
+    const mois=moisAnticipation(s,e);
+    if(!mois)return "";
+    const [y,m,j]=s.split("-").map(Number), cible=new Date(Date.UTC(y,m-1-mois,1));
     const max=new Date(Date.UTC(cible.getUTCFullYear(),cible.getUTCMonth()+1,0)).getUTCDate();
     return `${cible.getUTCFullYear()}-${pad(cible.getUTCMonth()+1)}-${pad(Math.min(j,max))}`;
   };
@@ -6310,7 +6320,7 @@ function painsInscrit(e){
     const suivi=e.anticipation||suivisAnticipes.get(String(e.id));
     if(suivi)return !["reconfirmee","a_traiter","cloturee"].includes(suivi.statut);
     // Pendant le chargement ou en cas de panne, éviter les fausses urgences.
-    return !anticipationsDisponibles&&ouvertureAnticipation(e.date)>dateBelgeISO();
+    return !anticipationsDisponibles&&ouvertureAnticipation(e.date,e)>dateBelgeISO();
   }
   function carteClient(e,d={},files=[],maintenant=Date.now()){
     if(!estClient(e)||estDemandeTest(e)||anticipationEnVeille(e))return null;
@@ -6984,23 +6994,26 @@ function painsInscrit(e){
     const zone=$("anticipationFiche");if(!zone)return;
     const type=$("type_evenement").value, d=$("date").value;
     const suivi=ev && anticipationActive(ev) ? ev.anticipation : null;
-    const ouverture=ouvertureAnticipation(d);
+    const fiche={type_evenement:type,theme:$("theme").value,titre:$("titre").value,notes:$("notes").value};
+    const ouverture=ouvertureAnticipation(d,fiche);
+    if(!ouverture||(!suivi&&ev)){zone.classList.add("hidden");zone.innerHTML="";return;}
+    const change=suivi&&(d!==ev.date||(!suivi.ouverture_envoyee_le&&ouverture!==ouvertureAnticipation(ev.date,ev)));
     const prevue=type==="animation" && $("statut").value==="en_attente" && ouverture>dateBelgeISO();
     if (!suivi && !prevue) {zone.classList.add("hidden");zone.innerHTML="";return;}
     zone.classList.remove("hidden");
     if (!suivi) {
       zone.innerHTML=`💜 <b>Réservation anticipée</b> — Cette nouvelle demande sera placée en attente.
-        <br>Le client sera automatiquement recontacté le <b>${esc(fmtLong(ouverture))}</b> (3 mois avant la prestation).`;
+        <br>Le client sera automatiquement recontacté le <b>${esc(fmtLong(ouverture))}</b> (${moisAnticipation(d,fiche)} mois avant la prestation).`;
       return;
     }
     const st=STATUTS_ANTICIPATION[suivi.statut]||STATUTS.en_attente;
     const manuelle=isResp() && suivi.statut==="anticipee" && suivi.date_ouverture<=dateBelgeISO() && d===ev.date;
     zone.innerHTML=`💜 <b>${esc(st.label)}</b><br>
-      ${suivi.statut==="anticipee" ? `Réservation anticipée – Le client sera automatiquement recontacté le <b>${esc(fmtLong(ouverture||suivi.date_ouverture))}</b>.`
+      ${suivi.statut==="anticipee" ? `Réservation anticipée – Le client sera automatiquement recontacté le <b>${esc(fmtLong(change?ouverture:suivi.date_ouverture))}</b>.`
       : suivi.statut==="reconfirmee" ? "Le client a confirmé son intérêt. Vérifie la disponibilité, puis poursuis le devis habituel."
-      : suivi.statut==="a_traiter" ? "La prestation est dans les 3 prochains mois. Vérifie les disponibilités et reprends contact manuellement."
+      : suivi.statut==="a_traiter" ? "Les réservations sont ouvertes. Vérifie les disponibilités et reprends contact manuellement."
       : "Demande conservée dans l'historique. Aucun nouveau rappel automatique."}
-      ${d!==ev.date ? `<p class="hint">⚠️ Enregistre la nouvelle date pour recalculer les rappels. Les anciens liens deviendront invalides.</p>` : ""}
+      ${change ? `<p class="hint">⚠️ Enregistre la modification pour actualiser les rappels.</p>` : ""}
       ${manuelle ? `<button type="button" class="sig" id="anticipationRappelBtn" style="margin:10px 0">📩 Envoyer un rappel maintenant</button>` : ""}
       <details style="margin-top:8px"><summary>🕓 Historique des e-mails</summary><div id="anticipationHistorique" class="hint">Chargement…</div></details>`;
     if ($("anticipationRappelBtn")) $("anticipationRappelBtn").onclick=async()=>{
@@ -7038,7 +7051,7 @@ function painsInscrit(e){
   $("siteSeg").addEventListener("change", (e) => { $("site_affichage").value = e.target.value; });
   $("enceinteSeg").addEventListener("change", (e) => { $("enceinte").value = e.target.value; checkJbl(); });
   ["date","heure_debut","heure_fin"].forEach(id => $(id).addEventListener("input", () => { checkJbl(); if (!$("sheetBg").classList.contains("hidden")) renderPicked(); if(id==="date")afficherAnticipationFiche(events.find(x=>x.id===editingId)); }));
-  $("statut").addEventListener("change",()=>afficherAnticipationFiche(events.find(x=>x.id===editingId)));
+  for(const id of ["statut","theme","titre","notes","typeSeg"])$(id).addEventListener("change",()=>queueMicrotask(()=>afficherAnticipationFiche(events.find(x=>x.id===editingId))));
   // ---------- Signalement rapide ----------
   let sigEv = null;
   async function openSignal(ev) {
@@ -8188,7 +8201,7 @@ function painsInscrit(e){
     });
     if (!ev.date) { $("formErr").textContent = "La date est obligatoire."; return; }
     if (!editingId && ev.type_evenement === "animation" && ev.statut === "en_attente"
-        && ouvertureAnticipation(ev.date) > dateBelgeISO() && !anticipationsDisponibles) {
+        && ouvertureAnticipation(ev.date,ev) > dateBelgeISO() && !anticipationsDisponibles) {
       $("formErr").textContent = "💜 Active d'abord le script SQL des demandes anticipées dans Supabase : cette demande doit être suivie automatiquement.";
       return;
     }

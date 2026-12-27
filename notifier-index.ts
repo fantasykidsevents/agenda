@@ -1711,7 +1711,7 @@ async function relancerDemandesAnimation(equipe) {
   if (!demandes.length) return [];
 
   // Le parcours anticipé possède son propre calendrier de rappels. Ne pas
-  // envoyer les anciennes relances quotidiennes avant l'ouverture à 3 mois.
+  // envoyer les anciennes relances quotidiennes avant l'ouverture des réservations.
   const { data: suiviAnticipe, error: erreurSuivi } = await sb.from("demandes_anticipees")
     .select("evenement_id,statut").in("evenement_id", demandes.map(e => e.id));
   if (erreurSuivi) {
@@ -2031,7 +2031,7 @@ async function envoyerMailAnticipation(evenementId: string, etape: "accuse" | "o
       anticipationJours(anticipationDateBelge(suivi.ouverture_envoyee_le), 7) > aujourd))
     return { ignore: "rappel à 7 jours non dû" };
   if (etape === "manuel" && !ANTICIPATION_UUID.test(evenementId)) return { ignore: "identifiant invalide" };
-  if (etape === "manuel" && suivi.date_ouverture > aujourd) return { ignore: "rappel manuel disponible à partir de trois mois avant la date" };
+  if (etape === "manuel" && suivi.date_ouverture > aujourd) return { ignore: "rappel manuel disponible à l’ouverture des réservations" };
   const email = String(ev.email || "").trim();
   if (!ANTICIPATION_MAIL.test(email)) return { ignore: "adresse du client absente ou invalide" };
   if (!getMailer()) throw new Error("Gmail professionnel non configuré");
@@ -2059,7 +2059,7 @@ async function envoyerMailAnticipation(evenementId: string, etape: "accuse" | "o
   const premier = anticipationPrenom(ev);
   const dateTexte = quand(ev), personnage = anticipationPersonnages(ev), formule = ev.theme || "À préciser";
   let sujet = "✨ Votre demande d'animation a bien été conservée";
-  let texte = `Bonjour${premier ? " " + premier : ""},\n\nNous vous remercions pour votre demande d’animation ! ✨\n\nNotre agenda n’est pas encore ouvert aux réservations pour cette période.\n\nCependant, nous conservons précieusement votre demande et nous reprendrons automatiquement contact avec vous 3 mois avant votre événement afin de savoir si vous êtes toujours intéressé(e).\n\nAucune démarche n’est nécessaire de votre côté pour le moment.\n\nVotre demande : ${dateTexte}\nPersonnage(s) : ${personnage}\n\nÀ très bientôt !\nL’équipe Fantasy Kids Events`;
+  let texte = `Bonjour${premier ? " " + premier : ""},\n\nNous vous remercions pour votre demande d’animation ! ✨\n\nNous avons bien conservé votre demande. Nous vous écrirons le ${new Date(suivi.date_ouverture+"T12:00:00Z").toLocaleDateString("fr-BE",{timeZone:"Europe/Brussels",day:"numeric",month:"long",year:"numeric"})} pour savoir si vous êtes toujours intéressé(e).\n\nVous n’avez rien à faire pour le moment. La date n’est pas encore réservée. Après votre réponse, nous vérifierons les disponibilités de notre équipe avant de vous proposer un devis.\n\nVotre demande : ${dateTexte}\nPersonnage(s) : ${personnage}\n\nÀ très bientôt !\nL’équipe Fantasy Kids Events`;
   let boutons = "";
   try {
     if (etape !== "accuse") {
@@ -2073,7 +2073,7 @@ async function envoyerMailAnticipation(evenementId: string, etape: "accuse" | "o
       const oui = `${base}&choix=oui`, non = `${base}&choix=non`;
       boutons = `<p style="margin:24px 0"><a href="${oui}" style="display:inline-block;padding:14px 17px;border-radius:12px;background:#288a5b;color:#fff;text-decoration:none;font-weight:bold">✅ Je confirme mon intérêt</a> <a href="${non}" style="display:inline-block;padding:14px 17px;border-radius:12px;background:#f4e7ea;color:#a32943;text-decoration:none;font-weight:bold">❌ Je ne suis plus intéressé(e)</a></p>`;
       sujet = etape === "j7" ? "💌 Petit rappel : votre projet d'animation" : "✨ Votre projet d'animation : êtes-vous toujours intéressé(e) ?";
-      texte = `Bonjour${premier ? " " + premier : ""},\n\n${etape === "j7" ? "Nous revenons vers vous, n'ayant pas encore reçu votre réponse.\n\n" : "Comme promis, nous vous recontactons trois mois avant votre événement.\n\n"}Êtes-vous toujours intéressé(e) par une animation Fantasy Kids Events ?\n\nDate souhaitée : ${dateTexte}\nPersonnage(s) : ${personnage}\nFormule : ${formule}\n\n✅ Je confirme mon intérêt : ${oui}\n❌ Je ne suis plus intéressé(e) : ${non}\n\nVotre réponse est une indication d'intérêt, pas une confirmation de réservation. Nous devons encore vérifier la disponibilité.\n\nÀ très bientôt !\nL'équipe Fantasy Kids Events`;
+      texte = `Bonjour${premier ? " " + premier : ""},\n\n${etape === "j7" ? "Nous revenons vers vous, n'ayant pas encore reçu votre réponse.\n\n" : "Les réservations sont maintenant ouvertes pour la date de votre événement.\n\n"}Êtes-vous toujours intéressé(e) par une animation Fantasy Kids Events ?\n\nDate souhaitée : ${dateTexte}\nPersonnage(s) : ${personnage}\nFormule : ${formule}\n\n✅ Je confirme mon intérêt : ${oui}\n❌ Je ne suis plus intéressé(e) : ${non}\n\nVotre réponse est une indication d'intérêt, pas une confirmation de réservation. Nous devons encore vérifier la disponibilité.\n\nÀ très bientôt !\nL'équipe Fantasy Kids Events`;
     }
     const html = `<div style="font-family:Arial,sans-serif;max-width:540px;margin:auto;color:#291c42">${BANDE}
       <h2 style="margin:20px 0 10px">✨ Fantasy Kids Events</h2>
@@ -2883,7 +2883,7 @@ Deno.serve(async (req) => {
       const resultats = [];
       if ((req.headers.get("Authorization")||"")==="Bearer "+env("SUPABASE_SERVICE_ROLE_KEY")) { try { resultats.push(...await relancesFichesAnniversaire()); } catch { console.error('Relances fiches indisponibles'); }
         try { resultats.push(...await traiterSuivisClients()); } catch(e) { console.error("Suivis clients automatiques",e); } }
-      // 💌 Le parcours 3 mois / J+7 / J+14 s'exécute côté serveur, même
+      // 💌 Le parcours ouverture / J+7 / J+14 s'exécute côté serveur, même
       // lorsque l'agenda est fermé. La cloche des réponses est créée en SQL.
       try { resultats.push(...(await traiterAnticipations(equipe))); }
       catch (err) { console.error("Rappels anticipés",err); }
