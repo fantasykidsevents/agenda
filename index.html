@@ -2019,6 +2019,12 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
 #dcListe .dc-suite summary{padding:10px;text-align:center}
 #dcInfo{font-size:14px;font-weight:600}
 </style>
+<style>
+#extraCasting[hidden],#huntrixCasting[hidden],#optionsClientAlert[hidden]{display:none!important}
+#extraCasting:not([hidden]),#huntrixCasting:not([hidden]){padding:12px;border:1px solid #bba2ed;border-radius:14px;margin:10px 0}
+#optionsClientAlert .badge,.badges .badge{white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+#optionsClientAlert .badge{font-size:14px;padding:7px 12px}
+</style>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="mag-svg-defs" aria-hidden="true" focusable="false">
@@ -2485,9 +2491,10 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <p class="hint" style="margin:5px 0 0">Le choix ajoute directement les membres ci-dessous. Ils seront affectés à l'enregistrement de l'événement. Vous pourrez modifier leurs rôles pour cette date.</p>
     </div>
     <input id="animateurs" type="hidden" />
+    <div id="huntrixCasting" hidden></div>
     <div id="extraCasting" hidden>
       <label>Deuxième personnage<input id="extraNom" placeholder="À préciser" maxlength="80" list="rolesList"></label>
-      <label>Deuxième interprète<select id="extraMembre"></select></label>
+      <label><span id="extraRole">🎤 Personnage 2</span><select id="extraMembre"></select></label>
     </div>
     <div id="pickList"></div><div id="offresForm" class="panel" hidden></div>
     <div id="driverRow" class="driver-row hidden">
@@ -4367,9 +4374,17 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const formule = t.match(/flash|magic|fantastic|celebration|surprise/)?.[0];
     return formule ? "perso_" + (formule === "surprise" ? "magic" : formule) : "";
   }
+  const huntrix=["Rumi","Mira","Zoey"];
+  const estSuperstar=e=>/superstar/i.test(e?.theme||e?.titre||"");
+  function optionsFormule(e){
+    return Object.fromEntries(Object.entries(e?.options||{}).filter(([k])=>
+      !estSuperstar(e)||(!k.startsWith("perso_")&&k!=="personnage_supplementaire")));
+  }
   function supplement(e) {
+    if(estSuperstar(e))return null;
     const o=e?.options||{}, notes=String(e?.notes||"");
-    const nom=String(o.personnage_supplementaire ?? notes.match(/Personnage supplémentaire souhaité\s*:\s*([^\r\n]+)/i)?.[1] ?? "").trim();
+    const noms=[...notes.matchAll(/Personnage supplémentaire souhaité[ \t]*:[ \t]*([^\r\n]*)/gi)];
+    const nom=String(o.personnage_supplementaire ?? noms.at(-1)?.[1] ?? "").trim();
     const cle=Object.keys(o).find(k=>k.startsWith("perso_") && +o[k]>0);
     return cle || nom || /personnage supplémentaire/i.test(notes)
       ? {cle,nom:/^(à préciser|à définir|aucun)$/i.test(nom)?"":nom} : null;
@@ -4383,14 +4398,18 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if (!e || !estClient(e)) return "";
     const o=e.options||{}, demande=supplement(e), nom=demande?.nom;
     const badge=(t,bg="#ede9fe",fg="#51328a")=>'<span class="badge" style="background:'+bg+';color:'+fg+';font-weight:700">'+esc(t)+'</span>';
-    let h="";
+    const options=String(e.notes||"").match(/^Option[s]?\s*:[ \t]*(.*)$/im)?.[1]||"";
+    let h=estSuperstar(e)?badge("🎤 Rumi, Mira et Zoey incluses"):"";
     if(demande) {
+      if(!nom)h+=badge("➕ 2e personnage");
       h+=badge(nom?"➕ 2e personnage : "+nom:"⚠️ Personnage supplémentaire demandé : à préciser avec le client",nom?"#ede9fe":"#ffedd5",nom?"#51328a":"#9a3412");
-      if(e.statut!=="annule"&&parseTeam(e.animateurs).filter(p=>p.nom&&estRoleCostume(p)).length<2)h+=badge("⚠️ Deuxième interprète à attribuer","#ffedd5","#9a3412");
+      const roles=parseTeam(e.animateurs).filter(p=>p.nom&&estRoleCostume(p));
+      const manque=nom?!roles.some(p=>normName(p.role)===normName(nom)):roles.length<2;
+      if(e.statut!=="annule"&&manque)h+=badge("⚠️ Deuxième interprète à attribuer","#ffedd5","#9a3412");
     }
-    if(o.couronne||o.couronne_offerte)h+=badge("👑 Couronne"+(o.couronne_offerte?" offerte":""));
-    if(o.mascotte)h+=badge("🐭 Mascotte surprise");
-    if(o.tatouage)h+=badge("✨ Tatouages");
+    if(o.couronne||o.couronne_offerte||/couronne/i.test(options))h+=badge("👑 Couronne"+(o.couronne_offerte?" offerte":""));
+    if(o.mascotte||/mascotte/i.test(options))h+=badge("🐭 Mascotte surprise");
+    if(tatouagesDemandes(e)||/tatouage/i.test(options))h+=badge("✨ Tatouages");
     if(Number(o.enfant)>0)h+=badge("👧 "+Number(o.enfant)+" enfant(s) supplémentaire(s)");
     return h;
   }
@@ -4421,7 +4440,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if (client && e.fiche && e.fiche.recue_le) pay += `<span class="badge fiche-ok">📝 Fiche anniversaire reçue</span>`;
     else if (client && isResp() && e.date >= todayISO() && e.statut === "confirme") pay += `<span class="badge fiche-wait">📝 Fiche ${e.fiche ? "pas encore remplie" : "pas encore envoyée"}</span>`;
     if(!interne && e.type_evenement === "animation")pay += badgeBilan(e);
-    if (e.options && optTexte(e.options)) pay += `<span class="badge">✨ ${esc(optTexte(e.options))}</span>`;
+    const autresOptions=optTexte(Object.fromEntries(Object.entries(optionsFormule(e)).filter(([k])=>!k.startsWith("perso_")&&!["mascotte","couronne","couronne_offerte","tatouage","enfant"].includes(k))));
+    if(autresOptions)pay+=`<span class="badge">✨ ${esc(autresOptions)}</span>`;
     if (e.photos_envoyees) pay += `<span class="badge solde-ok">📸 Photos envoyées${e.photos_envoyees_par ? " · " + esc(e.photos_envoyees_par) : ""} · ${new Date(e.photos_envoyees).toLocaleDateString("fr-BE", { day: "numeric", month: "short" })}</span>`;
     if (isResp() && e.type_evenement === "evenement" && !estNM(e)) pay += placesBadge(e);
     // Aucun montant à afficher aux membres sur une simple proposition.
@@ -6089,7 +6109,7 @@ function painsInscrit(e){
     zone.innerHTML=(erreur?"<p>Réservations consultées indisponibles.</p>":"")+(rows.map(ligne).join("")||"<p>Aucune action terminée à afficher.</p>");
   }
   function personnagesNonAttribues(e) {
-    const choix=String(e.options?.personnages_client||String(e.notes||"").match(/Personnage souhaité\s*:\s*([^\n]+)/i)?.[1]?.split("·").pop()||"");
+    const choix=estSuperstar(e)?huntrix.join(","):String(e.options?.personnages_client||String(e.notes||"").match(/Personnage souhaité\s*:\s*([^\n]+)/i)?.[1]?.split("·").pop()||"");
     const normaliser=x=>x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]/g,"");
     const decouper=x=>x.split(/\s*(?:[,;+&\n]|\bet\b)\s*/i).map(t=>t.trim()).filter(Boolean);
     const roles=parseTeam(e.animateurs).filter(a=>a.nom).flatMap(a=>decouper(a.role).map(normaliser));
@@ -6279,7 +6299,7 @@ function painsInscrit(e){
     const tours=files.filter(f=>f.jour===e.date).flatMap(f=>(f.tours||[]).map(t=>({...t,role:f.role,ouverte:f.etat==="ouverte"})));
     const actifs=tours.filter(t=>t.ouverte&&["question","attente"].includes(t.etat));
     const costumes=equipe.filter(estRoleCostume);
-    const assez=new Set(costumes.map(p=>normName(p.nom))).size >= (supplement(e)?2:1);
+    const assez=new Set(costumes.map(p=>normName(p.nom))).size >= (estSuperstar(e)?3:supplement(e)?2:1);
     const manque=personnagesNonAttribues(e).filter(x=>!/^personnage à définir$/i.test(x));
     const confirmee=assez&&!manque.length&&!actifs.length&&equipe.every(p=>tours.some(t=>
       t.etat==="acceptée"&&(!e.suivi_client?.reprise_le||Date.parse(t.propose_le)>Date.parse(e.suivi_client.reprise_le))&&normName(offreNom(t.membre))===normName(p.nom)&&normName(t.role)===normName(p.role)));
@@ -6343,7 +6363,7 @@ function painsInscrit(e){
     }
     const {equipe,tours,actifs,confirmee,manque}=equipeClient(e,files);
     const extra=supplement(e);
-    const besoin="besoin : 1 personnage ("+personnageAnticipe(e).split("·").pop().trim()+")"+
+    const besoin=estSuperstar(e)?"3 personnages inclus · Rumi, Mira et Zoey":"besoin : 1 personnage ("+personnageAnticipe(e).split("·").pop().trim()+")"+
       (extra?" · ➕ 2e personnage demandé "+extra.nom:"");
     if(confirmee)return carte(3,"Équipe : "+e.animateurs+" · tout le monde a confirmé");
     if(equipe.length||actifs.length){
@@ -6379,7 +6399,7 @@ function painsInscrit(e){
     }catch{return [];}
   }
   function memoriserDossier(e){
-    if(!e?.id||!isResp()||!estClient(e)||estDemandeTest(e)||anticipationEnVeille(e))return;
+    if(!e?.id||!isResp()||!estClient(e)||estDemandeTest(e))return;
     const cle=cleConsultations(),id=String(e.id);
     if(!cle)return;
     try{localStorage.setItem(cle,JSON.stringify([id,...consultations().filter(x=>x!==id)].slice(0,12)));}catch{}
@@ -6387,8 +6407,8 @@ function painsInscrit(e){
   function portraitClient(e){
     const choisi=personnageAnticipe(e).split("·").pop().trim();
     const principal=/^à préciser$/i.test(choisi)?parseTeam(e.animateurs).find(estRoleCostume)?.role||choisi:choisi;
-    const noms=[principal,supplement(e)?.nom].filter(Boolean);
-    const visuel=noms.slice(0,2).map(nom=>{
+    const noms=estSuperstar(e)?huntrix:[principal,supplement(e)?.nom].filter(Boolean);
+    const visuel=noms.map(nom=>{
       const repli='<span class="dc-avatar">🎭</span>';
       const photo=nom.split(/[,;&+]|\bet\b/i)[0].trim();
       return /préciser|définir/i.test(photo)?repli:persoImg(photo,"dc-avatar",repli);
@@ -6397,6 +6417,13 @@ function painsInscrit(e){
   }
   function derniereActionClient(e,d,carte){
     const refus=e.refus_animation,r=e.refus_client;
+    if(anticipationEnVeille(e)){
+      const a=e.anticipation||suivisAnticipes.get(String(e.id));
+      if(a?.statut==="abandonnee")return "Le client a renoncé";
+      if(a?.statut==="sans_reponse")return "Demande anticipée sans réponse";
+      if(a?.ouverture_envoyee_le)return "Relance envoyée le "+dateClient(a.ouverture_envoyee_le)+" · en attente du client";
+      return a?.date_ouverture?"⏳ Relance automatique le "+dateClient(a.date_ouverture)+" · rien à faire":"⏳ Demande anticipée · rien à faire";
+    }
     if(e.statut==="annule"){
       if(refus)return "Refusée par Fantasy · "+(refus.motif||"Motif non précisé")+(refus.mail==="echec"?" · envoi à vérifier":"");
       if(r)return (r.recontacte_le?"Client recontacté":"Refusée par le client")+" · "+(r.motif||"Motif non précisé");
@@ -6418,7 +6445,8 @@ function painsInscrit(e){
   }
   function dossiersClients(dossiers,cartes,devis,recents){
     const actifs=new Map(cartes.map(c=>[String(c.e.id),c]));
-    const tous=dossiers.filter(e=>estClient(e)&&!estDemandeTest(e)&&!anticipationEnVeille(e)).map(e=>{
+    // La mise en veille concerne les tâches, jamais la consultation du dossier.
+    const tous=dossiers.filter(e=>estClient(e)&&!estDemandeTest(e)).map(e=>{
       const id=String(e.id),d=devis.get(id)||{},carte=actifs.get(id);
       const date=e.refus_animation?.date||e.refus_client?.le||e.suivi_client?.cloture||d.accepte_le||e.updated_at||e.created_at;
       return {id,e,date,action:derniereActionClient(e,d,carte),etape:carte?.etape};
@@ -6426,7 +6454,8 @@ function painsInscrit(e){
     const tri=champ=>(a,b)=>(Date.parse(champ(b))||0)-(Date.parse(champ(a))||0);
     const parId=new Map(tous.map(x=>[x.id,x]));
     return {
-      nouveaux:tous.slice().sort(tri(x=>x.e.created_at)).slice(0,10),
+      nouveaux:tous.filter(x=>!anticipationEnVeille(x.e)||Date.now()-Date.parse(x.e.created_at)<86400000)
+        .sort(tri(x=>x.e.created_at)).slice(0,10),
       confirmes:tous.filter(x=>["confirme","termine"].includes(x.e.statut)||x.etape===6).sort(tri(x=>x.date)),
       annules:tous.filter(x=>x.e.statut==="annule"||x.etape===7||devis.get(x.id)?.reponse_client==="refuse").sort(tri(x=>x.date)),
       vus:recents.map(id=>parId.get(id)).filter(Boolean),
@@ -6440,6 +6469,7 @@ function painsInscrit(e){
       <b>${esc(e.theme||e.titre||"Formule à préciser")} · ${esc(lieu)}</b>
       <span>${esc(fmtLong(e.date))} ${esc(e.date?.slice(0,4))} · ${esc([e.enfant,e.parent].filter(Boolean).join(" · ")||"Client à préciser")}</span>
       ${reception&&e.created_at?"<small>Reçue le "+dateClient(e.created_at,true)+"</small>":""}
+      <span class="badges">${badgesOptionsClient(e)}</span>
       <span class="dc-dernier">${esc(action)}</span></button>`;
   }
   function repertoireClients(cartes,ouverts){
@@ -6485,6 +6515,7 @@ function painsInscrit(e){
       ${portraitClient(e)}<b>${esc(identite)}</b><div>${esc(e.theme||e.titre||"Formule à préciser")}</div>
       <small>${esc(fmtLong(e.date))} · ${esc(e.heure_debut?.slice(0,5)||"Heure à préciser")} · ${esc(communeOffre(e.adresse)||e.adresse||"Ville à préciser")}</small>
       ${retard?`<strong>⏰ Le client attend depuis ${attenteClient(retard)}</strong>`:""}
+      <div class="badges">${badgesOptionsClient(e)}</div>
       <p>${esc(texte)}</p>
       ${reference?bouton("traiter","✅ Marquer comme traité","",true):etape===4?(appels.length?"<small>Dernier appel le "+dateClient(appels.at(-1).le,true)+"</small> ":"")+bouton("appel","📞 J’ai appelé le client"):actionsClients[etape]?bouton("principal",actionsClients[etape],"",true):""}
     </article>`;
@@ -6543,7 +6574,7 @@ function painsInscrit(e){
   $("dcMaj").onclick=()=>ouvrirClients();
   setInterval(()=>{
     if(document.hidden||DEMO||panneauClients.hidden||!isResp())return;
-    Promise.all([chargerSuivisAnticipes(),fkLireDevisAccueil()]).then(renderCentreControle).catch(()=>{erreurClients=true;afficherClients();});
+    if($("sheetBg").classList.contains("hidden"))void reload().catch(()=>{erreurClients=true;afficherClients();});
   },60000);
   panneauClients.onclick=ev=>{if(ev.target===panneauClients)fermerClients();};
   function ficheClient(e,cible){
@@ -6563,7 +6594,7 @@ function painsInscrit(e){
     const dossier=ev.target.closest("[data-dossier]");
     if(dossier&&isResp()){
       const e=events.find(x=>String(x.id)===dossier.dataset.dossier);
-      if(e&&estClient(e)&&!estDemandeTest(e)&&!anticipationEnVeille(e))openForm(e);
+      if(e&&estClient(e)&&!estDemandeTest(e))openForm(e);
       return;
     }
     const b=ev.target.closest("[data-dc]");
@@ -6698,6 +6729,7 @@ function painsInscrit(e){
   function optionBloquee(k) {
     const f = `${$("theme").value} ${$("titre") ? $("titre").value : ""}`;
     if(k.startsWith("perso_")){
+      if(/superstar/i.test($("theme").value))return "Les trois Huntrix sont incluses";
       if(supplement({options:optSel})?.cle)return "Déjà compté";
       if(cleSupplement(f) && k!==cleSupplement(f))return "Autre formule";
     }
@@ -6717,7 +6749,7 @@ function painsInscrit(e){
   }
   function renderOptions() {
     renderExtra();
-    const cat = [...optCatalogue()], resp = isResp();
+    const cat = optCatalogue().filter(([k])=>!estSuperstar({theme:$("theme").value})||!k.startsWith("perso_")), resp = isResp();
     Object.keys(optSel).forEach(k => { if (!cat.some(o => o[0] === k) && OPTIONS_TOUTES[k]) cat.push(OPTIONS_TOUTES[k]); });
     $("optList").innerHTML = cat.map(([k, nom, prix, note]) => { const n = k === "tatouage" ? (tatouagesDemandes({ options: optSel }) ? 1 : 0) : (+optSel[k] || 0);
       const bloc = optionBloquee(k), off = bloc && !n ? " disabled" : "";
@@ -6761,6 +6793,12 @@ function painsInscrit(e){
     // 👑 Changer de formule ajuste aussi l'éventuelle remise du mois de la fête.
     const ancien=supplement({options:optSel})?.cle, nouveau=cleSupplement($("theme").value);
     const avant=optTotal(optSel);
+    if(estSuperstar({theme:$("theme").value})){
+      optSel=optionsFormule({theme:$("theme").value,options:optSel});
+      $("personnages_client").value="Rumi, Mira et Zoey";
+    }else if(/superstar/i.test(formuleAvant)&&$("personnages_client").value==="Rumi, Mira et Zoey"){
+      $("personnages_client").value="";
+    }
     if(isResp() && !supplementVerrouille && ancien && nouveau && ancien!==nouveau && +optSel[ancien]===1){
       delete optSel[ancien]; optSel[nouveau]=1;
     }
@@ -6831,9 +6869,9 @@ function painsInscrit(e){
     retourComptes=null;
     $("evForm").classList.remove("paie-directe");
     supplementVerrouille=!!ev && ev.type_evenement==="animation" && !DEMO;
-    optSel = { ...((ev && ev.options) || {}) }; devisApres = false;
+    optSel = optionsFormule(ev); devisApres = false;
     $("extraNom").value=supplement(ev)?.nom||"";
-    $("personnages_client").value = String(ev?.options?.personnages_client || "");
+    $("personnages_client").value = estSuperstar(ev)?"Rumi, Mira et Zoey":String(ev?.options?.personnages_client || "");
     $("optFold").open = false;
     editingId = ev ? ev.id : null;
     configOffres(ev);
@@ -9889,11 +9927,38 @@ function painsInscrit(e){
     box.classList.remove("hidden");
   }
   function renderExtra() {
-    const box=$("extraCasting"), demande=supplement({options:optSel,notes:$("notes").value});
+    const theme=$("theme").value, trio=$("huntrixCasting");
+    const box=$("extraCasting"), demande=supplement({theme,options:optSel,notes:$("notes").value});
+    const animation=$("type_evenement").value==="animation";
+    const alerte=$("optionsClientAlert");
+    if(alerte?.isConnected){
+      const revision=alerte.querySelector("[data-revision]");
+      alerte.innerHTML=animation?badgesOptionsClient({type_evenement:"animation",theme,options:optSel,
+        parent:$("parent").value,titre:$("titre").value,statut:$("statut").value,notes:$("notes").value,
+        animateurs:picked.map(p=>p.nom+" ("+p.role+")").join(", ")}):"";
+      if(revision&&demande&&!demande.cle)alerte.append(revision);
+      alerte.hidden=!alerte.innerHTML;
+    }
+    trio.hidden=!animation||!isGest()||!estSuperstar({theme});
+    if(!trio.hidden){
+      trio.replaceChildren();
+      for(const role of huntrix){
+        const label=document.createElement("label"),select=document.createElement("select");
+        label.textContent="🎤 "+role;
+        select.dataset.huntrix=role;
+        remplirInterpretes(select,role);
+        select.onchange=()=>attribuerRole(select.value,role,false);
+        label.append(select);trio.append(label);
+      }
+    }
     box.hidden=!isGest() || $("type_evenement").value!=="animation" || !demande;
     if(box.hidden)return;
     const nom=demande.nom, select=$("extraMembre");
     if(document.activeElement!==$("extraNom")) $("extraNom").value=nom;
+    $("extraRole").textContent="🎤 Personnage 2 : "+(nom||"à préciser");
+    remplirInterpretes(select,nom);
+  }
+  function remplirInterpretes(select,nom){
     const attribue=nom && picked.find(p=>normName(p.role)===normName(nom));
     select.disabled=!nom || !!attribue;
     select.replaceChildren(new Option(attribue?.nom || (nom?"À attribuer":"Préciser le personnage"),""));
@@ -9904,16 +9969,16 @@ function painsInscrit(e){
     optSel.personnage_supplementaire=$("extraNom").value.trim();
     renderExtra();
   };
-  $("extraMembre").onchange=()=>{
-    const nom=$("extraMembre").value, role=$("extraNom").value.trim();
+  $("extraMembre").onchange=()=>attribuerRole($("extraMembre").value,$("extraNom").value.trim(),true);
+  function attribuerRole(nom,role,extra){
     if(/[,()]/.test(role)){toast("Indique un seul personnage sans parenthèses.");renderExtra();return;}
     if(!nom||!role||picked.some(p=>normName(p.nom)===normName(nom)||normName(p.role)===normName(role)))return;
-    const montant=remunerationRole(role,picked,[...paieMap.values()]);
+    const montant=extra?remunerationRole(role,picked,[...paieMap.values()]):0;
     if(isResp() && montant && !paieMap.has(normName(nom)))
       paieMap.set(normName(nom),{prenom:nom,prestation:montant,deplacement:0});
     picked.push({nom,role}); syncAnim(); renderPicked();
     if(isResp() && !paieMap.get(normName(nom))?.prestation)toast("Rémunération de "+nom+" à préciser dans les finances.");
-  };
+  }
   function renderPicked() {
     renderExtra();
     $("fkDuoBtn").classList.toggle("hidden",!peutConfirmerRemise()||picked.length<2);$("fkDuos").replaceChildren();

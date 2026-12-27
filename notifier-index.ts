@@ -512,11 +512,14 @@ function cleSupplement(theme) {
     const formule = t.match(/flash|magic|fantastic|celebration|surprise/)?.[0];
     return formule ? "perso_" + (formule === "surprise" ? "magic" : formule) : "";
   }
+const ligneExtraWix = /➕[ \t]*Personnage supplémentaire souhaité[ \t]*:[ \t]*([^\r\n]*)/i;
 function supplementWix(v, formule) {
+  if (/superstar/i.test(formule)) return null;
+  const mot = String(v.un_petit_mot_sur_votre_enfant_prenom_age_tt3x8b || "");
   const option = String(v.option_souhaitee_a9ff || "");
   const champ = Object.entries(v).find(([k,val]) =>
     /personnage.*suppl|(?:deuxieme|2e|second).*personnage/.test(sansAcc(k)) && val);
-  const brut = String(champ?.[1] || option.match(/personnage suppl[ée]mentaire(?: souhait[ée])?\s*:\s*([^,;\n]+)/i)?.[1] || "").trim();
+  const brut = String(mot.match(ligneExtraWix)?.[1]?.trim() || champ?.[1] || option.match(/personnage suppl[ée]mentaire(?: souhait[ée])?\s*:\s*([^,;\n]+)/i)?.[1] || "").trim();
   const nom = brut.split("·").pop().trim();
   const demande = !/^(non|aucun|sans|false)$/i.test(nom) &&
     (!!nom || /personnage supplementaire/.test(sansAcc(option)));
@@ -562,6 +565,10 @@ async function importerDemandes() {
     const optionSite = String(v.option_souhaitee_a9ff || "");
     const couronne = /couronne/i.test(optionSite) && !/\bpack\b/.test(sansAcc(formule));
     const extra = supplementWix(v, formule);
+    const superstar = /superstar/i.test(formule);
+    const mot = String(v.un_petit_mot_sur_votre_enfant_prenom_age_tt3x8b || "").replace(ligneExtraWix, "").trim();
+    const optionsSite = superstar ? optionSite.split(/[,;\n]/).filter(t=>!/personnage suppl/i.test(t)).join(", ") : optionSite;
+    if (superstar) perso = "Rumi, Mira et Zoey";
     const prixBase = parNom ?? prixSite;
     const prix = prixBase != null && Number.isFinite(prixBase) ? prixBase - (parNom != null ? remiseHiver(formule, v.date_souhaitee_6yyz11) : 0) + (couronne ? 10 : 0) + (extra?.montant || 0) : null;
     const duree = DUREES[parts[1]] || null;
@@ -572,8 +579,8 @@ async function importerDemandes() {
       v.personnage_souhaite_u2u8hh && `Personnage souhaité : ${v.personnage_souhaite_u2u8hh}`,
       extra && `Personnage supplémentaire souhaité : ${extra.nom || "À préciser"}`,
       v.nombre_d_enfants_3fecqa && `Nombre d'enfants : ${v.nombre_d_enfants_3fecqa}`,
-      v.option_souhaitee_a9ff && v.option_souhaitee_a9ff !== "Pas d'option" && `Option : ${v.option_souhaitee_a9ff}`,
-      v.un_petit_mot_sur_votre_enfant_prenom_age_tt3x8b && `À propos de l'enfant : ${v.un_petit_mot_sur_votre_enfant_prenom_age_tt3x8b}`,
+      optionsSite && optionsSite !== "Pas d'option" && `Option : ${optionsSite}`,
+      mot && `À propos de l'enfant : ${mot}`,
       v.e_mail_05euw2 && `E-mail : ${v.e_mail_05euw2}`,
       v.code_parrain_p7k2 && `Code parrain : ${v.code_parrain_p7k2}`,
     ].filter(Boolean).join("\n");
@@ -890,7 +897,7 @@ function etatAcompteAnimation(pv:any){
 }
 const commAnim = (ev) => `${ev.enfant || String(ev.parent || "").split(" ")[0] || "Anniversaire"} ${String(ev.date || "").split("-").reverse().join("/")}`.trim();
 // Le choix commercial vient de la fiche du client, jamais des noms de l'équipe.
-const personnagesChoisis = (ev) => [ev.options?.personnages_client, ev.options?.personnage_supplementaire].filter(Boolean).join(" et ").trim();
+const personnagesChoisis = (ev) => /superstar/i.test(ev.theme) ? "Rumi, Mira et Zoey" : [ev.options?.personnages_client, ev.options?.personnage_supplementaire].filter(Boolean).join(" et ").trim();
 const recapAnim = (ev) => `<table style="font-size:15px;border-collapse:collapse;margin:8px 0 14px">
       <tr><td style="padding:3px 12px 3px 0;color:#6b6385">📅 Quand</td><td>${esc(quand(ev))}</td></tr>
       ${ev.adresse ? `<tr><td style="padding:3px 12px 3px 0;color:#6b6385">📍 Où</td><td>${esc(ev.adresse)}</td></tr>` : ""}
@@ -1286,13 +1293,14 @@ async function envoyerDevis(ev, { relance = false, automatique = false } = {}) {
     if(["question","relance_question","echec_question"].includes(ev.suivi_client?.etat))return "Une question au client est déjà suivie";
   }
   const pv = await lirePrive(ev.id), prix = +(pv.prix || 0), acompte = +(pv.acompte || 0);
-  const optionsFacturees = Object.entries(ev.options || {}).reduce((t,[k,n]) => t + (k === "tatouage" ? 0 : (OPTIONS_PRIX[k]?.[1] || 0) * (+n || 0)),0);
+  const optionsDevisClient = Object.entries(ev.options || {}).filter(([k])=>!(/^perso_/.test(k) && /superstar/i.test(ev.theme)));
+  const optionsFacturees = optionsDevisClient.reduce((t,[k,n]) => t + (k === "tatouage" ? 0 : (OPTIONS_PRIX[k]?.[1] || 0) * (+n || 0)),0);
   const kmInclus = pv.km_detail?.fraisInclusPrix === true || (pv.km_detail?.fraisInclusPrix == null && String(pv.notes_privees || "").includes("Déplacement client : "));
   const deplacement = kmInclus ? Math.max(0, +(pv.deplacement_client || 0)) : 0;
   const formule = Math.max(0,Math.round((prix-optionsFacturees-deplacement)*100)/100);
   const lien = `${APP_URL}/devis.html?t=${d.token}`, enfant = ev.enfant ? ` de ${ev.enfant}` : "";
   const rappelDelai = "Sans réponse via le lien du devis dans les 3 jours (72 heures) suivant cette relance, votre demande d’animation sera automatiquement annulée et le créneau sera libéré.";
-  const lignesOpt = Object.entries(ev.options || {}).filter(([, n]) => +n > 0).map(([k, n]) => { const o = OPTIONS_PRIX[k]; return o ? `<tr><td style="padding:3px 0">${esc(o[0])}${+n > 1 ? ` × ${n}` : ""}</td><td style="text-align:right;padding:3px 0">${k === "tatouage" ? `${euros0(o[1])} / enfant` : euros0(o[1] * n)}</td></tr>` : ""; }).join("");
+  const lignesOpt = optionsDevisClient.filter(([, n]) => +n > 0).map(([k, n]) => { const o = OPTIONS_PRIX[k]; return o ? `<tr><td style="padding:3px 0">${esc(o[0])}${+n > 1 ? ` × ${n}` : ""}</td><td style="text-align:right;padding:3px 0">${k === "tatouage" ? `${euros0(o[1])} / enfant` : euros0(o[1] * n)}</td></tr>` : ""; }).join("");
   const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1f1735">${BANDE}
     <h2 style="margin:18px 0 6px">${relance ? "💌 Petit rappel concernant votre devis" : "📜 Votre devis magique est prêt !"}</h2>
     ${bonjour(ev.parent)}
@@ -1311,7 +1319,7 @@ async function envoyerDevis(ev, { relance = false, automatique = false } = {}) {
     <p style="font-size:12px;line-height:1.5;color:#514369;word-break:break-all;overflow-wrap:anywhere">Vous pouvez aussi copier ce lien dans votre navigateur :<br><a href="${esc(lien)}" style="color:#542078;text-decoration:underline">${esc(lien)}</a></p>
     <p style="font-size:14px;color:#6b6385">Vous pouvez <b>accepter</b>, <b>refuser</b> ou <b>demander une modification</b> directement sur cette page. Dès votre accord, nous vous envoyons les infos pour l'acompte afin de bloquer la date 🔒</p>
     ${SIGNATURE}</div>`;
-  const detailTexte = [`Formule ${ev.theme || "Animation"} : ${euros0(formule)}`, ...(personnagesChoisis(ev) ? [`Personnage(s) choisi(s) : ${personnagesChoisis(ev)}`] : []), ...Object.entries(ev.options || {}).filter(([k,n]) => +n>0 && OPTIONS_PRIX[k]).map(([k,n]) => `${OPTIONS_PRIX[k][0]}${+n>1 ? " × "+n : ""} : ${k === "tatouage" ? euros0(OPTIONS_PRIX[k][1])+" / enfant (payé sur place)" : euros0(OPTIONS_PRIX[k][1]*n)}`), ...(deplacement ? [`Frais de déplacement : ${euros0(deplacement)}`] : [])].join("\n");
+  const detailTexte = [`Formule ${ev.theme || "Animation"} : ${euros0(formule)}`, ...(personnagesChoisis(ev) ? [`Personnage(s) choisi(s) : ${personnagesChoisis(ev)}`] : []), ...optionsDevisClient.filter(([k,n]) => +n>0 && OPTIONS_PRIX[k]).map(([k,n]) => `${OPTIONS_PRIX[k][0]}${+n>1 ? " × "+n : ""} : ${k === "tatouage" ? euros0(OPTIONS_PRIX[k][1])+" / enfant (payé sur place)" : euros0(OPTIONS_PRIX[k][1]*n)}`), ...(deplacement ? [`Frais de déplacement : ${euros0(deplacement)}`] : [])].join("\n");
   const introTexte = relance ? `Petit rappel : nous n'avons pas encore reçu de réponse à votre devis pour l'animation${enfant} prévue ${quand(ev)}.`
     : `Voici votre devis pour l'animation${enfant} : ${quand(ev)}.`;
   const texte = `Bonjour,\n\n${introTexte}${relance ? "\n\n" + rappelDelai : ""}\n\n${detailTexte}\nTotal : ${euros0(prix)}${acompte ? `\nAcompte : ${euros0(acompte)}` : ""}\n\nPour l'accepter, le refuser ou demander une modification :\n${lien}\n\nÀ très bientôt !\nL'équipe Fantasy Kids Events`;

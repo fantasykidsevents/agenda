@@ -119,3 +119,47 @@ test('De Wix à la proposition puis à l’attribution de Zoey sans doubler la p
   assert.deepEqual(run(ev),['Zoey',25,'A (acc), B (Rumi), C (Zoey)',true,3,
     {prenom:'C',prestation:25,deplacement:0},225]);
 });
+const badges=new Function(`
+  const estClient=()=>true, normName=x=>x.toLowerCase(), ROLES_EVT=[];
+  const esc=String,tatouagesDemandes=e=>!!e.options?.tatouage;
+  ${section(html,'const parseTeam =','let picked = []')}
+  ${section(html,'function cleSupplement','function card(e, showDate)')}
+  ${section(html,'function personnagesNonAttribues','document.addEventListener')}
+  return {badgesOptionsClient,personnagesNonAttribues,optionsFormule};
+`)();
+const choixWix={option_souhaitee_a9ff:'Personnage supplémentaire',
+  un_petit_mot_sur_votre_enfant_prenom_age_tt3x8b:'Elle aime chanter.\r\n➕ Personnage supplémentaire souhaité : Zoey'};
+test('Petit mot Wix réel, supplément unique et alerte résolue par le bon rôle',async()=>{
+  const e=await importer(choixWix);
+  assert.equal(e.prix,225);
+  assert.equal(app.optTotal(e.options),45);
+  assert.equal(e.options.personnage_supplementaire,'Zoey');
+  assert.match(e.notes,/Elle aime chanter/);
+  assert.equal(e.notes.match(/Personnage supplémentaire souhaité/g).length,1);
+  assert.match(badges.badgesOptionsClient(e),/2e personnage : Zoey/);
+  assert.match(badges.badgesOptionsClient({...e,animateurs:'A (Rumi), B (Mira)'}),/interprète à attribuer/);
+  assert.doesNotMatch(badges.badgesOptionsClient({...e,animateurs:'A (Rumi), B (Zoey)'}),/interprète à attribuer/);
+  const old={notes:'Personnage supplémentaire souhaité : À préciser\n'+choixWix.un_petit_mot_sur_votre_enfant_prenom_age_tt3x8b};
+  assert.equal(app.supplement(old).nom,'Zoey');
+});
+test('Idol Party ancienne sans nom : alerte orange et prix conservé',()=>{
+  const e={theme:'Idol Party',prix:215.65,notes:'Option : Personnage supplémentaire',options:{personnages_client:'Zoey'},animateurs:'A (Acc), B (Zoey)'};
+  const texte=badges.badgesOptionsClient(e);
+  assert.match(texte,/➕ 2e personnage/);assert.match(texte,/ffedd5.*à préciser avec le client/);
+  assert.equal(e.prix,215.65);
+});
+test('Superstar inclut trois rôles sans option même si Wix envoie Zoey',async()=>{
+  const theme='Superstar Experience (K-pop) · 2 h';
+  const e=await importer({...choixWix,formule_l88xfq:theme+' · 355 €',date_souhaitee_6yyz11:'2027-05-03'});
+  assert.equal(e.prix,355);assert.equal(app.optTotal(e.options),0);
+  assert.doesNotMatch(e.notes,/personnage supplémentaire/i);
+  const saved={theme,prix:350,notes:'Option : Personnage supplémentaire\nPersonnage supplémentaire souhaité : À préciser',
+    options:{personnages_client:'Rumi',perso_1h:1,couronne:1,tatouage:1,mascotte:1}};
+  const texte=badges.badgesOptionsClient(saved);
+  assert.match(texte,/Rumi, Mira et Zoey.*Couronne.*Mascotte surprise.*Tatouages/);
+  assert.doesNotMatch(texte,/préciser|Deuxième interprète/);
+  assert.equal(badges.optionsFormule(saved).perso_1h,undefined);
+  assert.equal(saved.prix,350);assert.equal(saved.options.perso_1h,1);
+  assert.deepEqual(badges.personnagesNonAttribues(saved),['Rumi','Mira','Zoey']);
+  assert.deepEqual(badges.personnagesNonAttribues({...saved,animateurs:'A (Rumi), B (Mira)'}),['Zoey']);
+});

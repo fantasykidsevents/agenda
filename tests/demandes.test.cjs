@@ -9,12 +9,12 @@ function section(a,b){
 const {carteClient,ligneClient,verbeCC,dossiersClients}=new Function(`
   const estClient=e=>e.type_evenement==="animation",estEvenementInterne=()=>false;
   const normName=s=>s.toLowerCase(),ROLES_EVT=[],offreNom=id=>id,todayISO=()=>"2026-12-27";
-  const persoImg=String,fmtLong=String,communeOffre=String,esc=s=>String(s).replaceAll("<","&lt;"),optTexte=()=>"",fkRelancesManuelles=new Map();
+  const badgesOptionsClient=()=>"",persoImg=String,fmtLong=String,communeOffre=String,esc=s=>String(s).replaceAll("<","&lt;"),optTexte=()=>"",fkRelancesManuelles=new Map();
   const personnageAnticipe=e=>e.options.personnages_client,anticipationActive=e=>!!e.anticipation,suivisAnticipes=new Map(),anticipationsDisponibles=true;
   const demandeSansReponse=e=>e.suivi_client?.etat==="cloture";
   ${section("const estDemandeTest =","const moisDe =")}
   ${section("const parseTeam =","let picked = []")}
-  ${section("function supplement(e)","function remunerationRole")}
+  ${section("function cleSupplement(theme)","function remunerationRole")}
   ${section("function personnagesNonAttribues","document.addEventListener")}
   ${section("function verbeCC(","function renderCentreControle")}
   ${section("const actionsClients=","const panneauClients=")}
@@ -141,8 +141,8 @@ test("Répertoire : retrouver les dossiers hors des tâches sans le nom ni la da
   assert.match(r.annules[1].action,/Refusée par le client/);
   assert.equal(r.nouveaux[0].id,"v");
   assert.match(r.confirmes[0].action,/Acompte reçu/);
-  assert.deepEqual(r.vus.map(x=>x.id),["v","f"]);
-  assert.equal(r.tous.length,4);
+  assert.deepEqual(r.vus.map(x=>x.id),["x","v","f"]);
+  assert.equal(r.tous.length,5);
 });
 test("Consultations limitées à douze identifiants par compte",()=>{
   const user={id:"A"},stock=new Map();
@@ -155,4 +155,15 @@ test("Consultations limitées à douze identifiants par compte",()=>{
   memoriserDossier({...base,id:8});
   assert.deepEqual(consultations(),["8","15","14","13","12","11","10","9","7","6","5","4"]);
   user.id="B";assert.deepEqual(consultations(),[]);
+});
+test("Wix anticipée visible à réception, toujours consultable sans fausse urgence",()=>{
+  const e={...base,theme:"Superstar Experience",date:"2027-05-03",created_at:new Date().toISOString(),
+    anticipation:{statut:"anticipee",date_ouverture:"2027-02-03"}};
+  assert.equal(carte(e),null);
+  const recu=dossiersClients([e],[],new Map(),[]);
+  assert.equal(recu.nouveaux.length,1);
+  assert.match(recu.nouveaux[0].action,/Relance automatique le 03\/02/);
+  const ancien=dossiersClients([{...e,created_at:new Date(Date.now()-86401000).toISOString()}],[],new Map(),[]);
+  assert.equal(ancien.nouveaux.length,0);
+  assert.equal(ancien.tous.length,1);
 });
