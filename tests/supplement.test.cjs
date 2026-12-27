@@ -87,3 +87,35 @@ test('Double clic et devis accepté, le total ne change qu’une fois',()=>{
   assert.deepEqual(execute(false),{perso_1h:1});
   assert.equal(prix.value,225);
 });
+test('De Wix à la proposition puis à l’attribution de Zoey sans doubler la paie',async()=>{
+  const ev=await importer({option_souhaitee_a9ff:'Personnage supplémentaire',
+    personnage_supplementaire_souhaite_xyz:'K-pop · Zoey'});
+  Object.assign(ev,{type_evenement:'animation',animateurs:'A (acc), B (Rumi)',
+    paies:[{prenom:'A',prestation:15},{prenom:'B',prestation:25,deplacement:12}]});
+  const run=new Function('ev',`
+    const normName=x=>x.toLowerCase(),r2=Number,ROLES_EVT=[];
+    ${section(html,'const parseTeam =','let picked = []')}
+    ${section(html,'function cleSupplement','function badgesOptionsClient')}
+    const fields={},el=k=>fields[k]??={},draft=null;
+    ${section(html,'const extra=supplement(ev);','if(draft){')}
+    const picked=parseTeam(ev.animateurs),optSel=ev.options;
+    const paieMap=new Map(ev.paies.map(p=>[normName(p.prenom),p]));
+    const $=el,document={},members=[{prenom:'C'}],isResp=()=>true,isGest=isResp;
+    const Option=function(label,value){this.value=value};
+    Object.assign($("extraMembre"),{replaceChildren(){this.items=[]},add(o){this.items.push(o.value)}});
+    $("type_evenement").value=ev.type_evenement;
+    const renderPicked=()=>renderExtra();
+    ${section(html,'const syncAnim =','function renderChips')}
+    $("animateurs").dispatchEvent=()=>{};
+    ${section(html,'function renderExtra()','function renderPicked()')}
+    renderExtra();
+    const select=$("extraMembre");
+    select.value=select.items[0];
+    select.onchange();
+    select.onchange();
+    return [el("role-offre").value,el("prix-offre").value,$("animateurs").value,
+      select.disabled,paieMap.size,paieMap.get("c"),ev.prix];
+  `);
+  assert.deepEqual(run(ev),['Zoey',25,'A (acc), B (Rumi), C (Zoey)',true,3,
+    {prenom:'C',prestation:25,deplacement:0},225]);
+});
