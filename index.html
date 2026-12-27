@@ -2966,7 +2966,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     <div class="grab"></div>
     
     <h2>💰 Caisse Fantasy</h2>
-    <p class="hint" style="margin-top:-4px">Les dépôts des prestations et les espèces des événements (accueil, ventes et tombola) s’ajoutent automatiquement. Les paies en liquide sont déduites.</p>
+    <p class="hint" style="margin-top:-4px">Les dépôts des prestations et les espèces des événements (accueil, ventes et tombola) s’ajoutent automatiquement. Les paies et les achats en liquide sont déduits.</p>
     <div id="caissePrestaBody"></div>
   </div>
 </div>
@@ -3093,6 +3093,9 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     </div>
     <label for="depEv">Associer à une animation ou un événement</label>
     <select id="depEv"></select>
+    <label for="depMode">Comment as-tu payé cet achat ?</label>
+    <select id="depMode"><option value="">À préciser</option><option value="liquide">💶 Liquide de la caisse Fantasy</option><option value="carte">💳 Carte</option><option value="virement">🏦 Virement</option><option value="autre">Autre / déjà déduit manuellement</option></select>
+    <p class="hint">Le liquide de la caisse est déduit automatiquement depuis son ouverture. Ne crée pas une deuxième sortie manuelle.</p>
     <div id="depErr" class="err"></div>
     <div class="actions">
       <button type="button" class="btn danger hidden" id="depDel">Supprimer</button>
@@ -5153,7 +5156,7 @@ function painsInscrit(e){
   }
   // Relire les sources à chaque ouverture, sans créer de mouvement manuel.
   let cpFlux = [];
-  function cpFluxLiquide(init, liste, ventes, accueil, paies) {
+  function cpFluxLiquide(init, liste, ventes, accueil, paies, achats = []) {
     const debut = Date.parse(init.started_at);
     const jour = d => new Date(d).toLocaleDateString("sv-SE", {timeZone:"Europe/Brussels"});
     const premier = jour(debut), parId = new Map(liste.map(e => [e.id,e]));
@@ -5180,19 +5183,28 @@ function painsInscrit(e){
         automatique:true, source:"paie", type:"sortie", titre:"Paie · "+p.prenom,
         note:parId.get(p.evenement_id)?.titre || "Équipe", montant});
     }
+    // Une sortie par ticket, même si plusieurs catégories se partagent le montant.
+    const cash = achats.filter(d => d.mode_paiement === "liquide" && d.date >= premier);
+    if (cash.length) for (const ticket of tickets(cash)) {
+      const d = ticket[0], montant = cpMontant(ticket.reduce((s,x) => s + Number(x.montant),0));
+      if (montant > 0) lignes.push({id:"achat:"+cleTicket(d), date:d.date, at:d.date+"T12:00:00",
+        automatique:true, source:"achat", type:"sortie", titre:"Achat · "+(d.description || "Ticket"),
+        note:parId.get(d.evenement_id)?.titre || "Caisse Fantasy", montant});
+    }
     return [...groupes.values(), ...lignes];
   }
   async function cpChargerFlux(init, liste) {
     if (!init) return [];
     if (DEMO) return cpFluxLiquide(init,liste,lsJ(LS_VD,[]),resaStore._all(),
-      liste.flatMap(e => (e.paies || []).map(p => ({...p,evenement_id:e.id}))));
+      liste.flatMap(e => (e.paies || []).map(p => ({...p,evenement_id:e.id}))), await depStore.list());
     const ids = liste.filter(e => e.type_evenement === "evenement" && !estHors(e)).map(e => e.id);
-    const [ventes, accueil, paies] = await Promise.all([
+    const [ventes, accueil, paies, achats] = await Promise.all([
+      lignesStatsFantasy("depenses","id,groupe,date,evenement_id,description,montant,mode_paiement","mode_paiement",["liquide"]),
       lignesStatsFantasy("ventes","id,evenement_id,mode,total,annulee,created_at","evenement_id",ids),
       lignesStatsFantasy("reservations","id,evenement_id,mode_paiement,paye_jour,arrive_le","evenement_id",ids),
       lignesStatsFantasy("paies","id,evenement_id,prenom,paye,paye_le,mode_paiement,prestation,deplacement,arrondi_5c","mode_paiement",["liquide"])
     ]);
-    return cpFluxLiquide(init,liste,ventes,accueil,paies);
+    return cpFluxLiquide(init,liste,ventes,accueil,paies,achats);
   }
   function cpEtat() {
     const init = cpInitialisation(); if (!init) return null;
@@ -18054,6 +18066,7 @@ ${url}
     const cible=String(d?.evenement_id || origine || "");
     $("depEv").innerHTML=choixAchat(events,cible,todayISO());
     $("depEv").value=cible;
+    $("depMode").value=d?.mode_paiement || "";
     $("depEv").disabled=!!origine&&!d;
     $("depTitle").textContent=d?"Modifier le ticket":origine?"🧾 Achat pour cet événement":"🧾 Nouvel achat";
     $("depDel").dataset.sure=""; $("depDel").textContent="Supprimer";
@@ -18091,10 +18104,10 @@ ${url}
     if (!lignes.length || Math.abs(reparti - tot) > 0.005) { $("depErr").textContent = `La répartition (${euro(reparti)}) ne correspond pas au total du ticket (${euro(tot)}).`; return; }
     $("depSave").disabled = true;
     try {
-      const commun = { date: $("depDate").value || todayISO(), description: $("depDesc").value.trim() || null, evenement_id: $("depEv").value || null, paye_par: "fantasy" };
+      const commun = { date: $("depDate").value || todayISO(), description: $("depDesc").value.trim() || null, evenement_id: $("depEv").value || null, mode_paiement: $("depMode").value || null, paye_par: depEdit?.[0]?.paye_par || "fantasy" };
       const edition=depEdit, fichier=depTicket, repartition=JSON.stringify(depLignes);
       if(!await verifierTicketUnique(commun,tot,edition?.[0]))return;
-      if(repartition!==JSON.stringify(depLignes)||edition!==depEdit||fichier!==depTicket||tot!==num($("depMontant").value)||commun.date!==($("depDate").value||todayISO())||commun.description!==($("depDesc").value.trim()||null)||commun.evenement_id!==($("depEv").value||null)){
+      if(commun.mode_paiement!==($("depMode").value||null)||repartition!==JSON.stringify(depLignes)||edition!==depEdit||fichier!==depTicket||tot!==num($("depMontant").value)||commun.date!==($("depDate").value||todayISO())||commun.description!==($("depDesc").value.trim()||null)||commun.evenement_id!==($("depEv").value||null)){
         $("depErr").textContent="Le ticket a changé. Vérifie les informations puis enregistre à nouveau.";return;
       }
       let ticket = depEdit ? (depEdit.find(x => x.ticket) || {}).ticket || null : null;
@@ -18126,6 +18139,7 @@ ${url}
       <span class="em">${cats.length > 1 ? "🧾" : CATS[cats[0]][0]}</span>
       <div class="tx"><b>${esc(d.description || (cats.length > 1 ? "Ticket" : CATS[cats[0]][1]))}</b>
         <small>${parseISO(d.date).toLocaleDateString("fr-BE", { day: "numeric", month: "short", year: "2-digit" })}${ev ? " · " + esc(ev.titre || ev.enfant || "") : ""}</small>
+        <small>${({liquide:"💶 Liquide de la caisse",carte:"💳 Carte",virement:"🏦 Virement",autre:"Autre / déjà déduit"})[d.mode_paiement] || "Paiement à préciser"}</small>
         ${l.length > 1 ? `<small>${l.map(x => `${(CATS[x.categorie] || CATS.autre)[0]} ${euro(x.montant)}`).join(" · ")}</small>` : ""}</div>
       <b class="mt">${euro(tot)}</b>
       <div class="ac">${d.ticket ? `<button type="button" data-ticket="${esc(d.id)}" title="Voir le ticket">📎</button>` : `<span class="no" title="Pas de ticket">⚠️</span>`}
