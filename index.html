@@ -2005,6 +2005,18 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
 #dcListe .dc-menu summary{list-style:none;padding:0 12px;font-size:22px;text-align:right}
 .dc-menu div{display:flex;gap:6px;flex-wrap:wrap}
 .dc-carte .btn{width:100%;white-space:normal}
+#dcAcces{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0 14px}
+#dcAcces button{border:1px solid var(--line,#e3d8f3);border-radius:12px;padding:8px;font:inherit;font-weight:700;font-size:14px;background:var(--card,#fff);color:inherit;text-align:left;min-height:44px;cursor:pointer}
+#dcListe [data-groupe]{scroll-margin-top:78px}
+.dc-apercu{display:grid;gap:4px;width:100%;margin:9px 0;padding:13px;border:1px solid var(--line,#ded4ec);border-radius:16px;background:var(--card,#fff);color:inherit;text-align:left;font:inherit;font-size:14px;line-height:1.45;overflow-wrap:anywhere;cursor:pointer}
+.dc-apercu:hover,.dc-apercu:focus-visible{border-color:#945bbf}
+.dc-apercu b{font-size:15px}
+.dc-visuel,.dc-visuel>span:first-child{display:flex;align-items:center}
+.dc-visuel{gap:10px;font-weight:800;margin-bottom:5px}
+.dc-avatar{display:grid;place-items:center;width:50px;height:50px;border-radius:50%;object-fit:cover;background:#f2eafa}
+.dc-avatar+.dc-avatar{margin-left:-13px;border:2px solid white}
+.dc-dernier{padding:7px 10px;background:var(--soft,#f4effd);border-radius:9px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#dcListe .dc-suite summary{padding:10px;text-align:center}
 #dcInfo{font-size:14px;font-weight:600}
 </style>
 </head>
@@ -3291,7 +3303,16 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     <header><h2 id="dcTitre">📨 Demandes clients</h2>
       <button type="button" class="sig" id="dcMaj" aria-label="Actualiser">↻</button>
       <button type="button" class="sig" id="dcFermer">Fermer</button></header>
-    <div id="dcInfo" role="status"></div><div id="dcListe"></div>
+    <div id="dcInfo" role="status"></div>
+    <nav id="dcAcces" aria-label="Aller à un dossier">
+      <button type="button" data-aller="8">🆕 Reçues</button>
+      <button type="button" data-aller="11">🕘 Consultées</button>
+      <button type="button" data-aller="2">👥 Équipe</button>
+      <button type="button" data-aller="4">📨 Devis</button>
+      <button type="button" data-aller="9">✅ Confirmées</button>
+      <button type="button" data-aller="10">❌ Annulées et refusées</button>
+    </nav>
+    <div id="dcListe"></div>
     <button type="button" class="btn ghost" id="dcArchives">📜 Historique des devis</button>
     <button type="button" class="btn ghost" id="dcStats">📈 Statistiques</button>
   </section>
@@ -5528,7 +5549,7 @@ function painsInscrit(e){
 
   const slugP = (n) => String(n || "").normalize("NFD").replace(/[^\x00-\x7f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   // 🦸 petite photo ronde du personnage préféré (ou rien si pas de photo)
-  const persoImg = (perso, cls, repli) => perso ? `<img class="${cls}" src="persos/${slugP(perso)}.webp" alt="${esc(perso)}" onerror="this.outerHTML=${esc(JSON.stringify(repli || ""))}">` : (repli || "");
+  const persoImg = (perso, cls, repli) => perso ? `<img ${cls==="dc-avatar"?'loading="lazy"':""} class="${cls}" src="persos/${slugP(perso)}.webp" alt="${esc(perso)}" onerror="this.outerHTML=${esc(JSON.stringify(repli || ""))}">` : (repli || "");
   // En-tête : « Bonjour Loïc » / « Bonsoir Loïc » au lieu de l'adresse e-mail
   function majWho() {
     const w = $("who"); if (!w) return;
@@ -6245,9 +6266,6 @@ function painsInscrit(e){
 
   // Une seule décision par demande, partagée par l'accueil, la liste et la fiche.
   let offresClients=[], erreurClients=false;
-  const titresClients=["","🆕 Nouvelles demandes — trouver l’équipe","⏳ L’équipe répond",
-    "✅ Équipe confirmée — devis à envoyer","📨 Devis envoyés · l’app relance toute seule",
-    "💬 Le client a répondu","💶 Validés — acompte à recevoir","🙅 Refusés ou expirés — à recontacter"];
   const actionsClients=["","👥 Proposer la date à l’équipe","","📨 Envoyer le devis","",
     "✏️ Modifier et renvoyer le devis","💶 Noter l’acompte reçu","📞 Marquer recontacté"];
   const heureClient=3600000;
@@ -6351,6 +6369,101 @@ function painsInscrit(e){
     return events.map(e=>carteClient(e,fkDevisAccueil.get(String(e.id)),parId.get(String(e.id))))
       .filter(Boolean).sort((a,b)=>a.etape-b.etape||b.retard-a.retard||a.e.date.localeCompare(b.e.date));
   }
+  function cleConsultations(){
+    return DEMO?"fk.dossiers.demo":currentUser?.id?"fk.dossiers."+currentUser.id:null;
+  }
+  function consultations(){
+    try{
+      const cle=cleConsultations(), ids=cle&&JSON.parse(localStorage.getItem(cle));
+      return Array.isArray(ids)?ids.slice(0,12):[];
+    }catch{return [];}
+  }
+  function memoriserDossier(e){
+    if(!e?.id||!isResp()||!estClient(e)||estDemandeTest(e)||anticipationEnVeille(e))return;
+    const cle=cleConsultations(),id=String(e.id);
+    if(!cle)return;
+    try{localStorage.setItem(cle,JSON.stringify([id,...consultations().filter(x=>x!==id)].slice(0,12)));}catch{}
+  }
+  function portraitClient(e){
+    const choisi=personnageAnticipe(e).split("·").pop().trim();
+    const principal=/^à préciser$/i.test(choisi)?parseTeam(e.animateurs).find(estRoleCostume)?.role||choisi:choisi;
+    const noms=[principal,supplement(e)?.nom].filter(Boolean);
+    const visuel=noms.slice(0,2).map(nom=>{
+      const repli='<span class="dc-avatar">🎭</span>';
+      const photo=nom.split(/[,;&+]|\bet\b/i)[0].trim();
+      return /préciser|définir/i.test(photo)?repli:persoImg(photo,"dc-avatar",repli);
+    }).join("");
+    return `<span class="dc-visuel"><span>${visuel}</span><span>${esc(noms.join(" et ")||"Personnage à préciser")}</span></span>`;
+  }
+  function derniereActionClient(e,d,carte){
+    const refus=e.refus_animation,r=e.refus_client;
+    if(e.statut==="annule"){
+      if(refus)return "Refusée par Fantasy · "+(refus.motif||"Motif non précisé")+(refus.mail==="echec"?" · envoi à vérifier":"");
+      if(r)return (r.recontacte_le?"Client recontacté":"Refusée par le client")+" · "+(r.motif||"Motif non précisé");
+      return demandeSansReponse(e)?"Clôturée sans réponse":"Prestation annulée";
+    }
+    if(e.statut==="termine")return "Prestation terminée";
+    if(e.refus_client?.recontacte_le)return "Client recontacté";
+    if(e.acompte_paye&&e.statut==="confirme")return "Acompte reçu · réservation confirmée";
+    if(carte?.etape===4){
+      const appel=fkRelancesManuelles.get(String(e.id))?.at(-1)?.le;
+      if(Date.parse(appel)>Math.max(Date.parse(d.envoye_le)||0,Date.parse(d.relance_le)||0))return "Client contacté le "+dateClient(appel);
+      if(d.relance_le)return "Rappel envoyé le "+dateClient(d.relance_le);
+    }
+    if(carte)return carte.texte;
+    if(e.statut==="confirme"||d.accepte_le)return "Réservation confirmée";
+    if(e.suivi_client?.reponse_traitee)return "Réponse traitée";
+    if(d.reponse_client==="refuse")return "Devis refusé · "+(d.reponse_motif||"Motif non précisé");
+    return "Demande enregistrée";
+  }
+  function dossiersClients(dossiers,cartes,devis,recents){
+    const actifs=new Map(cartes.map(c=>[String(c.e.id),c]));
+    const tous=dossiers.filter(e=>estClient(e)&&!estDemandeTest(e)&&!anticipationEnVeille(e)).map(e=>{
+      const id=String(e.id),d=devis.get(id)||{},carte=actifs.get(id);
+      const date=e.refus_animation?.date||e.refus_client?.le||e.suivi_client?.cloture||d.accepte_le||e.updated_at||e.created_at;
+      return {id,e,date,action:derniereActionClient(e,d,carte),etape:carte?.etape};
+    });
+    const tri=champ=>(a,b)=>(Date.parse(champ(b))||0)-(Date.parse(champ(a))||0);
+    const parId=new Map(tous.map(x=>[x.id,x]));
+    return {
+      nouveaux:tous.slice().sort(tri(x=>x.e.created_at)).slice(0,10),
+      confirmes:tous.filter(x=>["confirme","termine"].includes(x.e.statut)||x.etape===6).sort(tri(x=>x.date)),
+      annules:tous.filter(x=>x.e.statut==="annule"||x.etape===7||devis.get(x.id)?.reponse_client==="refuse").sort(tri(x=>x.date)),
+      vus:recents.map(id=>parId.get(id)).filter(Boolean),
+      tous:tous.sort(tri(x=>x.e.updated_at||x.e.created_at))
+    };
+  }
+  function apercuDossier({e,id,action},reception){
+    const lieu=communeOffre(e.adresse)||e.adresse||"Ville à préciser";
+    return `<button class="dc-apercu" type="button" data-dossier="${esc(id)}">
+      ${portraitClient(e)}
+      <b>${esc(e.theme||e.titre||"Formule à préciser")} · ${esc(lieu)}</b>
+      <span>${esc(fmtLong(e.date))} ${esc(e.date?.slice(0,4))} · ${esc([e.enfant,e.parent].filter(Boolean).join(" · ")||"Client à préciser")}</span>
+      ${reception&&e.created_at?"<small>Reçue le "+dateClient(e.created_at,true)+"</small>":""}
+      <span class="dc-dernier">${esc(action)}</span></button>`;
+  }
+  function repertoireClients(cartes,ouverts){
+    const dossiers=dossiersClients(events,cartes,fkDevisAccueil,consultations());
+    const groupe=(id,titre,lignes,ouvert=false,suite="",nombre=lignes.length)=>`<details class="simple-group" data-groupe="${id}" ${(ouverts.get(id)??ouvert)?"open":""}>
+      <summary>${titre} (${nombre})</summary>${lignes.join("")||'<p class="hint">Aucun dossier pour le moment.</p>'}${suite}</details>`;
+    const bloc=(id,nom,cle,ouvert=false)=>{
+      const lignes=dossiers[cle],limite=ouvert?3:6;
+      const apercus=lignes.slice(0,limite).map(x=>apercuDossier(x,cle==="nouveaux"));
+      const suite=lignes.length>limite?`<details class="dc-suite" ${ouverts.get(-id)?"open":""}><summary>Voir les ${lignes.length-limite} autres</summary>${lignes.slice(limite).map(x=>apercuDossier(x,cle==="nouveaux")).join("")}</details>`:"";
+      return groupe(id,nom,apercus,ouvert,suite,lignes.length);
+    };
+    const taches=cartes.filter(c=>[1,3,5,6].includes(c.etape));
+    const attentes=i=>groupe(i,i===2?"👥 En attente de l’équipe":"📨 Devis en attente de réponse",cartes.filter(c=>c.etape===i).map(ligneClient));
+    const rappels=cartes.filter(c=>c.etape===7);
+    return groupe(1,"🔴 À faire maintenant",taches.map(ligneClient),true)
+      +bloc(8,"🆕 Dernières demandes reçues","nouveaux",true)
+      +attentes(2)+attentes(4)
+      +bloc(9,"✅ Réservations confirmées","confirmes")
+      +bloc(10,"❌ Annulées et refusées","annules")
+      +(rappels.length?groupe(7,"📞 À recontacter",rappels.map(ligneClient)):"")
+      +bloc(11,"🕘 Consultés récemment","vus")
+      +bloc(12,"📁 Tous les dossiers","tous");
+  }
   function ligneClient({e,etape,texte,actifs,retard,reference}){
     const bouton=(action,label,id="",principal=false)=>`<button type="button" class="${principal?"btn primary":"sig"}" data-dc="${action}" data-tour="${esc(id)}">${esc(label)}</button>`;
     const appels=fkRelancesManuelles.get(String(e.id))?.filter(a=>a.canal==="Téléphone")||[];
@@ -6369,7 +6482,7 @@ function painsInscrit(e){
     const identite=[e.enfant,e.parent].filter(Boolean).join(" · ")||e.titre||"Client";
     return `<article data-client="${esc(e.id)}" class="dc-carte ${retard?"dc-retard":""}" tabindex="-1">
       <details class="dc-menu"><summary aria-label="Autres actions pour ${esc(identite)}">⋯</summary><div>${menu.join("")}</div></details>
-      <b>${esc(identite)}</b><div>${esc(e.theme||e.titre||"Formule à préciser")}</div>
+      ${portraitClient(e)}<b>${esc(identite)}</b><div>${esc(e.theme||e.titre||"Formule à préciser")}</div>
       <small>${esc(fmtLong(e.date))} · ${esc(e.heure_debut?.slice(0,5)||"Heure à préciser")} · ${esc(communeOffre(e.adresse)||e.adresse||"Ville à préciser")}</small>
       ${retard?`<strong>⏰ Le client attend depuis ${attenteClient(retard)}</strong>`:""}
       <p>${esc(texte)}</p>
@@ -6389,12 +6502,8 @@ function painsInscrit(e){
     accueil.textContent="📨 Demandes clients · "+(erreurClients?"à actualiser":n?n+" à traiter":"rien à faire 🎉");
     if(panneauClients.hidden)return cartes;
     const liste=$("dcListe"), ouverts=new Map([...liste.querySelectorAll("[data-groupe]")].map(x=>[+x.dataset.groupe,x.open]));
-    let contenu=erreurClients?"<p>Impossible de vérifier les demandes. Actualise avant d’agir.</p>":"";
-    if(!erreurClients)for(let i=1;i<=7;i++){
-      const groupe=cartes.filter(c=>c.etape===i);
-      if(!groupe.length)continue;
-      contenu+=`<details class="simple-group" data-groupe="${i}" ${(ouverts.get(i)??![2,4].includes(i))?"open":""}><summary>${i}. ${titresClients[i]} (${groupe.length})</summary>${groupe.map(ligneClient).join("")}</details>`;
-    }
+    for(const suite of liste.querySelectorAll(".dc-suite[open]"))ouverts.set(-Number(suite.closest("[data-groupe]").dataset.groupe),true);
+    const contenu=erreurClients?"<p>Impossible de vérifier les demandes. Actualise avant d’agir.</p>":repertoireClients(cartes,ouverts);
     if(contenu!==signatureClients||!liste.childElementCount){
       signatureClients=contenu;liste.innerHTML=contenu||"<p>🎉 Aucune demande à suivre.</p>";
     }
@@ -6420,6 +6529,15 @@ function painsInscrit(e){
   document.addEventListener("keydown",ev=>{
     if(ev.key==="Escape"&&!panneauClients.hidden&&!document.querySelector(".sheet-bg:not(.hidden)"))fermerClients();
   });
+  $("dcAcces").onclick=ev=>{
+    const id=ev.target.closest("[data-aller]")?.dataset.aller;
+    if(!id)return;
+    const groupe=$("dcListe").querySelector('[data-groupe="'+id+'"]');
+    if(!groupe)return;
+    groupe.open=true;
+    groupe.querySelector("summary").focus({preventScroll:true});
+    groupe.scrollIntoView({block:"start"});
+  };
   $("dcFermer").onclick=fermerClients;
   $("dcStats").onclick=()=>openRefus();
   $("dcMaj").onclick=()=>ouvrirClients();
@@ -6442,6 +6560,12 @@ function painsInscrit(e){
     },120);
   }
   $("dcListe").onclick=async ev=>{
+    const dossier=ev.target.closest("[data-dossier]");
+    if(dossier&&isResp()){
+      const e=events.find(x=>String(x.id)===dossier.dataset.dossier);
+      if(e&&estClient(e)&&!estDemandeTest(e)&&!anticipationEnVeille(e))openForm(e);
+      return;
+    }
     const b=ev.target.closest("[data-dc]");
     if(!b||!isResp()||b.disabled)return;
     const id=b.closest("[data-client]").dataset.client;
@@ -6703,6 +6827,7 @@ function painsInscrit(e){
     });
   }
   function openForm(ev, date) {
+    memoriserDossier(ev);
     retourComptes=null;
     $("evForm").classList.remove("paie-directe");
     supplementVerrouille=!!ev && ev.type_evenement==="animation" && !DEMO;

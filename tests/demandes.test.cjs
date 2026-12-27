@@ -6,10 +6,10 @@ function section(a,b){
   assert.ok(i>=0&&j>i,a);
   return html.slice(i,j);
 }
-const {carteClient,ligneClient,verbeCC}=new Function(`
+const {carteClient,ligneClient,verbeCC,dossiersClients}=new Function(`
   const estClient=e=>e.type_evenement==="animation",estEvenementInterne=()=>false;
   const normName=s=>s.toLowerCase(),ROLES_EVT=[],offreNom=id=>id,todayISO=()=>"2026-12-27";
-  const fmtLong=String,communeOffre=String,esc=s=>String(s).replaceAll("<","&lt;"),optTexte=()=>"",fkRelancesManuelles=new Map();
+  const persoImg=String,fmtLong=String,communeOffre=String,esc=s=>String(s).replaceAll("<","&lt;"),optTexte=()=>"",fkRelancesManuelles=new Map();
   const personnageAnticipe=e=>e.options.personnages_client,anticipationActive=e=>!!e.anticipation,suivisAnticipes=new Map(),anticipationsDisponibles=true;
   const demandeSansReponse=e=>e.suivi_client?.etat==="cloture";
   ${section("const estDemandeTest =","const moisDe =")}
@@ -17,8 +17,8 @@ const {carteClient,ligneClient,verbeCC}=new Function(`
   ${section("function supplement(e)","function remunerationRole")}
   ${section("function personnagesNonAttribues","document.addEventListener")}
   ${section("function verbeCC(","function renderCentreControle")}
-  ${section("const titresClients=","const panneauClients=")}
-  return {carteClient,ligneClient,verbeCC};
+  ${section("const actionsClients=","const panneauClients=")}
+  return {carteClient,ligneClient,verbeCC,dossiersClients};
 `)();
 const base={id:"1",type_evenement:"animation",parent:"Martin",enfant:"Lise",theme:"Magic",source:"site",
   created_at:"2026-12-26T06:00:00Z",date:"2027-02-07",heure_debut:"13:00",statut:"en_attente",options:{personnages_client:"Elsa"}};
@@ -111,7 +111,7 @@ test("Actions sur place, sans envoi réel, et protection contre une fiche modifi
   init(id=>id==='dcListe'?liste:info,sb,()=>[{e,etape}],async op=>offres.push(op),async()=>calls.push("actualiser"),(_,id)=>calls.push(id));
   const clic=async op=>{
     btn.dataset={dc:op,tour:'x'};btn.closest=()=>({dataset:{client:e.id}});
-    await liste.onclick({target:{closest:()=>btn}});
+    await liste.onclick({target:{closest:s=>s==="[data-dossier]"?null:btn}});
   };
   await clic("appel");assert.equal(rows[0].canal,"Téléphone");
   await clic("couper");assert.equal(e.ne_pas_relancer,true);
@@ -125,4 +125,34 @@ test("Actions sur place, sans envoi réel, et protection contre une fiche modifi
   await clic("principal");assert.ok(e.refus_client.recontacte_le);assert.equal(calls.at(-1),"actualiser");
   modifie=true;await clic("reprendre");assert.equal(e.statut,"annule");assert.match(info.textContent,/changé/);
   modifie=false;await clic("reprendre");assert.equal(e.statut,"en_attente");assert.equal(e.refus_client,null);
+});
+test("Répertoire : retrouver les dossiers hors des tâches sans le nom ni la date",()=>{
+  const items=[
+    {...base,id:"f",statut:"annule",refus_animation:{motif:"Personnage indisponible",date:"2026-12-20"}},
+    {...base,id:"c",statut:"annule",refus_client:{motif:"Trop cher",le:"2026-12-12"}},
+    {...base,id:"a",statut:"annule",updated_at:"2026-11-20"},
+    {...base,id:"v",statut:"confirme",acompte_paye:true,created_at:"2026-12-27"},
+    {...base,id:"x",anticipation:{statut:"anticipee"}},
+    {...base,id:"t",parent:"Test interne"}
+  ];
+  const r=dossiersClients(items,[],new Map(),["x","v","inconnu","f"]);
+  assert.deepEqual(r.annules.map(x=>x.id),["f","c","a"]);
+  assert.match(r.annules[0].action,/Refusée par Fantasy · Personnage indisponible/);
+  assert.match(r.annules[1].action,/Refusée par le client/);
+  assert.equal(r.nouveaux[0].id,"v");
+  assert.match(r.confirmes[0].action,/Acompte reçu/);
+  assert.deepEqual(r.vus.map(x=>x.id),["v","f"]);
+  assert.equal(r.tous.length,4);
+});
+test("Consultations limitées à douze identifiants par compte",()=>{
+  const user={id:"A"},stock=new Map();
+  const {memoriserDossier,consultations}=new Function("currentUser","localStorage",`
+    const DEMO=false,isResp=()=>true,estClient=()=>true,estDemandeTest=()=>false,anticipationEnVeille=()=>false;
+    ${section("function cleConsultations()","function portraitClient(")}
+    return {memoriserDossier,consultations};
+  `)(user,{getItem:k=>stock.get(k)||null,setItem:(k,v)=>stock.set(k,v)});
+  for(let id=1;id<=15;id++)memoriserDossier({...base,id});
+  memoriserDossier({...base,id:8});
+  assert.deepEqual(consultations(),["8","15","14","13","12","11","10","9","7","6","5","4"]);
+  user.id="B";assert.deepEqual(consultations(),[]);
 });
