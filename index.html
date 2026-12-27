@@ -1986,7 +1986,28 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
  #gPaiesBody .rpiTable td:nth-child(7):before{content:"RPI · ";font-weight:bold}
  #gPaiesBody .rpiTable td button{width:100%}
 }
-</style></head>
+</style><style>
+#dcAccueil:not([hidden]){display:block;width:100%;margin:12px 0;padding:16px;font-size:17px}
+#dcAccueil[hidden],#dcEcran[hidden]{display:none!important}
+#dcEcran{position:fixed;inset:0;z-index:49;background:#180d3280;display:grid;place-items:center}
+#dcContenu{max-width:740px;max-height:94dvh;overscroll-behavior:contain}
+#dcContenu header{display:flex;align-items:center;gap:8px;position:sticky;top:-8px;background:var(--card,#fff);padding:10px 0;z-index:2}
+#dcContenu h2{flex:1;margin:0;font-size:19px}
+#dcContenu summary{cursor:pointer;line-height:1.5}
+.dc-carte{background:var(--card,#fff);border:1px solid var(--line,#ddd);border-radius:16px;margin:10px 0;padding:14px;overflow-wrap:anywhere;line-height:1.5}
+.dc-carte:focus{outline:3px solid #9777ea}
+.dc-carte p{white-space:pre-wrap;margin:10px 0}
+.dc-carte small,.dc-carte strong{display:block;margin:6px 0}
+.dc-retard{border:2px solid #ed8a24;background:#fff3df;color:#753804}
+.dc-retard strong{color:#953d00}
+.dc-menu{float:right;margin-left:6px}
+.dc-menu[open]{float:none;margin:0 0 10px}
+#dcListe .dc-menu summary{list-style:none;padding:0 12px;font-size:22px;text-align:right}
+.dc-menu div{display:flex;gap:6px;flex-wrap:wrap}
+.dc-carte .btn{width:100%;white-space:normal}
+#dcInfo{font-size:14px;font-weight:600}
+</style>
+</head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="mag-svg-defs" aria-hidden="true" focusable="false">
     <symbol id="mag-icon-gem" viewBox="0 0 48 48">
@@ -2076,6 +2097,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   <main>
     <div id="bdaySurprise" class="bday-surprise hidden" role="status" aria-live="polite"></div>
     <button type="button" id="nextMagic" class="next-magic hidden"></button>
+    <button id="dcAccueil" type="button" class="btn primary" hidden>📨 Demandes clients</button>
     <div id="themeMoodStrip" class="theme-mood-strip hidden" aria-live="polite">
       <span class="mood-icon" id="themeMoodIcon" aria-hidden="true"></span>
       <span class="mood-copy"><b id="themeMoodTitle"></b><small id="themeMoodSubtitle"></small></span>
@@ -2148,7 +2170,6 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       </section>
       <div id="centreControle" class="centre-controle hidden" aria-label="Mon centre de contrôle"></div>
       <div id="modeAccueil" class="mode-accueil hidden" aria-label="Mes prestations du jour"></div>
-      <div id="anticipationsPanel" class="anticipations-panel hidden" aria-label="Suivi des demandes anticipées"></div>
       <div id="gestionnaireAlertes" class="hidden"></div>
       <div id="fkAccueilPerso" class="hidden"></div>
       <div id="memberOverview" class="m-overview" aria-live="polite"></div>
@@ -2237,7 +2258,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     <section id="viewStats" class="hidden">
       <div class="fk-gestion-heading"><div><span class="fk-kicker">FANTASY KIDS EVENTS · ESPACE RESPONSABLE</span><h2>✨ Mon bureau</h2><p>Les bons outils, au bon endroit.</p></div><span class="fk-gestion-spark" aria-hidden="true">✦</span></div>
 <div id="fkDirect" class="fk-direct"><button type="button" class="sig" data-racc="gTodoHome">📋 À faire</button><button type="button" class="sig" data-racc="gEvts">🎪 Événements</button><button type="button" class="sig" data-racc="gFin">💶 Finances</button><button type="button" class="sig" data-racc="gPaies">👥 Paiements</button></div><div class="fk-gestion-search"><label for="gRechercheOutil">Trouver un outil</label><input id="gRechercheOutil" type="search" placeholder="Rechercher : devis, caisse, costumes…" autocomplete="off"><p id="gRechercheVide" class="hint hidden" role="status">Aucun outil correspondant.</p></div>
-<div class="simple-groups" id="simpleGestion"><details class="simple-group"><summary>📋 À faire</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gTodoHome"><span>📋</span>Mes tâches à traiter</button><button type="button" class="evt-tile" id="gGardien"><span>🛡️</span>Contrôles à vérifier</button><button type="button" id="gDevis" class="evt-tile" >📜 Devis clients · Réponses et relances</button></div></details><details class="simple-group"><summary>🎭 Prestations</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gBilans"><span>📝</span>Bilans</button><button type="button" class="evt-tile" id="gIncidents"><span>⚠️</span>Incidents</button><button type="button" class="evt-tile hidden" id="fkTrash" style="grid-column:1/-1"><span>🗑️</span>Corbeille des demandes</button></div></details><details class="simple-group"><summary>🎪 Événements</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gEvts"><span>🎪</span>Événements</button><button type="button" id="gRegie" class="evt-tile" >🎛️ Régie des événements</button><button type="button" id="gPromo" class="evt-tile" >🎟️ Codes promo · Événements</button></div></details><details class="simple-group"><summary>👥 Équipe</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gEquipe"><span>👥</span>Équipe</button><button type="button" class="evt-tile" id="gInfos"><span>📣</span>Infos équipe</button><button type="button" class="evt-tile" id="gPolls"><span>🗳️</span>Sondages</button><button type="button" class="evt-tile" id="gHeures"><span>⏱️</span>Heures & points</button><button type="button" class="evt-tile" id="gIdeas"><span>💡</span>Boîte à idées</button></div></details><details class="simple-group"><summary>👤 Clients</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gClients"><span>👤</span>Clients</button><button type="button" class="evt-tile" id="gRefus"><span>📈</span>Suivi des demandes</button><button type="button" class="evt-tile" id="gEmails"><span>📧</span>E-mails</button></div></details><details class="simple-group"><summary>💶 Finances</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gFin"><span>💶</span>Finances</button><button type="button" class="evt-tile" id="gPaies"><span>👛</span>Paiements équipe</button><button type="button" class="evt-tile" id="gExport"><span>📥</span>Export compta</button><a href="factures.html" class="evt-tile" >🧾 Factures & devis · Créer, consulter et imprimer</a><button type="button" class="evt-tile" id="gMagiqueMensuel"><span>✨</span>Bilan mensuel</button></div></details><details class="simple-group"><summary>🛒 Caisse</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gCaissePresta"><span>💰</span>Caisse des prestations</button><button type="button" class="evt-tile" id="gCaisseLibre"><span>🛒</span>Caisse hors événement</button><button type="button" class="evt-tile" id="gComptageLibre"><span>💶</span>Dernier comptage hors événement</button></div></details><details class="simple-group"><summary>📦 Stock & matériel</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gStock"><span>🎨</span>Stock</button><button type="button" class="evt-tile" id="gReserve"><span>🍫</span>Réserve bar &amp; buffet<b id="gReserveN" class="res-badge"></b></button><button type="button" class="evt-tile" id="gCourses"><span>🛒</span>Liste de courses<b id="gCoursesN" class="res-badge" style="background:#8a3cf7"></b></button><button type="button" class="evt-tile" id="costBtn"><span>👗</span>Costumes</button></div></details><details class="simple-group"><summary>⚙️ Guide & réglages</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gReglages"><span>⚙️</span>Réglages</button><button type="button" class="evt-tile" id="guideBtn"><span>📖</span>Guide</button><button type="button" class="evt-tile" id="gGrimoire"><span>📖✨</span>Grimoires des membres</button></div></details></div>
+<div class="simple-groups" id="simpleGestion"><details class="simple-group"><summary>📋 À faire</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gTodoHome"><span>📋</span>Mes tâches à traiter</button><button type="button" class="evt-tile" id="gGardien"><span>🛡️</span>Contrôles à vérifier</button><button type="button" id="gDevis" class="evt-tile" >📨 Demandes clients</button></div></details><details class="simple-group"><summary>🎭 Prestations</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gBilans"><span>📝</span>Bilans</button><button type="button" class="evt-tile" id="gIncidents"><span>⚠️</span>Incidents</button><button type="button" class="evt-tile hidden" id="fkTrash" style="grid-column:1/-1"><span>🗑️</span>Corbeille des demandes</button></div></details><details class="simple-group"><summary>🎪 Événements</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gEvts"><span>🎪</span>Événements</button><button type="button" id="gRegie" class="evt-tile" >🎛️ Régie des événements</button><button type="button" id="gPromo" class="evt-tile" >🎟️ Codes promo · Événements</button></div></details><details class="simple-group"><summary>👥 Équipe</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gEquipe"><span>👥</span>Équipe</button><button type="button" class="evt-tile" id="gInfos"><span>📣</span>Infos équipe</button><button type="button" class="evt-tile" id="gPolls"><span>🗳️</span>Sondages</button><button type="button" class="evt-tile" id="gHeures"><span>⏱️</span>Heures & points</button><button type="button" class="evt-tile" id="gIdeas"><span>💡</span>Boîte à idées</button></div></details><details class="simple-group"><summary>👤 Clients</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gClients"><span>👤</span>Clients</button><button type="button" class="evt-tile" id="gRefus"><span>📨</span>Demandes clients</button><button type="button" class="evt-tile" id="gEmails"><span>📧</span>E-mails</button></div></details><details class="simple-group"><summary>💶 Finances</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gFin"><span>💶</span>Finances</button><button type="button" class="evt-tile" id="gPaies"><span>👛</span>Paiements équipe</button><button type="button" class="evt-tile" id="gExport"><span>📥</span>Export compta</button><a href="factures.html" class="evt-tile" >🧾 Factures & devis · Créer, consulter et imprimer</a><button type="button" class="evt-tile" id="gMagiqueMensuel"><span>✨</span>Bilan mensuel</button></div></details><details class="simple-group"><summary>🛒 Caisse</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gCaissePresta"><span>💰</span>Caisse des prestations</button><button type="button" class="evt-tile" id="gCaisseLibre"><span>🛒</span>Caisse hors événement</button><button type="button" class="evt-tile" id="gComptageLibre"><span>💶</span>Dernier comptage hors événement</button></div></details><details class="simple-group"><summary>📦 Stock & matériel</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gStock"><span>🎨</span>Stock</button><button type="button" class="evt-tile" id="gReserve"><span>🍫</span>Réserve bar &amp; buffet<b id="gReserveN" class="res-badge"></b></button><button type="button" class="evt-tile" id="gCourses"><span>🛒</span>Liste de courses<b id="gCoursesN" class="res-badge" style="background:#8a3cf7"></b></button><button type="button" class="evt-tile" id="costBtn"><span>👗</span>Costumes</button></div></details><details class="simple-group"><summary>⚙️ Guide & réglages</summary><div class="g-tiles"><button type="button" class="evt-tile" id="gReglages"><span>⚙️</span>Réglages</button><button type="button" class="evt-tile" id="guideBtn"><span>📖</span>Guide</button><button type="button" class="evt-tile" id="gGrimoire"><span>📖✨</span>Grimoires des membres</button></div></details></div>
       <section id="gPromoPanel" class="panel hidden" aria-label="Codes promo">
         <div class="hc-head"><h3>🎟️ Codes promo</h3><div class="after-btns"><button type="button" class="sig" id="gPromoRefresh">Actualiser</button><button type="button" class="sig" id="gPromoClose">Fermer</button></div></div>
         <p class="hint">Les offres concernent les réservations d’événements du site. Les réductions déjà accordées restent acquises.</p>
@@ -3265,24 +3286,21 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
 </div>
 
 <!-- ============ 🎨 STOCK CONSOMMABLES ============ -->
+<div id="dcEcran" hidden>
+  <section class="sheet" id="dcContenu" role="dialog" aria-modal="true" aria-labelledby="dcTitre">
+    <header><h2 id="dcTitre">📨 Demandes clients</h2>
+      <button type="button" class="sig" id="dcMaj" aria-label="Actualiser">↻</button>
+      <button type="button" class="sig" id="dcFermer">Fermer</button></header>
+    <div id="dcInfo" role="status"></div><div id="dcListe"></div>
+    <button type="button" class="btn ghost" id="dcArchives">📜 Historique des devis</button>
+    <button type="button" class="btn ghost" id="dcStats">📈 Statistiques</button>
+  </section>
+</div>
 <div id="refusBg" class="sheet-bg hidden">
   <div class="sheet">
     <div class="grab"></div>
-    <h2>📈 Suivi des demandes</h2>
-    <p class="hint" style="margin-top:0">Demandes d'anniversaire : chiffres par mois, devis en attente, refus et demandes sans suite. Les fiches de test et les demandes internes ne sont pas comptées.</p>
+    <h2>📈 Statistiques des demandes</h2>
     <div id="rfxMoisTable"></div>
-    <h3 style="margin:16px 0 6px">⏳ Devis en attente de réponse</h3>
-    <div id="rfxAttente"></div>
-    <h3 style="margin:16px 0 6px">🙅 Refusées / sans suite</h3>
-    <div class="row" style="flex-wrap:wrap;gap:6px">
-      <div style="flex:1;min-width:120px"><label for="rfxMois">Mois de la demande</label><select id="rfxMois"></select></div>
-      <div style="flex:1;min-width:120px"><label for="rfxStatut">Statut</label><select id="rfxStatut"><option value="">Tous</option><option value="refus">🙅 Refusé par le client</option><option value="sans">⌛ Sans réponse / expiré</option></select></div>
-      <div style="flex:1;min-width:120px"><label for="rfxMotif">Motif</label><select id="rfxMotif"></select></div>
-      <div style="flex:1;min-width:120px"><label for="rfxSource">Provenance</label><select id="rfxSource"><option value="">Toutes</option><option value="client">Réponse du client</option><option value="admin">Noté par l'équipe</option><option value="auto">Automatique (sans réponse)</option></select></div>
-    </div>
-    <label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="rfxRecontact" style="width:auto" /> 📞 Seulement les clients à recontacter</label>
-    <div id="rfxStats"></div>
-    <div id="rfxList"></div>
     <div class="actions"><button type="button" class="btn ghost" id="rfxFermer">Fermer</button></div>
   </div>
 </div>
@@ -4251,7 +4269,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     try { events = await store.list(); }
     catch (e) { console.error(e); ok = false; }
     await Promise.all([
-      fkLireDevisAccueil().catch(e=>console.warn("Suivi des devis",e.code)),
+      fkLireDevisAccueil().catch(e=>{erreurClients=true;console.warn("Suivi des devis",e.code);}),
       chargerSuivisAnticipes().catch(e => console.warn("Suivi anticipé",e)),
       chargerPlacesDispo().catch(e => console.warn("Places des événements",e)),
     ]);
@@ -4544,6 +4562,10 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       const cle=who+JSON.stringify(data);
       if(!force&&cle===offreCache)return;
       offreCache=cle;
+      if(data.chef&&isResp()){
+        offresClients=data.files;
+        renderCentreControle();
+      }
       const actif=[],questions=[];
       for(const f of data.files){
         const titre='<b>'+esc(offreRole(f.role))+' · '+esc(fmtLong(f.jour))+'</b>';
@@ -4578,7 +4600,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     catch(e){toast(e.message);}
     finally{b.disabled=false;await lireOffres(true);}
   };
-  setInterval(()=>{if(!document.hidden&&view==="mine"&&currentUser&&!DEMO&&!apercuMembre)lireOffres();},60000);
+  setInterval(()=>{if(!document.hidden&&(view==="mine"||!panneauClients.hidden)&&currentUser&&!DEMO&&!apercuMembre)lireOffres();},60000);
   let offreAbort,offreAncienneEquipe;
   function communeOffre(adresse){
     const texte=String(adresse||"").replace(/\r?\n/g,", ").replace(/\s+/g," ").trim()
@@ -5691,7 +5713,7 @@ function painsInscrit(e){
       }
     }catch(e){box.textContent="Impossible de charger la corbeille. Réessayez.";}
   };
-  function render() { $("fkTrash").classList.toggle("hidden",DEMO||!isResp()); if(!isResp())$("fkTrashDialog").close(); appliquerSaisonFantasy(); majWho(); majCloche(); modeNuit(); renderThemePreviewUI(); renderBirthdaySurprise(); renderNext(); renderMagicAdminWelcome(); fkAccueilRender(); renderAccueilPerso(); renderModeAccueil(); renderCentreControle(); renderAnticipationsPanel(); renderGestionnaireAlertes(); view === "cal" ? renderCal() : view === "list" ? renderList() : view === "stats" ? renderStats() : view === "chat" ? renderChatList() : view === "pt" ? renderPtVue() : view === "regie" ? renderRegie() : renderMine(); if (chatLoaded) chatBadges(); }
+  function render() { $("fkTrash").classList.toggle("hidden",DEMO||!isResp()); if(!isResp())$("fkTrashDialog").close(); appliquerSaisonFantasy(); majWho(); majCloche(); modeNuit(); renderThemePreviewUI(); renderBirthdaySurprise(); renderNext(); renderMagicAdminWelcome(); fkAccueilRender(); renderAccueilPerso(); renderModeAccueil(); renderCentreControle(); renderGestionnaireAlertes(); view === "cal" ? renderCal() : view === "list" ? renderList() : view === "stats" ? renderStats() : view === "chat" ? renderChatList() : view === "pt" ? renderPtVue() : view === "regie" ? renderRegie() : renderMine(); if (chatLoaded) chatBadges(); }
   const raccourcisFantasy=[["gDevis","📜","Devis"],["gEvts","🎪","Événements"],["gFin","💶","Compta"],["pt","⏱️","Pointage"],["gPaies","👛","Paies"],["gClients","👤","Clients"],["gStock","📦","Stock"],["gEquipe","👥","Équipe"],["gBilans","📊","Bilans"],["gGardien","🛡️","Contrôles"]];
   const cleAccueilFantasy=()=> "fk_accueil_perso:"+String(currentUser?.email||myMember()?.email||(DEMO?chatMe():"")).toLowerCase();
   function prefsAccueilFantasy(){try{return JSON.parse(localStorage.getItem(cleAccueilFantasy())||"{}")||{};}catch(_){return {};}}
@@ -5930,35 +5952,32 @@ function painsInscrit(e){
   // 🧭 Centre de contrôle : uniquement des actions déduites des données réelles.
   const fkDevisAccueil=new Map(),fkRelancesManuelles=new Map();   // relances faites hors app (WhatsApp, téléphone…)
   let fkSeqDevisAccueil=0;
-  function fkActionDemande(e,d){
-    const etat=e.suivi_client?.etat;
-    if(etat==="echec_question")return ["⚠️","Envoi à vérifier","Vérifier la question dans les échanges",0];
-    if(["question","relance_question","envoi_question"].includes(etat))return ["📩","Réponse à vérifier","Consulter les échanges Gmail avant de relancer",1];
-    if(d?.accepte_le)return ["✅","Devis accepté","Vérifier la réservation",0];
-    if(d?.reponse_client==="refuse")return ["📩","Devis refusé","Consulter la réponse",0];
-    if(d?.reponse_client==="modification")return ["💬","Modification demandée","Consulter la réponse",0];
-    if(etat==="reponse"||d?.reponse_client||(d?.devis_reponses_externes?.envoi&&Date.parse(d.devis_reponses_externes.envoi)===Date.parse(d.envoye_le)))return ["📩","Réponse reçue","Vérifier la suite à donner",0];
-    if(d?.envoye_le||etat==="devis")return null;
-    // ⏰ Le site promet un devis sous 24 h : alerte quand une demande attend depuis plus longtemps.
-    const h=e.created_at?Math.floor((Date.now()-Date.parse(e.created_at))/3600000):0;
-    if(h>=24)return ["⏰","Demande à traiter","Sans devis depuis "+(h<48?h+" h":Math.floor(h/24)+" j")+" · le site promet un devis sous 24 h",1];
-    return ["📨","Demande à traiter","Vérifier la disponibilité et préparer le devis",0];
-  }
   async function fkLireDevisAccueil(){
     const seq=++fkSeqDevisAccueil;
-    if(!isResp()||DEMO||!sb){fkDevisAccueil.clear();return;}
-    const ids=events.filter(e=>e.statut==="en_attente"&&e.date>=todayISO()&&estClient(e)).map(e=>e.id);
+    if(!isResp()||DEMO||!sb){fkDevisAccueil.clear();offresClients=[];erreurClients=false;return;}
+    const ids=events.filter(e=>estClient(e)&&["en_attente","confirme","annule"].includes(e.statut)
+      &&(e.date>=iso(new Date(Date.now()-30*86400000))||e.refus_client?.a_recontacter||demandeSansReponse(e))).map(e=>e.id);
+    const offres=peutConfirmerRemise()?await offreRPC("liste"):null;
     const liste=[];
     for(let i=0;i<ids.length;i+=60){
-      const {data,error}=await sb.from("devis").select("evenement_id,envoye_le,relance_le,auto_suivi,accepte_le,reponse_client,devis_reponses_externes(envoi)").in("evenement_id",ids.slice(i,i+60));
+      const {data,error}=await sb.from("devis").select("evenement_id,envoye_le,relance_le,auto_suivi,accepte_le,reponse_client,reponse_motif,reponse_message,cycle,echeance_relance,options_ajoutees,options_montant,devis_reponses_externes(envoi,recue_le,note)").in("evenement_id",ids.slice(i,i+60));
       if(error)throw error;
       liste.push(...(data||[]));
     }
+    // Les réponses notées depuis les échanges ne figurent pas dans le devis.
+    const reponses=new Map();
+    await Promise.all(events.filter(e=>e.statut==="en_attente"&&e.suivi_client?.etat==="reponse"&&estClient(e)&&!estDemandeTest(e)).map(async e=>{
+      const {data,error}=await sb.functions.invoke("notifier",{body:{type:"ECHANGES_CLIENT",evId:e.id,action:"liste"}});
+      const dernier=data?.messages?.filter(m=>m.direction==="entrant").at(-1);
+      if(!error&&dernier)reponses.set(String(e.id),dernier);
+    }));
     const manu=[];
     try{for(let i=0;i<ids.length;i+=60){const {data,error}=await sb.from("relances_manuelles").select("evenement_id,le,canal").in("evenement_id",ids.slice(i,i+60)).order("le");if(error)throw error;manu.push(...(data||[]));}}
     catch(e){console.warn("Relances manuelles",e?.code||e);}
     if(seq!==fkSeqDevisAccueil||!isResp())return;
+    erreurClients=false;offresClients=offres?.chef?offres.files:[];
     fkDevisAccueil.clear();for(const d of liste)fkDevisAccueil.set(String(d.evenement_id),d);
+    for(const [id,message] of reponses)fkDevisAccueil.set(id,{...fkDevisAccueil.get(id),message});
     fkRelancesManuelles.clear();for(const r of manu){const k=String(r.evenement_id);if(!fkRelancesManuelles.has(k))fkRelancesManuelles.set(k,[]);fkRelancesManuelles.get(k).push(r);}
   }
   let ccFacturesEnvoyees=[],ccFactures=[],ccFacturesEtat="",ccFacturesDate=0,ccFacturesVersion=0;
@@ -6049,7 +6068,7 @@ function painsInscrit(e){
     zone.innerHTML=(erreur?"<p>Réservations consultées indisponibles.</p>":"")+(rows.map(ligne).join("")||"<p>Aucune action terminée à afficher.</p>");
   }
   function personnagesNonAttribues(e) {
-    const choix=String(e.options?.personnages_client||String(e.notes||"").match(/Personnage souhaité\s*:\s*([^\n]+)/i)?.[1]||"");
+    const choix=String(e.options?.personnages_client||String(e.notes||"").match(/Personnage souhaité\s*:\s*([^\n]+)/i)?.[1]?.split("·").pop()||"");
     const normaliser=x=>x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]/g,"");
     const decouper=x=>x.split(/\s*(?:[,;+&\n]|\bet\b)\s*/i).map(t=>t.trim()).filter(Boolean);
     const roles=parseTeam(e.animateurs).filter(a=>a.nom).flatMap(a=>decouper(a.role).map(normaliser));
@@ -6058,22 +6077,6 @@ function painsInscrit(e){
       return k&&!["apreciser","adefinir","auchoix","sans","aucun"].includes(k)&&!roles.includes(k);
     });
   }
-  function attenteFantasy(e,d){
-    const s=e.suivi_client||{}, question=["question","relance_question"].includes(s.etat);
-    if(["reponse","envoi_question","echec_question","cloture"].includes(s.etat)||d?.accepte_le||d?.reponse_client||d?.devis_reponses_externes?.envoi&&Date.parse(d.devis_reponses_externes.envoi)===Date.parse(d.envoye_le))return null;
-    const ok=x=>x&&Number.isFinite(Date.parse(x)),man=fkRelancesManuelles.get(String(e.id))||[];
-    // On compte depuis le PREMIER envoi (devis, question ou 1re relance notée à la main), plus depuis la dernière relance.
-    const debut=question?(s.debut||s.relance):(d?.envoye_le||man[0]?.le);
-    if(!ok(debut))return null;
-    const jours=Math.floor((Date.now()-Date.parse(debut))/86400000);
-    if(jours<3)return {attendre:true};
-    const relances=[question?s.relance:d?.relance_le,...man.map(m=>m.le)].filter(ok).sort((a,b)=>Date.parse(a)-Date.parse(b));
-    const derniere=relances[relances.length-1],canal=derniere&&man.find(m=>m.le===derniere)?.canal;
-    const jr=derniere?Math.floor((Date.now()-Date.parse(derniere))/86400000):null;
-    const relTxt=derniere?" · relancé "+(jr===0?"aujourd’hui":jr===1?"hier":"il y a "+jr+" j")+(canal?" ("+canal+")":"")+(relances.length>1?" · "+relances.length+" relances":""):" · jamais relancé";
-    return {id:e.id,cible:question?"question":d?.envoye_le?"devis":"fiche",date:e.date,icone:"📩",priorite:1,relancable:true,nom:(question?"Question":d?.envoye_le?"Devis":"Demande")+" · "+(e.parent||e.titre||e.enfant||"Client"),detail:jours+" j depuis l’envoi"+relTxt+((question||d?.auto_suivi)&&!man.length?" · Suivi automatique":"")};
-  }
-
   document.addEventListener("click",async ev=>{
     const b=ev.target.closest("[data-relance-manuelle]");if(!b||!isResp())return;
     const id=b.dataset.relanceManuelle,e=events.find(x=>String(x.id)===String(id));
@@ -6145,8 +6148,10 @@ function painsInscrit(e){
     };
   }
   // 👉 Ce qu'il faut faire, en clair, pour chaque ligne de « À faire »
-  function verbeCC(nom){
-    const V=[["Demande à traiter","Préparer et envoyer le devis"],["Réponse reçue","Lire la réponse du client"],["Devis refusé","Lire la réponse du client"],["Modification demandée","Lire la demande et renvoyer le devis"],
+  function verbeCC(nom,cible){
+    if(cible==="devisBox")return "Envoyer le devis";
+    if(cible==="addAnim")return "Proposer la date à l’équipe";
+    const V=[["Demande à traiter","Proposer la date à l’équipe"],["Réponse reçue","Lire la réponse du client"],["Devis refusé","Lire la réponse du client"],["Modification demandée","Lire la demande et renvoyer le devis"],
       ["Devis accepté","Vérifier la réservation"],["Envoi à vérifier","Voir les échanges"],["Réponse à vérifier","Voir les échanges"],["Équipe à attribuer","Proposer la date à l'équipe"],
       ["Attribution à vérifier","Vérifier les personnages de l'équipe"],["Acompte à vérifier","Noter l'acompte reçu"],["Solde non encaissé","Noter le solde encaissé"],["Encaissement à vérifier","Noter le solde encaissé"],
       ["Fiche client à vérifier","Vérifier la fiche client"],["Matériel manquant","Voir le matériel manquant"],["Bilan à compléter","Compléter le bilan"],["Photos à envoyer","Envoyer les photos"],
@@ -6154,6 +6159,7 @@ function painsInscrit(e){
     const t=String(nom||"");const x=V.find(([k])=>t.startsWith(k));return x?x[1]:"";
   }
   function renderCentreControle() {
+    const cartes=afficherClients()||[];
     const box = $("centreControle"); if (!box) return;
     if(!isResp()){ccFacturesVersion++;ccFactures=[];ccFacturesEnvoyees=[];ccFacturesEtat="";ccFacturesDate=0;box.replaceChildren();}
     if (!isResp() || view !== "mine") { box.classList.add("hidden"); return; }
@@ -6161,28 +6167,24 @@ function painsInscrit(e){
     const limiteFiche = iso(in14);
     const prochaines = events.filter(e => e.date >= auj && e.statut !== "annule" && e.statut !== "termine");
     refreshFacturesCC();
-    const actions = [...ccFactures],sansRetour=[];
+    const actions = [...ccFactures];
+    const clients=new Map(cartes.map(c=>[c.e.id,c]));
     const ajouter = (ev, icone, nom, detail, priorite) => actions.push({ id: String(ev.id), date: ev.date, icone, nom, detail, priorite, cible: "fiche" });
     prochaines.forEach(e => {
       const titre = e.titre || e.enfant || "Animation";
       const date = fmtLong(e.date);
-      if (anticipationActive(e)) {
-        if (["reconfirmee","a_traiter"].includes(e.anticipation.statut))
-          ajouter(e,"💜",e.anticipation.statut==="reconfirmee" ? "Intérêt reconfirmé · "+titre : "Demande anticipée à traiter · "+titre,
-            date+" · Vérifier la disponibilité avant le devis",0);
-      } else if (estClient(e) && e.statut === "en_attente") {
-        const devis=fkDevisAccueil.get(String(e.id)),attente=attenteFantasy(e,devis);
-        if(attente?.attendre)return;
-        if(attente){sansRetour.push(attente);return;}
-        const action=fkActionDemande(e,devis);
-        if(action){ajouter(e,action[0],action[1]+" · "+titre,date+" · "+action[2],action[3]);if(action[1]==="Demande à traiter")actions[actions.length-1].relancable=true;}
+      const carte=clients.get(e.id);
+      if(!erreurClients&&carte&&[1,3,5,6].includes(carte.etape)){
+        const [icone,nom,cible]=({1:["📨","Demande à traiter","addAnim"],3:["✅","Demande à traiter","devisBox"],
+          5:["💬","Réponse reçue","client"],6:["💶","Acompte à vérifier","client"]})[carte.etape];
+        actions.push({id:String(e.id),date:e.date,icone,nom:nom+" · "+titre,detail:date+" · "+carte.texte.slice(0,125),priorite:0,cible});
       }
       if (e.type_evenement === "animation" && e.statut === "confirme" && !anims(e).length) ajouter(e, "🎭", "Équipe à attribuer · " + titre, date + " · Aucun membre affecté", 0);
       else if(e.type_evenement==="animation" && e.statut==="confirme" && !estEvenementInterne(e) && !animationTerminee(e)){
         const manquants=personnagesNonAttribues(e);
         if(manquants.length)ajouter(e,"🎭","Attribution à vérifier · "+titre,date+" · Aucun rôle correspondant à "+manquants.join(", "),1);
       }
-      if (estClient(e) && e.statut === "confirme" && acompteAVerifier(e)) ajouter(e, "💶", "Acompte à vérifier · " + titre, date + " · " + euro(e.acompte), 1);
+      if (carte?.etape!==6 && estClient(e) && e.statut === "confirme" && acompteAVerifier(e)) ajouter(e, "💶", "Acompte à vérifier · " + titre, date + " · " + euro(e.acompte), 1);
       if (estClient(e) && e.statut === "confirme" && e.date <= limiteFiche && !(e.fiche && e.fiche.recue_le)) ajouter(e, "📝", "Fiche client à vérifier · " + titre, date + " · À contrôler avant l'animation", 1);
       if (checklistApplicable(e) && String(e.materiel_manquant || "").trim()) ajouter(e, "🎒", "Matériel manquant · " + titre, date + " · " + String(e.materiel_manquant).trim().slice(0, 95), 1);
     });
@@ -6200,22 +6202,20 @@ function painsInscrit(e){
     const stockCount=stockARappeler().length;
     const paiements=events.filter(e=>["confirme","termine"].includes(e.statut)&&e.date<=auj).flatMap(e=>(e.paies||[]).filter(p=>!p.paye&&totPaie(p)>0)).length;
     const tenues=nbPasPrets(),conflits=nbConflitsCostumes(),ck=evsCK().map(e=>scoreCK(e)).reduce((n,[a,b])=>n+Math.max(0,b-a),0);
-    const totalActions=actions.length+sansRetour.length+stockCount+paiements+tenues+conflits+ck;
-    const ligne = a => `<button class="cc-action" type="button" ${a.facture?`data-cc-facture="${esc(a.facture)}"`:`data-cc-event="${esc(a.id)}" data-cc-cible="${a.cible}"`}><span class="cc-icon" aria-hidden="true">${a.icone}</span><span><b>${esc(a.nom)}</b><small>${esc(a.detail)}</small>${verbeCC(a.nom)?`<span class="cc-verbe">👉 ${esc(verbeCC(a.nom))}</span>`:""}</span><span class="cc-arrow" aria-hidden="true">›</span></button>`;
-    const ligneR=a=>ligne(a)+(a.relancable?`<button type="button" class="sig" style="margin:-2px 0 8px 46px;font-size:13px" data-relance-manuelle="${esc(a.id)}">📞 J’ai relancé (WhatsApp, tél., Gmail…)</button>`:"");
+    const totalActions=actions.length+stockCount+paiements+tenues+conflits+ck;
+    const ligne = a => `<button class="cc-action" type="button" ${a.facture?`data-cc-facture="${esc(a.facture)}"`:`data-cc-event="${esc(a.id)}" data-cc-cible="${a.cible}"`}><span class="cc-icon" aria-hidden="true">${a.icone}</span><span><b>${esc(a.nom)}</b><small>${esc(a.detail)}</small>${verbeCC(a.nom,a.cible)?`<span class="cc-verbe">👉 ${esc(verbeCC(a.nom,a.cible))}</span>`:""}</span><span class="cc-arrow" aria-hidden="true">›</span></button>`;
     box.classList.remove("hidden");
-    const moisOuvert=box.querySelector("#fkClotureMois")?.open,attenteOuverte=box.querySelector("#fkAttentes")?.open;
+    const moisOuvert=box.querySelector("#fkClotureMois")?.open;
     const {jour,heure}=lumiBruxelles();
     if(!moisControle||moisControle===jourBrief.slice(0,7)&&jourBrief!==jour)moisControle=jour.slice(0,7);
     jourBrief=jour;
     const historiqueOuvert=!!box.querySelector("[data-cc-history][open]");
     const etaitOuvert=!!box.querySelector(".cc-more:not([data-cc-history])[open]"),stockOuvert=!!box.querySelector("[data-stock-alert][open]");
     box.innerHTML = `<div class="cc-head"><h2>📋 À faire <span class="cc-count ${totalActions ? "" : "ok"}">${totalActions ? totalActions + " à traiter" : "Aucune tâche détectée"}</span></h2><button type="button" class="cc-refresh" id="ccRefresh" title="Recharger les données de l'agenda">↻ Actualiser</button></div>
-      <p class="cc-summary">${peutConfirmerRemise()?`<b>✨ ${lumiCompagnon()==="lumio"?"Lumio":"Lumi"} · ${esc(fmtLong(jour))}</b><br>${heure<18?"Bonjour":"Bonsoir"} Jordan ! ${prochaines.filter(e=>e.date===jour&&e.statut==="confirme").length} prestation(s) confirmée(s) aujourd’hui. ${actions.length?"Priorité du jour · "+esc(actions[0].nom):sansRetour.length?"Vérifie les réponses clients.":paiements?"Vérifie les paiements en attente.":"Consulte les contrôles ci-dessous."}`:"Tes priorités au même endroit."}</p>${ccFacturesEtat?`<p class="hint">${ccFacturesEtat}</p>`:""}
-      ${ck?bandeauCK():""}${paiements?`<button type="button" class="alert-cible" data-cc-tool="gPaies">👛 ${paiements} paiement${paiements>1?"s":""} à faire aux membres <span class="fleche">›</span></button>`:""}${tenues?`<button type="button" class="alert-cible" data-cost-open>🧺 ${tenues} tenue(s) à préparer <span class="fleche">›</span></button>`:""}${conflits?`<button type="button" class="alert-cible" data-cost-open>⚠️ ${conflits} conflit(s) de costume <span class="fleche">›</span></button>`:""}${stockRappelHtml()}<div class="after-btns" style="margin-bottom:8px"><button type="button" class="sig" data-cc-tool="gDevis">📜 Devis et relances</button><button type="button" class="sig" data-cc-tool="gPaies">👛 Paiements équipe${paiements?" ("+paiements+")":""}</button><button type="button" class="sig" data-cc-tool="gGardien">🛡️ Contrôles</button></div>
-      <details class="simple-group" id="fkAttentes" ${attenteOuverte?"open":""}><summary>📩 Sans réponse enregistrée depuis 3 jours (${sansRetour.length})</summary><p class="hint">Demandes en attente depuis plus de 3 jours après le premier envoi, même si tu as déjà relancé. Tu as relancé en dehors de l’app ? Touche « 📞 J’ai relancé ».</p>${sansRetour.sort((a,b)=>a.date.localeCompare(b.date)).map(ligneR).join("")}</details>
+      <p class="cc-summary">${peutConfirmerRemise()?`<b>✨ ${lumiCompagnon()==="lumio"?"Lumio":"Lumi"} · ${esc(fmtLong(jour))}</b><br>${heure<18?"Bonjour":"Bonsoir"} Jordan ! ${prochaines.filter(e=>e.date===jour&&e.statut==="confirme").length} prestation(s) confirmée(s) aujourd’hui. ${actions.length?"Priorité du jour · "+esc(actions[0].nom):paiements?"Vérifie les paiements en attente.":"Consulte les contrôles ci-dessous."}`:"Tes priorités au même endroit."}</p>${ccFacturesEtat?`<p class="hint">${ccFacturesEtat}</p>`:""}
+      ${ck?bandeauCK():""}${paiements?`<button type="button" class="alert-cible" data-cc-tool="gPaies">👛 ${paiements} paiement${paiements>1?"s":""} à faire aux membres <span class="fleche">›</span></button>`:""}${tenues?`<button type="button" class="alert-cible" data-cost-open>🧺 ${tenues} tenue(s) à préparer <span class="fleche">›</span></button>`:""}${conflits?`<button type="button" class="alert-cible" data-cost-open>⚠️ ${conflits} conflit(s) de costume <span class="fleche">›</span></button>`:""}${stockRappelHtml()}<div class="after-btns" style="margin-bottom:8px"><button type="button" class="sig" data-cc-tool="gDevis">📨 Demandes clients</button><button type="button" class="sig" data-cc-tool="gPaies">👛 Paiements équipe${paiements?" ("+paiements+")":""}</button><button type="button" class="sig" data-cc-tool="gGardien">🛡️ Contrôles</button></div>
       ${peutConfirmerRemise()?`<details class="simple-group" id="fkClotureMois" ${moisOuvert?"open":""}><summary>📅 Clôture mensuelle guidée</summary><label for="fkMoisChoisi">Mois à vérifier</label><input id="fkMoisChoisi" type="month" value="${esc(moisControle)}"><button type="button" class="sig" id="fkRevoirMois">Actualiser les contrôles</button><div id="fkMoisResult" aria-live="polite"></div></details>`:""}
-      ${actions.length ? `<div class="cc-items">${actions.slice(0,3).map(ligneR).join("")}</div>${actions.length > 3 ? `<details class="cc-more" ${etaitOuvert?"open":""}><summary>Voir les ${actions.length - 3} autres actions</summary><div class="cc-items" style="margin-top:9px">${actions.slice(3).map(ligneR).join("")}</div></details>` : ""}` : `<div class="cc-empty"><p style="margin:9px 0 0">Aucune autre action détectée dans les prestations.</p></div>`}`;
+      ${actions.length ? `<div class="cc-items">${actions.slice(0,3).map(ligne).join("")}</div>${actions.length > 3 ? `<details class="cc-more" ${etaitOuvert?"open":""}><summary>Voir les ${actions.length - 3} autres actions</summary><div class="cc-items" style="margin-top:9px">${actions.slice(3).map(ligne).join("")}</div></details>` : ""}` : `<div class="cc-empty"><p style="margin:9px 0 0">Aucune autre action détectée dans les prestations.</p></div>`}`;
     box.insertAdjacentHTML("beforeend",'<details class="cc-more" data-cc-history><summary>🕘 Historique des actions terminées</summary><p class="hint">Par date de prestation ou d’envoi, avec les 100 dernières réservations consultées.</p><div class="cc-items"></div></details>');
     const historique=box.querySelector("[data-cc-history]");
     historique.ontoggle=()=>ouvrirHistoriqueCC(historique,ligne);
@@ -6232,8 +6232,9 @@ function painsInscrit(e){
   $("centreControle").addEventListener("click", async ev => {
     const facture=ev.target.closest("[data-cc-facture]");
     if(facture&&isResp()){location.href="factures.html?facture="+encodeURIComponent(facture.dataset.ccFacture);return;}
-    const tool=ev.target.closest("[data-cc-tool]");if(tool){document.querySelector('.tab[data-view="stats"]').click();$(tool.dataset.ccTool)?.click();return;}
+    const tool=ev.target.closest("[data-cc-tool]");if(tool){if(tool.dataset.ccTool==="gDevis")return ouvrirClients();document.querySelector('.tab[data-view="stats"]').click();$(tool.dataset.ccTool)?.click();return;}
     const b = ev.target.closest("[data-cc-event]");
+    if(b&&["client","devisBox","addAnim"].includes(b.dataset.ccCible))return ouvrirClients(b.dataset.ccEvent);
     if (b) { const e = events.find(x => String(x.id) === b.dataset.ccEvent); if (!e) { toast("Cette fiche n'est plus disponible."); return; } if(b.dataset.ccCible==="resa"){openResa(e.id);return;} openForm(e);const label=b.querySelector("b")?.textContent||"";const target=b.dataset.ccCible==="devis"?["echanges","echangesClientZone"]:b.dataset.ccCible==="question"||label.startsWith("Réponse client attendue")?["echanges","echangesClientZone"]:label.startsWith("Photos")?["suivi","fPhotosLien"]:label.startsWith("Bilan")?["suivi","afterBox"]:label.startsWith("Acompte")?["finances","acompte_paye"]:label.startsWith("Équipe")||label.startsWith("Attribution")?["animation","addAnim"]:/^(Demande à traiter|Réponse reçue|Devis refusé|Modification demandée|Devis accepté)/.test(label)?["finances","devisBox"]:/^(Solde|Encaissement)/.test(label)?["finances","solde"]:label.startsWith("Matériel")?["animation","materiel_manquant"]:label.startsWith("Fiche client")?["client","ficheBox"]:null;if(target)setTimeout(()=>window.FantasyFicheTabs?.select(...target),100);return; }
     if (ev.target.closest("#ccRefresh")) {
       const btn = $("ccRefresh"); if (btn) { btn.disabled = true; btn.textContent = "Actualisation…"; }
@@ -6242,25 +6243,249 @@ function painsInscrit(e){
     }
   });
 
-  // 💜 Vue de suivi des demandes anticipées (sans bloquer le calendrier).
-  function renderAnticipationsPanel() {
-    const zone=$("anticipationsPanel");if(!zone)return;
-    if(!isGest()||view!=="mine"){zone.classList.add("hidden");return;}
-    const liste=events.filter(anticipationActive).sort((a,b)=>a.date.localeCompare(b.date));
-    const attente=liste.filter(e=>e.anticipation.statut==="anticipee").length;
-    const reconf=liste.filter(e=>["reconfirmee","a_traiter"].includes(e.anticipation.statut)).length;
-    zone.classList.remove("hidden");
-    zone.innerHTML=`<h2>💜 Demandes anticipées</h2>
-      <div class="ant-counts"><span>${attente} en attente</span><span>${reconf} à traiter</span><span>${liste.length} au total</span></div>
-      <details><summary>Voir les ${liste.length} demandes et leur prochain rappel</summary>
-      ${liste.map(e=>`<div class="ant-line"><div style="min-width:0"><b>${esc(e.parent||"Client à compléter")}</b> · ${esc(fmtLong(e.date))}
-        <small>🎭 ${esc(personnageAnticipe(e))} · ${esc(STATUTS_ANTICIPATION[e.anticipation.statut]?.label||e.anticipation.statut)}<br>⏰ ${esc(prochaineRelanceAnticipee(e.anticipation))}</small></div>
-        <button type="button" data-ant-open="${esc(e.id)}">Ouvrir</button></div>`).join("")||`<p class="hint">Aucune demande anticipée pour l'instant.</p>`}</details>`;
+  // Une seule décision par demande, partagée par l'accueil, la liste et la fiche.
+  let offresClients=[], erreurClients=false;
+  const titresClients=["","🆕 Nouvelles demandes — trouver l’équipe","⏳ L’équipe répond",
+    "✅ Équipe confirmée — devis à envoyer","📨 Devis envoyés · l’app relance toute seule",
+    "💬 Le client a répondu","💶 Validés — acompte à recevoir","🙅 Refusés ou expirés — à recontacter"];
+  const actionsClients=["","👥 Proposer la date à l’équipe","","📨 Envoyer le devis","",
+    "✏️ Modifier et renvoyer le devis","💶 Noter l’acompte reçu","📞 Marquer recontacté"];
+  const heureClient=3600000;
+  const attenteClient=h=>h>=2*24?Math.floor(h/24)+" jours"+(h%24?" et "+h%24+" h":""):h+" h";
+  function dateClient(t,heure=false){
+    return new Date(t).toLocaleString("fr-FR",{timeZone:"Europe/Brussels",day:"2-digit",month:"2-digit",
+      ...(heure?{hour:"2-digit",minute:"2-digit"}:{})});
   }
-  $("anticipationsPanel").addEventListener("click",e=>{
-    const b=e.target.closest("[data-ant-open]");if(!b)return;
-    const ev=events.find(x=>String(x.id)===b.dataset.antOpen);if(ev)openForm(ev);
+  function equipeClient(e,files){
+    const equipe=parseTeam(e.animateurs).filter(p=>p.nom);
+    const tours=files.filter(f=>f.jour===e.date).flatMap(f=>(f.tours||[]).map(t=>({...t,role:f.role,ouverte:f.etat==="ouverte"})));
+    const actifs=tours.filter(t=>t.ouverte&&["question","attente"].includes(t.etat));
+    const costumes=equipe.filter(estRoleCostume);
+    const assez=new Set(costumes.map(p=>normName(p.nom))).size >= (supplement(e)?2:1);
+    const manque=personnagesNonAttribues(e).filter(x=>!/^personnage à définir$/i.test(x));
+    const confirmee=assez&&!manque.length&&!actifs.length&&equipe.every(p=>tours.some(t=>
+      t.etat==="acceptée"&&(!e.suivi_client?.reprise_le||Date.parse(t.propose_le)>Date.parse(e.suivi_client.reprise_le))&&normName(offreNom(t.membre))===normName(p.nom)&&normName(t.role)===normName(p.role)));
+    return {equipe,tours,actifs,confirmee,manque};
+  }
+  function carteClient(e,d={},files=[],maintenant=Date.now()){
+    if(!estClient(e)||estDemandeTest(e))return null;
+    const s=e.suivi_client||{},r=e.refus_client||{}, ext=d.devis_reponses_externes;
+    const heures=Math.max(0,Math.floor((maintenant-Date.parse(e.created_at))/heureClient)||0);
+    const carte=(etape,texte,actifs=[])=>({e,etape,texte,actifs,retard:etape<=2&&heures>=24?heures:0});
+    const envoi=Date.parse(d.envoye_le), externe=ext?.envoi&&Date.parse(ext.envoi)===envoi;
+    const fin=Date.parse(d.echeance_relance)||(d.cycle==="v2"?envoi+96*heureClient:NaN);
+    const expire=demandeSansReponse(e)?Date.parse(s.cloture||s.historique?.at(-1)?.date)||fin:fin;
+    if(e.statut==="annule"){
+      if(r.recontacte_le||s.recontacte_le)return null;
+      if(r.a_recontacter)return carte(7,[r.motif||"Refus du client",r.commentaire].filter(Boolean).join(" · "));
+      if(!e.refus_animation&&!e.refus_client&&!d.accepte_le&&(demandeSansReponse(e)||(!externe&&!d.reponse_client))&&expire<=maintenant&&maintenant-expire<30*24*heureClient)
+        return carte(7,"Expiré le "+dateClient(expire)+" sans réponse");
+      return null;
+    }
+    if(!["en_attente","confirme"].includes(e.statut))return null;
+    if(e.date<todayISO()&&!(fin<=maintenant&&!d.accepte_le&&!d.reponse_client&&!externe))return null;
+    if(d.accepte_le){
+      if(e.acompte_paye||!(+e.acompte>0))return null;
+      const options=d.options_ajoutees?.couronne&&Object.keys(d.options_ajoutees).length===1?"couronne":optTexte(d.options_ajoutees);
+      const montant=n=>Number(n).toLocaleString("fr-BE",{maximumFractionDigits:2})+" €";
+      return carte(6,"Validé le "+dateClient(d.accepte_le)+(options?" · options ajoutées : "+options+
+        (+d.options_montant?" (+"+montant(d.options_montant)+")":""):"")+" · acompte "+montant(e.acompte));
+    }
+    if(e.statut!=="en_attente")return null;
+    const reprise=s.reprise_le && Date.parse(s.reprise_le)>=envoi;
+    if(!reprise){
+      if(["modification","question"].includes(d.reponse_client))
+        return carte(5,d.reponse_message||d.reponse_motif||"Le client attend ta réponse.");
+      if(externe||s.etat==="reponse"){
+        const reference=[d.envoye_le,externe&&ext.recue_le,d.message?.id,s.historique?.at(-1)?.date].join("|");
+        if(s.reponse_traitee!==reference){
+          const texte=[externe&&ext.note,d.message?.message].filter(Boolean).join("\n");
+          return {...carte(5,texte||s.note||s.historique?.at(-1)?.note||"Le client t’a répondu. Vérifie les échanges."),reference};
+        }
+        // Une réponse externe suspend les rappels. Ne pas annoncer une expiration fictive.
+        if(d.envoye_le)return null;
+      }
+      if(d.reponse_client==="refuse")return r.a_recontacter&&!r.recontacte_le?carte(7,d.reponse_motif||r.motif||"Refus du client"):null;
+      if(d.envoye_le){
+        if(fin<=maintenant)return !s.recontacte_le&&maintenant-fin<30*24*heureClient?carte(7,"Expiré le "+dateClient(fin)+" sans réponse"):null;
+        const rappels=e.ne_pas_relancer?"🔕 Rappels coupés":d.cycle==="v2"?
+          "1er rappel le "+dateClient(envoi+24*heureClient)+" · dernier rappel le "+dateClient(envoi+72*heureClient):
+          d.relance_le?"Relancé le "+dateClient(d.relance_le):d.auto_suivi?"Rappel automatique prévu":"Aucun rappel programmé";
+        return carte(4,"Envoyé le "+dateClient(envoi)+" · "+rappels+(fin?" · date libérée le "+dateClient(fin):""));
+      }
+    }
+    const {equipe,tours,actifs,confirmee,manque}=equipeClient(e,files);
+    const ant=anticipationActive(e);
+    const extra=supplement(e);
+    const besoin="besoin : 1 personnage ("+personnageAnticipe(e).split("·").pop().trim()+")"+
+      (extra?" · ➕ 2e personnage demandé "+extra.nom:"");
+    if(ant&&!actifs.length&&!equipe.length)
+      return carte(1,"⏳ demande anticipée · "+prochaineRelanceAnticipee(e.anticipation)+" · "+besoin);
+    if(confirmee&&(!ant||["reconfirmee","a_traiter"].includes(e.anticipation.statut)))return carte(3,"Équipe : "+e.animateurs+" · tout le monde a confirmé");
+    if(equipe.length||actifs.length){
+      const refus=tours.filter(t=>t.etat==="déclinée").map(t=>offreNom(t.membre)+" a refusé");
+      const attente=actifs.map(t=>{
+        const date=Date.parse(t.propose_le)||(Date.parse(t.limite)-t.heures*heureClient);
+        return "Proposé à "+offreNom(t.membre)+(date?" le "+dateClient(date,true):"")+
+          (t.etat==="question"?" · attend ta réponse":" · pas encore répondu");
+      });
+      return carte(2,[...refus,...attente,!actifs.length?"Équipe à confirmer : "+e.animateurs:"",
+        manque.length?"À attribuer : "+manque.join(", "):""].filter(Boolean).join(" · "),actifs);
+    }
+    return carte(1,(ant?"⏳ demande anticipée · ":"")+(tours.length?"Plus personne en attente · ":"")+
+      "Demande reçue "+(heures?"il y a "+attenteClient(heures):"il y a moins d’une heure")+" · "+besoin);
+  }
+  function cartesClients(){
+    const parId=new Map();
+    for(const f of offresClients){
+      if(!parId.has(f.ev))parId.set(f.ev,[]);
+      parId.get(f.ev).push(f);
+    }
+    return events.map(e=>carteClient(e,fkDevisAccueil.get(String(e.id)),parId.get(String(e.id))))
+      .filter(Boolean).sort((a,b)=>a.etape-b.etape||b.retard-a.retard||a.e.date.localeCompare(b.e.date));
+  }
+  function ligneClient({e,etape,texte,actifs,retard,reference}){
+    const bouton=(action,label,id="",principal=false)=>`<button type="button" class="${principal?"btn primary":"sig"}" data-dc="${action}" data-tour="${esc(id)}">${esc(label)}</button>`;
+    const appels=fkRelancesManuelles.get(String(e.id))?.filter(a=>a.canal==="Téléphone")||[];
+    const menu=[bouton("fiche","Ouvrir la fiche")];
+    if(etape===2){
+      menu.push(bouton("equipe","👥 Voir les propositions"));
+      for(const t of actifs){
+        if(t.etat==="attente")menu.push(bouton("relancer","🔔 Relancer "+offreNom(t.membre),t.id));
+        else menu.push(bouton("repondre","💬 Répondre à "+offreNom(t.membre),t.id));
+        menu.push(bouton("annuler","Passer au suivant après "+offreNom(t.membre),t.id));
+      }
+    }
+    if(reference)menu.push(bouton("devis","✏️ Modifier et renvoyer le devis"));
+    if(etape===4)menu.push(bouton("rappel","🔔 Relancer maintenant"),bouton("couper",e.ne_pas_relancer?"🔔 Réactiver les rappels":"🔕 Ne pas relancer"),bouton("refus","🙅 Refus du client"));
+    if(etape===7)menu.push(bouton("reprendre","♻️ Réactiver"));
+    const identite=[e.enfant,e.parent].filter(Boolean).join(" · ")||e.titre||"Client";
+    return `<article data-client="${esc(e.id)}" class="dc-carte ${retard?"dc-retard":""}" tabindex="-1">
+      <details class="dc-menu"><summary aria-label="Autres actions pour ${esc(identite)}">⋯</summary><div>${menu.join("")}</div></details>
+      <b>${esc(identite)}</b><div>${esc(e.theme||e.titre||"Formule à préciser")}</div>
+      <small>${esc(fmtLong(e.date))} · ${esc(e.heure_debut?.slice(0,5)||"Heure à préciser")} · ${esc(communeOffre(e.adresse)||e.adresse||"Ville à préciser")}</small>
+      ${retard?`<strong>⏰ Le client attend depuis ${attenteClient(retard)}</strong>`:""}
+      <p>${esc(texte)}</p>
+      ${reference?bouton("traiter","✅ Marquer comme traité","",true):etape===4?(appels.length?"<small>Dernier appel le "+dateClient(appels.at(-1).le,true)+"</small> ":"")+bouton("appel","📞 J’ai appelé le client"):actionsClients[etape]?bouton("principal",actionsClients[etape],"",true):""}
+    </article>`;
+  }
+  const panneauClients=$("dcEcran");
+  let cibleClient="", signatureClients="";
+  function afficherClients(){
+    const accueil=$("dcAccueil");
+    accueil.hidden=!isResp()||view!=="mine";
+    if(!isResp()){
+      if(!panneauClients.hidden)fermerClients();$("dcListe").replaceChildren();signatureClients="";return;
+    }
+    if(accueil.hidden&&panneauClients.hidden)return [];
+    const cartes=cartesClients(),n=cartes.filter(c=>[1,3,5,6].includes(c.etape)).length;
+    accueil.textContent="📨 Demandes clients · "+(erreurClients?"à actualiser":n?n+" à traiter":"rien à faire 🎉");
+    if(panneauClients.hidden)return cartes;
+    const liste=$("dcListe"), ouverts=new Map([...liste.querySelectorAll("[data-groupe]")].map(x=>[+x.dataset.groupe,x.open]));
+    let contenu=erreurClients?"<p>Impossible de vérifier les demandes. Actualise avant d’agir.</p>":"";
+    if(!erreurClients)for(let i=1;i<=7;i++){
+      const groupe=cartes.filter(c=>c.etape===i);
+      if(!groupe.length)continue;
+      contenu+=`<details class="simple-group" data-groupe="${i}" ${(ouverts.get(i)??![2,4].includes(i))?"open":""}><summary>${i}. ${titresClients[i]} (${groupe.length})</summary>${groupe.map(ligneClient).join("")}</details>`;
+    }
+    if(contenu!==signatureClients||!liste.childElementCount){
+      signatureClients=contenu;liste.innerHTML=contenu||"<p>🎉 Aucune demande à suivre.</p>";
+    }
+    if(cibleClient){
+      const cible=[...liste.querySelectorAll("[data-client]")].find(x=>x.dataset.client===cibleClient);
+      if(cible){cible.closest("[data-groupe]").open=true;cible.focus({preventScroll:true});cible.scrollIntoView({block:"center"});}
+      cibleClient="";
+    }
+    return cartes;
+  }
+  function ouvrirClients(id=""){
+    if(!isResp())return;
+    cibleClient=id;panneauClients.hidden=false;
+    document.body.style.overflow="hidden";
+    afficherClients();
+    if(!id)$("dcContenu").scrollTop=0;
+    void reload().catch(()=>{$("dcInfo").textContent="Actualisation impossible. Réessaie.";});
+  }
+  function fermerClients(){
+    panneauClients.hidden=true;document.body.style.overflow="";$("dcInfo").textContent="";
+  }
+  $("dcAccueil").onclick=$("gRefus").onclick=$("gDevis").onclick=()=>ouvrirClients();
+  document.addEventListener("keydown",ev=>{
+    if(ev.key==="Escape"&&!panneauClients.hidden&&!document.querySelector(".sheet-bg:not(.hidden)"))fermerClients();
   });
+  $("dcFermer").onclick=fermerClients;
+  $("dcStats").onclick=()=>openRefus();
+  $("dcMaj").onclick=()=>ouvrirClients();
+  setInterval(()=>{
+    if(document.hidden||DEMO||panneauClients.hidden||!isResp())return;
+    fkLireDevisAccueil().then(renderCentreControle).catch(()=>{erreurClients=true;afficherClients();});
+  },60000);
+  panneauClients.onclick=ev=>{if(ev.target===panneauClients)fermerClients();};
+  function ficheClient(e,cible){
+    cibleClient=String(e.id);
+    openForm(e);
+    setTimeout(()=>{
+      if(String(editingId)!==String(e.id))return;
+      const el=$(cible);
+      if(!el)return;
+      if(cible==="refusClientZone")$("refusClientOuvrir").click();
+      const section=el.closest("[data-fiche-tab-section]")?.dataset.ficheTabSection;
+      window.FantasyFicheTabs?.select(section||"resume",cible);
+      for(let p=el.parentElement;p;p=p.parentElement)if(p.tagName==="DETAILS")p.open=true;
+    },120);
+  }
+  $("dcListe").onclick=async ev=>{
+    const b=ev.target.closest("[data-dc]");
+    if(!b||!isResp()||b.disabled)return;
+    const id=b.closest("[data-client]").dataset.client;
+    const carte=cartesClients().find(c=>String(c.e.id)===id);
+    if(!carte)return afficherClients();
+    const {e,etape}=carte;
+    let op=b.dataset.dc;
+    if(op==="principal")op=({1:"equipe",3:"devis",5:"devis",6:"acompte",7:"contact"})[etape];
+    const cible=({fiche:"formTitle",equipe:"addAnim",devis:"devisBox",acompte:"acompte_paye",refus:"refusClientZone"})[op];
+    if(cible)return ficheClient(e,cible);
+    if(DEMO){$("dcInfo").textContent="Cette action est disponible en ligne.";return;}
+    b.disabled=true;
+    const info=$("dcInfo");info.textContent="";
+    // Ne jamais réactiver une demande acceptée entre l’affichage et le clic.
+    async function modifier(champs){
+      let requete=sb.from("evenements").update(champs).eq("id",id).eq("statut",e.statut);
+      for(const cle of ["suivi_client","refus_client"]){
+        if(cle in champs)requete=e[cle]==null?requete.is(cle,null):requete.eq(cle,JSON.stringify(e[cle]));
+      }
+      const {data,error}=await requete.select("id").maybeSingle();
+      if(error)throw error;
+      if(!data)throw Error("La demande a changé. Actualise avant de continuer.");
+    }
+    try{
+      if(op==="traiter"&&carte.reference){
+        await modifier({suivi_client:{...e.suivi_client,reponse_traitee:carte.reference}});
+      }else if(op==="appel"){
+        const {error}=await sb.from("relances_manuelles").insert({evenement_id:id,canal:"Téléphone",par:chatMe()});
+        if(error)throw error;
+      }else if(op==="couper")await modifier({ne_pas_relancer:!e.ne_pas_relancer});
+      else if(op==="rappel"){
+        if(!confirm("Envoyer un rappel à "+e.parent+" ?"))return;
+        const {data,error}=await sb.functions.invoke("notifier",{body:{type:"DEVIS",evId:id,relance:true}});
+        if(error||!data?.ok)throw error||Error(data?.erreur||"Envoi non confirmé");
+      }else if(op==="contact"){
+        const trace={recontacte_le:new Date().toISOString(),recontacte_par:chatMe()};
+        await modifier(e.refus_client?{refus_client:{...e.refus_client,...trace,a_recontacter:false}}:
+          {suivi_client:{...e.suivi_client,...trace}});
+      }else if(op==="reprendre"){
+        const conflit=events.some(x=>x.id!==e.id&&x.date===e.date&&["confirme","en_attente"].includes(x.statut));
+        if(!confirm((conflit?"Une autre prestation est prévue ce jour. ":"")+"Réactiver la demande et revérifier l’équipe ?"))return;
+        await modifier({statut:"en_attente",refus_client:null,suivi_client:{reprise_le:new Date().toISOString(),historique:e.suivi_client?.historique||[]}});
+      }else if(["annuler","relancer","repondre"].includes(op)){
+        const texte=op==="repondre"?prompt("Ta réponse au membre")?.trim():null;
+        if(op==="repondre"?!texte:!confirm(b.textContent+" ?"))return;
+        await offreRPC(op,{id:b.dataset.tour,texte});
+      }else return;
+      cibleClient=id;await reload();info.textContent=op==="rappel"?"Rappel envoyé":"Action enregistrée";
+    }catch(err){info.textContent="Action impossible · "+err.message;}
+    finally{b.disabled=false;}
+  };
 
   // ================= Formulaire =================
   // ✨ Options (tarifs du site) — quantité par option ; les tatouages se paient le jour même (pas ajoutés au prix)
@@ -6742,6 +6967,10 @@ function painsInscrit(e){
       else if(devis?.reponse_client==="refuse"){titre="❌ Devis refusé par le client";desc="Tu peux consulter son motif et décider de préparer une nouvelle proposition ou d'annuler la fiche.";action="Consulter la réponse";cible="devisBox";}
       else if(devis?.reponse_client==="modification"){titre="💬 Le client demande une modification";desc="Lis son message puis adapte et renvoie le devis lorsque tu es prêt.";action="Consulter la demande";cible="devisBox";}
       else if(devis?.envoye_le){titre="⏳ Devis envoyé";desc="Le devis a été envoyé. La réservation attend l'accord du client.";action="Consulter le devis";cible="devisBox";}
+      else if(erreurClients||!equipeClient(ev,offresClients.filter(f=>f.ev===String(ev.id))).confirmee){
+        titre="👥 Vérifie ton équipe";desc="Attends la confirmation de chaque membre avant d’envoyer le devis.";
+        action="Proposer la date à l’équipe";cible="addAnim";
+      }
       else{titre="📨 Devis prêt à envoyer";desc="Vérifie le détail puis envoie le devis au client.";action="Envoyer le devis";cible="devisBtn";}
     }else if(!anims(ev).length){titre="🎭 Affecter l'équipe";desc="La prestation est confirmée, mais personne n'est encore affecté.";action="Ajouter les membres";cible="addAnim";}
     else if(acompteAVerifier(ev)){titre="💰 Acompte à vérifier";desc="Vérifie la réception de l'acompte dans les informations financières.";action="Vérifier l'acompte";cible="acompte_paye";}
@@ -7755,7 +7984,12 @@ function painsInscrit(e){
   });
   $("fEnc").addEventListener("click", () => { const ev = events.find(x => x.id === editingId); if (ev) { closeForm(); openEnc(ev); } });
   $("fSig").addEventListener("click", () => { const ev = events.find(x => x.id === editingId); if (ev) { closeForm(); openSignal(ev); } });
-  function closeForm() { const retour=retourComptes;retourComptes=null;$("evForm").classList.remove("paie-directe");if(retour)requestAnimationFrame(()=>openBilan(retour,"fkPaie")); $("sheetBg").classList.add("hidden"); document.body.style.overflow = ""; }
+  function closeForm() {
+    if(!panneauClients.hidden){
+      void lireOffres(true);
+      void fkLireDevisAccueil().then(renderCentreControle).catch(()=>{erreurClients=true;afficherClients();});
+    }
+    const retour=retourComptes;retourComptes=null;$("evForm").classList.remove("paie-directe");if(retour)requestAnimationFrame(()=>openBilan(retour,"fkPaie")); $("sheetBg").classList.add("hidden"); document.body.style.overflow = panneauClients.hidden?"":"hidden"; }
 
   $("evForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -7909,27 +8143,15 @@ function painsInscrit(e){
   const estDemandeTest = e => /\btest\b|mahin|fantasy ?kids/i.test(`${e.parent||""} ${e.titre||""} ${e.email||""}`) || estEvenementInterne(e);
   const moisDe = d => String(d||"").slice(0,7);
   const moisLabel = m => m ? new Date(m+"-15T12:00:00").toLocaleDateString("fr-BE",{month:"long",year:"numeric"}) : "";
-  function infoSansSuite(e){
-    if(refusClient(e)){const r=e.refus_client;return {statut:"refus",motif:r.motif||"Autre",source:r.source==="client"?"client":"admin",le:r.le,commentaire:r.commentaire||"",recontacter:!!r.a_recontacter&&!r.recontacte_le,recupere:!!r.recontacte_le};}
-    if(demandeSansReponse(e))return {statut:"sans",motif:"Pas de réponse",source:"auto",le:(e.suivi_client?.historique||[]).slice(-1)[0]?.date||null,commentaire:"",recontacter:false,recupere:false};
-    return null;
-  }
-  let rfxDevis=new Map(),rfxJournal=new Map(),rfxPromo11=null;
+  let rfxDevis=new Map(),rfxPromo11=null;
   async function openRefus(){
     if(!isResp())return toast("Réservé aux responsables.");
-    rfxDevis=new Map();rfxJournal=new Map();
+    rfxDevis=new Map();
     if(!DEMO){
       try{const {data,error}=await sb.from("devis").select("evenement_id,envoye_le,accepte_le,relance_le,relance_nombre,reponse_client,options_montant,options_ajoutees");if(error)throw error;(data||[]).forEach(d=>rfxDevis.set(String(d.evenement_id),d));}catch(x){console.warn("Devis",x?.message||x);}
-      try{const {data,error}=await sb.from("devis_suivi_actions").select("evenement_id,action,detail,cree_le").order("cree_le").limit(3000);if(error)throw error;(data||[]).forEach(a=>{const k=String(a.evenement_id);if(!rfxJournal.has(k))rfxJournal.set(k,[]);rfxJournal.get(k).push({le:a.cree_le,txt:{envoi:"📜 devis envoyé",relance:"🔔 relance",accepte:"✅ accepté",refuse:"🙅 refusé",modification:"💬 modification demandée"}[a.action]||a.action});});}catch(x){console.warn("Historique devis",x?.message||x);}
-      try{const {data,error}=await sb.from("relances_manuelles").select("evenement_id,le,canal");if(error)throw error;(data||[]).forEach(a=>{const k=String(a.evenement_id);if(!rfxJournal.has(k))rfxJournal.set(k,[]);rfxJournal.get(k).push({le:a.le,txt:"📞 relance "+(a.canal||"manuelle")});});}catch(x){}
-      rfxJournal.forEach(l=>l.sort((a,b)=>String(a.le).localeCompare(String(b.le))));
       try{const {count,error}=await sb.from("promo_couronnes_11ans").select("evenement_id",{count:"exact",head:true});if(error)throw error;rfxPromo11=count||0;}catch(x){rfxPromo11=null;}
     }
-    const demandes=events.filter(e=>estClient(e)&&!estDemandeTest(e));
-    const mois=[...new Set(demandes.map(e=>moisDe(e.created_at||e.date)).filter(Boolean))].sort().reverse();
-    $("rfxMois").innerHTML='<option value="">Tous les mois</option>'+mois.map(m=>`<option value="${m}">${esc(moisLabel(m))}</option>`).join("");
-    $("rfxMotif").innerHTML='<option value="">Tous</option>'+[...REFUS_MOTIFS,"Je préfère ne pas le dire"].map(m=>`<option>${esc(m)}</option>`).join("");
-    renderRefus();$("refusBg").classList.remove("hidden");document.body.style.overflow="hidden";
+    renderSuiviCommercial();$("refusBg").classList.remove("hidden");document.body.style.overflow="hidden";
   }
   function renderSuiviCommercial(){
     const toutes=events.filter(e=>estClient(e)&&!estDemandeTest(e));
@@ -7945,47 +8167,9 @@ function painsInscrit(e){
     };
     const promo=rfxPromo11!=null&&(rfxPromo11>0||todayISO()<="2027-01-15")?`<p style="font-weight:800;margin:6px 0">👑 Couronnes des 11 ans : ${rfxPromo11} / 11 ${todayISO()<"2027-01-05"?"· la promo commence le 5 janvier":todayISO()>"2027-01-11"||rfxPromo11>=11?"· promo terminée":"· en cours jusqu’au 11 janvier"}</p>`:"";
     $("rfxMoisTable").innerHTML=promo+`<div style="overflow-x:auto"><table class="g-table" style="width:100%;font-size:13px;border-collapse:collapse"><thead><tr><th>Mois</th><th>Demandes</th><th>Devis envoyés</th><th>Délai de réponse</th><th>Validés</th><th>Refusés</th><th>Sans réponse</th><th>Conversion</th><th>Options ajoutées en validant</th></tr></thead><tbody>${mois.map(ligne).join("")}</tbody></table></div>`;
-    // ⏳ Devis envoyés, toujours sans réponse
-    const att=toutes.filter(e=>e.statut==="en_attente"&&e.date>=todayISO()&&!anticipationActive(e)).map(e=>[e,rfxDevis.get(String(e.id))]).filter(([,d])=>d?.envoye_le&&!d.accepte_le&&!d.reponse_client)
-      .sort((a,b)=>String(a[1].envoye_le).localeCompare(String(b[1].envoye_le)));
-    const depuis=x=>{const h=Math.floor((Date.now()-Date.parse(x))/3600000);return h<48?h+" h":Math.floor(h/24)+" j";};
-    $("rfxAttente").innerHTML=att.length?att.map(([e,d])=>{const j=(rfxJournal.get(String(e.id))||[]).map(a=>`${a.txt} ${new Date(a.le).toLocaleDateString("fr-BE",{day:"numeric",month:"short"})}`).join(" · ");
-      const proch=d.relance_le?"clôture automatique si pas de réponse":"relance automatique prévue le "+new Date(Date.parse(d.envoye_le)+72*3600000).toLocaleDateString("fr-BE",{weekday:"short",day:"numeric",month:"short"});
-      return `<div class="cc-action" style="display:block;cursor:default"><b>${esc(e.parent||e.titre||"Client")}${e.enfant?" · "+esc(e.enfant):""}</b> <small>· envoyé il y a ${depuis(d.envoye_le)} · fête le ${esc(fmtLong(e.date))}</small><br><small>${j||"📜 devis envoyé"}<br>➡️ ${esc(proch)}</small>
-        <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><button type="button" class="sig" data-rfx-relancer="${esc(e.id)}">🔔 Relancer maintenant</button><button type="button" class="sig" data-relance-manuelle="${esc(e.id)}">📞 J’ai relancé</button><button type="button" class="sig" data-rfx="${esc(e.id)}">Ouvrir la fiche ›</button></div></div>`;}).join(""):'<p class="hint">Aucun devis en attente de réponse.</p>';
   }
-  function renderRefus(){
-    renderSuiviCommercial();
-    const m=$("rfxMois").value,st=$("rfxStatut").value,mo=$("rfxMotif").value,so=$("rfxSource").value,rc=$("rfxRecontact").checked;
-    const demandes=events.filter(e=>estClient(e)&&!estDemandeTest(e)&&(!m||moisDe(e.created_at||e.date)===m));
-    // Statistiques du mois (chaque demande comptée une seule fois, selon son état actuel)
-    const envoyes=demandes.filter(e=>rfxDevis.get(String(e.id))?.envoye_le).length;
-    const valides=demandes.filter(e=>["confirme","termine"].includes(e.statut)).length;
-    const lignes=demandes.map(e=>[e,infoSansSuite(e)]).filter(([,i])=>i);
-    const refus=lignes.filter(([,i])=>i.statut==="refus"),sans=lignes.filter(([,i])=>i.statut==="sans");
-    const decides=valides+refus.length+sans.length,taux=decides?Math.round(valides/decides*100):null;
-    const motifs={};refus.forEach(([,i])=>{motifs[i.motif]=(motifs[i.motif]||0)+1;});
-    const repart=Object.entries(motifs).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`${esc(k)} <b>${Math.round(n/refus.length*100)} %</b> (${n})`).join(" · ");
-    const kpi=(n,t)=>`<div class="kpi"><b>${n}</b><span>${t}</span></div>`;
-    $("rfxStats").innerHTML=`<div class="kpis" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin:8px 0">${kpi(demandes.length,"📩 demandes reçues")}${kpi(rfxDevis.size||DEMO?envoyes:"—","📜 devis envoyés")}${kpi(valides,"✅ validés")}${kpi(refus.length,"🙅 refusés par le client")}${kpi(sans.length,"⌛ sans réponse / expirés")}${kpi(demandes.filter(e=>e.statut==="en_attente").length,"⏳ encore en attente")}${kpi(taux==null?"—":taux+" %","🎯 taux de conversion")}${kpi(refus.filter(([,i])=>i.recontacter).length,"📞 à recontacter")}${kpi(refus.filter(([,i])=>i.recupere).length,"💜 recontactés")}</div>
-      ${repart?`<p class="hint">Raisons des refus : ${repart}</p>`:""}<p class="hint" style="font-size:12px">Taux de conversion = validés ÷ (validés + refusés + sans réponse). Les demandes encore en attente ne sont pas comptées.</p>`;
-    const L=lignes.filter(([,i])=>(!st||i.statut===st)&&(!mo||i.motif===mo)&&(!so||i.source===so)&&(!rc||i.recontacter))
-      .sort((a,b)=>String(b[1].le||b[0].date).localeCompare(String(a[1].le||a[0].date)));
-    $("rfxList").innerHTML=L.length?L.map(([e,i])=>`<button type="button" class="cc-action" data-rfx="${esc(e.id)}" style="width:100%;text-align:left"><span class="cc-ico">${i.statut==="refus"?"🙅":"⌛"}</span><span><b>${esc(e.parent||e.titre||"Client")}${e.enfant?" · "+esc(e.enfant):""}</b><small>${esc(fmtLong(e.date))}${e.theme?" · "+esc(e.theme):""}${+e.prix?" · "+euro(e.prix):""}<br>${esc(i.motif)}${i.commentaire?" · « "+esc(i.commentaire)+" »":""} · ${i.source==="client"?"réponse du client":i.source==="admin"?"noté par l’équipe":"automatique"}${i.recontacter?" · <b>📞 à recontacter</b>":i.recupere?" · 💜 recontacté":""}</small></span></button>`).join(""):'<p class="hint">Aucune demande pour ces filtres.</p>';
-  }
-  ["rfxMois","rfxStatut","rfxMotif","rfxSource","rfxRecontact"].forEach(id=>$(id).addEventListener("change",renderRefus));
-  const fermerRefus=()=>{$("refusBg").classList.add("hidden");document.body.style.overflow="";};
+  const fermerRefus=()=>{$("refusBg").classList.add("hidden");document.body.style.overflow=panneauClients.hidden?"":"hidden";};
   $("rfxFermer").onclick=fermerRefus;$("refusBg").addEventListener("click",e=>{if(e.target.id==="refusBg")fermerRefus();});
-  $("refusBg").addEventListener("click",async e=>{
-    const o=e.target.closest("[data-rfx]");if(o){const ev=events.find(x=>String(x.id)===o.dataset.rfx);if(ev){fermerRefus();openForm(ev);}return;}
-    const r=e.target.closest("[data-rfx-relancer]");if(!r)return;
-    const ev=events.find(x=>String(x.id)===r.dataset.rfxRelancer);if(!ev||!confirm("Envoyer une relance du devis à "+(ev.email||"ce client")+" ?"))return;
-    if(DEMO)return toast("Disponible en ligne.");
-    r.disabled=true;
-    try{const {data,error}=await sb.functions.invoke("notifier",{body:{type:"DEVIS",evId:ev.id,relance:true}});if(error||!data?.ok)throw error||new Error(data?.erreur||"Envoi non confirmé");toast("🔔 Relance envoyée");await openRefus();}
-    catch(x){r.disabled=false;toast("Relance impossible : "+(x.message||x));}
-  });
-  $("gRefus").onclick=openRefus;
   // 🙅 Refus du client (noté par Jordan) · ♻️ Réactiver
   $("refusClientMotif").innerHTML='<option value="">— Choisir une raison —</option>'+REFUS_MOTIFS.map(m=>`<option>${esc(m)}</option>`).join("");
   function preparerRefusClient(ev){
@@ -10401,7 +10585,8 @@ function painsInscrit(e){
     devisJournal = hist.error ? [] : (hist.data || []);
     afficherSuiviDevis();
   }
-  $("gDevis").onclick = () => {
+  $("dcArchives").onclick = () => {
+    fermerClients();document.querySelector('.tab[data-view="stats"]').click();
     $("gDevisPanel").classList.remove("hidden");
     $("gDevisPanel").scrollIntoView({behavior:"smooth",block:"start"});
     chargerSuiviDevis().catch(err => { $("devisGestionBody").textContent = "Erreur de chargement : " + (err.message || err); });
@@ -19874,6 +20059,7 @@ async function integrerBonus(btn){
     }
   }
   function showLogin() {
+    fermerClients();offresClients=[];$("dcListe").replaceChildren();signatureClients="";
     currentUser = null; dernierPush = null; inscriptionPush = null;
     if(painsDlg.open)painsDlg.close();$("painsAccueil").replaceChildren();
     ++offreSeq;++offreFormSeq;$("offresSuivi").replaceChildren();$("offresSuivi").hidden=true;offreCache="";$("offresHome").replaceChildren();$("offresForm").replaceChildren();$("offresForm").onclick=null;
@@ -20177,10 +20363,6 @@ body.fk-acc-resp #fkStartLinks,body.fk-acc-resp #fkAccueilPerso,body.fk-acc-resp
     // blocs vides ou à zéro
     const vide = (el, cond) => el && el.classList.toggle("fk-acc-vide", cond);
     const todo = document.getElementById("memberTodo"); vide(todo, todo && !todo.textContent.trim());
-    const ant = document.getElementById("anticipationsPanel");
-    const tAnt = ant ? ant.innerText.replace(/\s+/g, " ") : "";
-    vide(ant, ant && resp && /(^|\D)0 en attente/.test(tAnt) && /(^|\D)0 à traiter/.test(tAnt));
-    const att = document.getElementById("fkAttentes"); vide(att, att && resp && /\(0\)\s*$/.test((att.querySelector("summary")?.innerText || "").trim()));
     const rem = document.getElementById("remisesJordan");
     vide(rem, rem && resp && /^0[,.]00\s*€$/.test((rem.querySelector(".remise-total")?.textContent || "").trim()));
     if (!resp || document.getElementById("fkMonEspace")) return;
