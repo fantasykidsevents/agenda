@@ -5514,7 +5514,7 @@ function painsInscrit(e){
     if (view !== "mine") { b.classList.add("hidden"); return; }   // tableau de bord personnel
     const me = myMember(), n = me && !isResp() ? normName(me.prenom) : null;
     const now2 = new Date(), t = todayISO(), hm = `${pad(now2.getHours())}:${pad(now2.getMinutes())}`;
-    const next = events.filter(e => jeVoisEv(e) && e.statut !== "annule" && (e.date > t || (e.date === t && (!e.heure_debut || e.heure_debut.slice(0,5) >= hm)))
+    const next = events.filter(e => jeVoisEv(e) && !anticipationEnVeille(e) && e.statut !== "annule" && (e.date > t || (e.date === t && (!e.heure_debut || e.heure_debut.slice(0,5) >= hm)))
       && (!n || anims(e).some(a => normName(a) === n)))
       .sort((x, y) => (x.date + (x.heure_debut || "")).localeCompare(y.date + (y.heure_debut || "")))[0];
     if (!next) { b.classList.add("hidden"); return; }
@@ -6267,10 +6267,19 @@ function painsInscrit(e){
       t.etat==="acceptée"&&(!e.suivi_client?.reprise_le||Date.parse(t.propose_le)>Date.parse(e.suivi_client.reprise_le))&&normName(offreNom(t.membre))===normName(p.nom)&&normName(t.role)===normName(p.role)));
     return {equipe,tours,actifs,confirmee,manque};
   }
+  function anticipationEnVeille(e){
+    if(e.statut!=="en_attente")return false;
+    const suivi=e.anticipation||suivisAnticipes.get(String(e.id));
+    if(suivi)return !["reconfirmee","a_traiter","cloturee"].includes(suivi.statut);
+    // Pendant le chargement ou en cas de panne, éviter les fausses urgences.
+    return !anticipationsDisponibles&&ouvertureAnticipation(e.date)>dateBelgeISO();
+  }
   function carteClient(e,d={},files=[],maintenant=Date.now()){
-    if(!estClient(e)||estDemandeTest(e))return null;
+    if(!estClient(e)||estDemandeTest(e)||anticipationEnVeille(e))return null;
     const s=e.suivi_client||{},r=e.refus_client||{}, ext=d.devis_reponses_externes;
-    const heures=Math.max(0,Math.floor((maintenant-Date.parse(e.created_at))/heureClient)||0);
+    const ant=anticipationActive(e);
+    const debut=ant?(e.anticipation.reponse_le||e.anticipation.ouverture_envoyee_le):e.created_at;
+    const heures=Math.max(0,Math.floor((maintenant-Date.parse(debut))/heureClient)||0);
     const carte=(etape,texte,actifs=[])=>({e,etape,texte,actifs,retard:etape<=2&&heures>=24?heures:0});
     const envoi=Date.parse(d.envoye_le), externe=ext?.envoi&&Date.parse(ext.envoi)===envoi;
     const fin=Date.parse(d.echeance_relance)||(d.cycle==="v2"?envoi+96*heureClient:NaN);
@@ -6315,13 +6324,10 @@ function painsInscrit(e){
       }
     }
     const {equipe,tours,actifs,confirmee,manque}=equipeClient(e,files);
-    const ant=anticipationActive(e);
     const extra=supplement(e);
     const besoin="besoin : 1 personnage ("+personnageAnticipe(e).split("·").pop().trim()+")"+
       (extra?" · ➕ 2e personnage demandé "+extra.nom:"");
-    if(ant&&!actifs.length&&!equipe.length)
-      return carte(1,"⏳ demande anticipée · "+prochaineRelanceAnticipee(e.anticipation)+" · "+besoin);
-    if(confirmee&&(!ant||["reconfirmee","a_traiter"].includes(e.anticipation.statut)))return carte(3,"Équipe : "+e.animateurs+" · tout le monde a confirmé");
+    if(confirmee)return carte(3,"Équipe : "+e.animateurs+" · tout le monde a confirmé");
     if(equipe.length||actifs.length){
       const refus=tours.filter(t=>t.etat==="déclinée").map(t=>offreNom(t.membre)+" a refusé");
       const attente=actifs.map(t=>{
@@ -6332,8 +6338,9 @@ function painsInscrit(e){
       return carte(2,[...refus,...attente,!actifs.length?"Équipe à confirmer : "+e.animateurs:"",
         manque.length?"À attribuer : "+manque.join(", "):""].filter(Boolean).join(" · "),actifs);
     }
-    return carte(1,(ant?"⏳ demande anticipée · ":"")+(tours.length?"Plus personne en attente · ":"")+
-      "Demande reçue "+(heures?"il y a "+attenteClient(heures):"il y a moins d’une heure")+" · "+besoin);
+    const origine=!ant?"Demande reçue":e.anticipation.statut==="reconfirmee"?"Intérêt reconfirmé":"Demande à traiter";
+    const age=debut?(heures?" il y a "+attenteClient(heures):" il y a moins d’une heure"):"";
+    return carte(1,(tours.length?"Plus personne en attente · ":"")+origine+age+" · "+besoin);
   }
   function cartesClients(){
     const parId=new Map();
@@ -6418,7 +6425,7 @@ function painsInscrit(e){
   $("dcMaj").onclick=()=>ouvrirClients();
   setInterval(()=>{
     if(document.hidden||DEMO||panneauClients.hidden||!isResp())return;
-    fkLireDevisAccueil().then(renderCentreControle).catch(()=>{erreurClients=true;afficherClients();});
+    Promise.all([chargerSuivisAnticipes(),fkLireDevisAccueil()]).then(renderCentreControle).catch(()=>{erreurClients=true;afficherClients();});
   },60000);
   panneauClients.onclick=ev=>{if(ev.target===panneauClients)fermerClients();};
   function ficheClient(e,cible){

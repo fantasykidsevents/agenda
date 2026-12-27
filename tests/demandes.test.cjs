@@ -10,7 +10,7 @@ const {carteClient,ligneClient,verbeCC}=new Function(`
   const estClient=e=>e.type_evenement==="animation",estEvenementInterne=()=>false;
   const normName=s=>s.toLowerCase(),ROLES_EVT=[],offreNom=id=>id,todayISO=()=>"2026-12-27";
   const fmtLong=String,communeOffre=String,esc=s=>String(s).replaceAll("<","&lt;"),optTexte=()=>"",fkRelancesManuelles=new Map();
-  const personnageAnticipe=e=>e.options.personnages_client,anticipationActive=e=>!!e.anticipation,prochaineRelanceAnticipee=()=>"à l’ouverture";
+  const personnageAnticipe=e=>e.options.personnages_client,anticipationActive=e=>!!e.anticipation,suivisAnticipes=new Map(),anticipationsDisponibles=true;
   const demandeSansReponse=e=>e.suivi_client?.etat==="cloture";
   ${section("const estDemandeTest =","const moisDe =")}
   ${section("const parseTeam =","let picked = []")}
@@ -34,7 +34,20 @@ test("Wix, retard, anticipations et exclusions",()=>{
   assert.match(ligneClient(carte()),/Proposer la date/);
   assert.equal(carte({parent:"Mahin"}),null);
   assert.equal(carte({titre:"Test Wix"}),null);
-  assert.match(carte({anticipation:{statut:"anticipee"}}).texte,/demande anticipée/);
+});
+test("Les relances automatiques ne créent aucune tâche ni alerte avant reconfirmation",()=>{
+  for(const date of ["2027-06-05","2027-06-20","2027-07-17"]){
+    const e={date,anticipation:{statut:"anticipee",ouverture_envoyee_le:null}};
+    assert.equal(carte(e),null);
+    assert.equal(carte(e,{},[offre("attente")]),null);
+  }
+  for(const statut of ["anticipee","sans_reponse","abandonnee"])
+    assert.equal(carte({anticipation:{statut,ouverture_envoyee_le:"2026-12-24T10:00Z"}}),null);
+  const anticipation={statut:"reconfirmee",reponse_le:"2026-12-27T10:00Z"};
+  const active=carte({anticipation});
+  assert.equal(active.etape,1);assert.equal(active.retard,0);
+  assert.match(active.texte,/reconfirmé il y a 2 h/);
+  assert.equal(carte({anticipation:{statut:"a_traiter",ouverture_envoyee_le:"2026-12-26T12:00Z"}}).retard,24);
 });
 test("L’attribution seule ou partielle ne suffit pas pour le devis",()=>{
   const e={animateurs:"Léa (Elsa)"},f=offre("acceptée");
