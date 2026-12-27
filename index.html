@@ -3069,6 +3069,9 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   <form class="sheet" id="depForm" novalidate>
     <div class="grab"></div>
     <h2 id="depTitle">🧾 Nouvel achat</h2>
+    <label for="depMode">Comment as-tu payé cet achat ?</label>
+    <select id="depMode"><option value="">À préciser</option><option value="liquide">💶 Liquide de la caisse Fantasy</option><option value="carte">💳 Carte</option><option value="virement">🏦 Virement</option><option value="autre">Autre / déjà déduit manuellement</option></select>
+    <p class="hint">Le liquide de la caisse est déduit automatiquement depuis son ouverture. Ne crée pas une deuxième sortie manuelle.</p>
     <button type="button" class="ticket-btn" id="depShot">📷 Ticket ou facture (photo ou PDF)<small style="display:block;font-weight:500;font-size:12px;margin-top:2px">le total, la date et le magasin se remplissent tout seuls ✨</small></button>
     <input type="file" id="depFile" accept="image/*,application/pdf" class="hidden" />
     <div id="depPrev"></div>
@@ -3093,9 +3096,6 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     </div>
     <label for="depEv">Associer à une animation ou un événement</label>
     <select id="depEv"></select>
-    <label for="depMode">Comment as-tu payé cet achat ?</label>
-    <select id="depMode"><option value="">À préciser</option><option value="liquide">💶 Liquide de la caisse Fantasy</option><option value="carte">💳 Carte</option><option value="virement">🏦 Virement</option><option value="autre">Autre / déjà déduit manuellement</option></select>
-    <p class="hint">Le liquide de la caisse est déduit automatiquement depuis son ouverture. Ne crée pas une deuxième sortie manuelle.</p>
     <div id="depErr" class="err"></div>
     <div class="actions">
       <button type="button" class="btn danger hidden" id="depDel">Supprimer</button>
@@ -15455,7 +15455,7 @@ ${url}
       <div class="panel" id="achatsEvenement"><h3>🧾 Achats et dépenses · ${euro(depTot)}</h3>
       <button type="button" class="btn primary" data-achat-evt>＋ Ajouter un achat</button>
       <p class="hint">Achat associé à ${esc(ev0.titre||"cet événement")} · ${esc(fmtLong(ev0.date))}. Le même ticket figure dans les finances générales.</p>
-      ${tickets(dep).map(ligneTicket).join("")||'<p class="hint">Aucun ticket associé.</p>'}</div>
+      ${tickets(dep).map(l=>ligneTicket(l,true)).join("")||'<p class="hint">Aucun ticket associé.</p>'}</div>
       <div class="panel"><h3>👛 Équipe</h3>${ligne("Prestations, bonus inclus", euro(prest))}${ligne("dont bonus personnels",euro(paies.reduce((t,p)=>t+Number(p.bonus_personnel||0),0)))}${ligne("dont bonus des points",euro(paies.reduce((t,p)=>t+Number(p.bonus_points||0),0)))}${ligne("Déplacements (km, parking, billets)", euro(depl))}${ligne("Arrondis",euro(r2(paieNette-prest-depl)))}${ligne("Total équipe",euro(paieNette))}</div>
       <div class="panel" id="fkPaie"><h3>👥 Paiements et déplacements</h3>
       ${groupe.map(e=>`<button type="button" class="sig" data-fin-event="${esc(e.id)}">✏️ Paie et km · ${esc(e.titre||fmtLong(e.date))}</button>
@@ -15489,7 +15489,9 @@ ${url}
       if(edit||add){
         const d=edit?depenses.find(x=>String(x.id)===edit.dataset.depEd):null;
         if(edit&&!d)return;
-        fkFermerCompte();openDep(d,ev0.id);return;
+        fkFermerCompte();openDep(d,ev0.id);
+        if(edit?.hasAttribute("data-dep-liquide")) $("depMode").value="liquide";
+        return;
       }
       if(e.target.closest("[data-ticket]"))return clicDep(e);
       const fiche=e.target.closest("[data-fin-event]");
@@ -18074,6 +18076,7 @@ ${url}
     $("depLecture").className = "lecture hidden";
     $("depErr").textContent = ""; $("depDel").classList.toggle("hidden", !d);
     $("depBg").classList.remove("hidden"); document.body.style.overflow = "hidden";
+    $("depForm").scrollTop=0;
   }
   const closeDep = () => {
     $("depBg").classList.add("hidden"); document.body.style.overflow = "";
@@ -18132,7 +18135,7 @@ ${url}
       const z = document.createElement("div"); z.className = "zoom"; z.innerHTML = `<img src="${esc(u)}" alt="Ticket" />`; z.onclick = () => z.remove(); document.body.appendChild(z);
     } catch (err) { toast("Erreur : " + (err.message || err)); }
   }
-  function ligneTicket(l) {
+  function ligneTicket(l,evenement=false) {
     const d = l[0], tot = l.reduce((t, x) => t + +x.montant, 0), cats = [...new Set(l.map(x => CATS[x.categorie] ? x.categorie : "autre"))];
     const ev = d.evenement_id ? events.find(x => String(x.id) === String(d.evenement_id)) : null;
     return `<div class="dep">
@@ -18140,6 +18143,7 @@ ${url}
       <div class="tx"><b>${esc(d.description || (cats.length > 1 ? "Ticket" : CATS[cats[0]][1]))}</b>
         <small>${parseISO(d.date).toLocaleDateString("fr-BE", { day: "numeric", month: "short", year: "2-digit" })}${ev ? " · " + esc(ev.titre || ev.enfant || "") : ""}</small>
         <small>${({liquide:"💶 Liquide de la caisse",carte:"💳 Carte",virement:"🏦 Virement",autre:"Autre / déjà déduit"})[d.mode_paiement] || "Paiement à préciser"}</small>
+        ${evenement===true && d.mode_paiement!=="liquide" ? `<button type="button" class="sig" style="margin-top:5px;min-height:44px" data-dep-ed="${esc(d.id)}" data-dep-liquide>💶 Passer en liquide</button>` : ""}
         ${l.length > 1 ? `<small>${l.map(x => `${(CATS[x.categorie] || CATS.autre)[0]} ${euro(x.montant)}`).join(" · ")}</small>` : ""}</div>
       <b class="mt">${euro(tot)}</b>
       <div class="ac">${d.ticket ? `<button type="button" data-ticket="${esc(d.id)}" title="Voir le ticket">📎</button>` : `<span class="no" title="Pas de ticket">⚠️</span>`}
@@ -18158,7 +18162,7 @@ ${url}
     return `<div class="panel"><h3>🧾 Dépenses ${an ? "de l'année" : "du mois"} : ${euro(tot)}</h3>
       ${parCat.length ? bars(parCat, (v) => euro(v)) : ""}
       ${sansTicket ? `<p class="hint">⚠️ ${sansTicket} achat${sansTicket > 1 ? "s" : ""} sans ticket.</p>` : ""}
-      <div style="margin-top:8px">${tk.slice(0, an ? 60 : 30).map(ligneTicket).join("") || `<p class="hint">Aucune dépense encodée.</p>`}</div>
+      <div style="margin-top:8px">${tk.slice(0, an ? 60 : 30).map(l=>ligneTicket(l)).join("") || `<p class="hint">Aucune dépense encodée.</p>`}</div>
       <div class="actions" style="margin-top:10px"><button type="button" class="btn ghost" data-dep-add>🧾 Ajouter un achat</button></div></div>`;
   }
 
