@@ -18867,7 +18867,7 @@ ${url}
   function heureDepartFantasy(heure,duree){
     const debut=minOf(heure);
     if(!Number.isFinite(debut)||!Number.isFinite(duree)||duree<0||duree>1200)return null;
-    const minutes=Math.ceil(duree),marge=15+Math.ceil(minutes*15/100);
+    const minutes=Math.ceil(duree),marge=10;
     const depart=debut-minutes-marge;
     return {heure:hm((depart+1440)%1440)+(depart<0?" la veille":""),minutes,marge};
   }

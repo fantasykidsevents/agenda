@@ -14,15 +14,15 @@ test("Départ commun depuis Fantasy, même avec des horaires individuels",async(
  const zone={replaceChildren(){this.line=null},append(l){this.line=l}};
  const ev={date:"2027-02-07",statut:"confirme",type_evenement:"animation",heure_debut:"15:00",adresse:"Client",equipe_detail:'[{"debut":"13:30"}]'};
  await montrerDepart(zone,ev);
- assert.match(zone.line.innerHTML,/14h10/);
+ assert.match(zone.line.innerHTML,/14h20/);
  await montrerDepart(zone,{...ev,adresse:""});
  assert.match(zone.line.textContent,/manquante/);
  for(const statut of ["en_attente","annule"]){
    await montrerDepart(zone,{...ev,statut});assert.equal(zone.line,null);
  }
 });
-test("Marge arrondie vers le haut et départ la veille",()=>{
- assert.equal(heureDepartFantasy("00:20",30).heure,"23h30 la veille");
- assert.equal(heureDepartFantasy("15:00:00",21).marge,19);
+test("Marge fixe de dix minutes et départ la veille",()=>{
+ assert.equal(heureDepartFantasy("00:20",30).heure,"23h40 la veille");
+ assert.equal(heureDepartFantasy("15:00:00",21).marge,10);
  assert.equal(heureDepartFantasy("",20),null);
 });
