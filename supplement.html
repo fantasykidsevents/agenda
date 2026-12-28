@@ -1,0 +1,36 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
+<title>Votre supplément · Fantasy Kids Events</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:24px 14px;min-height:100vh;background:linear-gradient(145deg,#fff3da,#f6efff,#e3f5ff);font:16px/1.5 system-ui;color:#322349}main{max-width:480px;margin:auto;padding:24px;background:white;border-radius:26px;box-shadow:0 12px 45px #45206816}header{color:#7d40b5;font-weight:bold}h1{font-size:25px;line-height:1.2}dl{padding:14px;background:#faf6ff;border-radius:14px}dl div{display:flex;justify-content:space-between;gap:8px;padding:6px 0}dd{margin:0;font-weight:bold;white-space:nowrap}dl div:last-child{border-top:1px solid #d5c6e7;margin-top:8px;color:#6729aa}button{width:100%;padding:14px;margin-top:10px;border-radius:16px;border:1px solid #7739b8;background:white;color:#622599;font:inherit;font-weight:bold}#oui{background:#7133ac;color:white}button:disabled{opacity:.55}
+</style>
+<main><header>✨ Fantasy Kids Events</header><h1>Votre personnage supplémentaire</h1>
+<p id="info"></p><dl hidden></dl><p role="status" id="etat">Chargement…</p>
+<section hidden><button id="oui"></button><button id="non">Refuser le supplément</button></section></main>
+<script src="config.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const $=id=>document.getElementById(id), actions=document.querySelector("section"), bilan=document.querySelector("dl");
+const eur=n=>Number(n).toLocaleString("fr-BE",{style:"currency",currency:"EUR"});
+const token=location.hash.slice(1);
+let sb;
+async function afficher(choix=null){
+  actions.hidden=true;
+  try{
+    sb ||= supabase.createClient(APP_CONFIG.SUPABASE_URL,APP_CONFIG.SUPABASE_ANON_KEY,{auth:{persistSession:false,detectSessionInUrl:false}});
+    const {data:a,error}=await sb.rpc("fk_avenant_client",{p_jeton:token,p_choix:choix});
+    if(error||!a||!["attente","accepte","refuse"].includes(a.etat))throw Error();
+    $("info").textContent=a.personnage+" · "+a.formule+" · "+a.jour.split("-").reverse().join("/");
+    const refuse=a.etat==="refuse", attente=a.etat==="attente";
+    bilan.replaceChildren();
+    for(const [nom,n] of [["Devis initial",a.prix],["Acompte reçu",a.acompte],["Solde initial",a.solde],["Supplément"+(refuse?" refusé":""),a.montant],[attente?"Solde si vous acceptez":"Solde à payer",Number(a.solde)+(refuse?0:Number(a.montant))]]){
+      const ligne=document.createElement("div");ligne.innerHTML="<dt></dt><dd></dd>";ligne.firstChild.textContent=nom;ligne.lastChild.textContent=eur(n);bilan.append(ligne);
+    }
+    bilan.hidden=false;
+    $("etat").textContent=attente?"Votre devis et votre acompte restent inchangés. Le supplément sera dû le jour de la fête uniquement si vous acceptez.":refuse?"Supplément refusé. Votre réservation initiale est maintenue.":"Merci, votre supplément est accepté et ajouté au solde.";
+    $("oui").textContent="Accepter le supplément de "+eur(a.montant);
+    actions.hidden=!attente;
+  }catch{bilan.hidden=true;$("etat").textContent="Impossible de vérifier cette proposition. Rechargez la page ou contactez Fantasy Kids Events."}
+}
+$("oui").onclick=()=>afficher("accepte");
+$("non").onclick=()=>afficher("refuse");
+afficher();
+</script></html>

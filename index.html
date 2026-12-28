@@ -6764,22 +6764,32 @@ function painsInscrit(e){
   });
   $("prix").addEventListener("input",renderPrixDetail);
   const optTexte = (sel) => Object.entries(sel || {}).filter(([k, n]) => k === "tatouage" ? tatouagesDemandes({ options: sel }) : +n > 0).map(([k, n]) => { const o = OPTIONS_TOUTES[k]; return o ? `${o[1]}${k === "tatouage" ? " · 2 € par enfant réellement tatoué" : +n > 1 ? " ×" + n : ""}` : ""; }).filter(Boolean).join(" · ");
-  let devisAccepteId=null, modificationExtra=false;
+  let devisAccepteId=null, modificationExtra=false, avenant=null;
   const marqueExtra="Personnage supplémentaire après devis";
   function afficherExtraDevis(){
     const ev=events.find(e=>e.id===editingId), zone=$("extraDevis");
-    zone.textContent="";
-    $("soldeTitre").textContent=ev?.supplement_note===marqueExtra?"💶 Solde hors personnage ajouté (€)":"💶 Solde à encaisser le jour J (€)";
+    zone.replaceChildren();
+    const actif=ev?.supplement_note===marqueExtra;
+    $("soldeTitre").textContent=actif?"💶 Solde hors personnage ajouté (€)":"💶 Solde à encaisser le jour J (€)";
     if(!ev||!isResp()||devisAccepteId!==ev.id)return;
     const cle=cleSupplement(ev.theme);
     if(!cle||supplement(ev)?.cle||estSuperstar(ev))return;
-    const actif=ev.supplement_note===marqueExtra;
-    zone.textContent=actif ? "✅ Personnage ajouté après devis · +"+euro(ev.supplement)+" · Total à encaisser "+euro(totalSolde(ev))
-      : "Devis accepté · Utilise + pour ajouter le personnage au solde avec l’accord du client.";
-    if(actif){
+    const a=avenant?.ev===ev.id?avenant:null;
+    const attente=a?.etat==="attente";
+    zone.textContent=actif?"✅ Personnage supplémentaire · +"+euro(ev.supplement)+" · Total à encaisser "+euro(totalSolde(ev)):
+      attente?a.personnage+" · "+euro(a.montant)+(a.envoi?" · En attente de la réponse du client":" · E-mail à envoyer")+" · Solde inchangé":
+      a?.etat==="refuse"?"Supplément refusé · Solde inchangé":a?.etat==="accepte"?"Accord reçu · Rouvre la fiche pour actualiser le solde.":"Utilise + pour proposer un supplément au client.";
+    if(actif||attente||a?.etat==="accepte"){
       $("optList").querySelector('[data-opt="'+cle+'"][data-d="1"]')?.setAttribute("disabled","");
       const compteur=$("optList").querySelector('[data-opt="'+cle+'"][data-d="-1"]')?.nextElementSibling;
-      if(compteur)compteur.textContent="1";
+      if(compteur)compteur.textContent=attente?"⏳":"1";
+    }
+    if(attente){
+      for(const retirer of (a.envoi?[true]:[false,true])){
+        const btn=document.createElement("button");btn.type="button";btn.className="btn ghost";
+        btn.textContent=retirer?"Annuler la proposition":"Envoyer par e-mail";
+        btn.onclick=()=>modifierExtraDevis(cle,retirer);zone.append(btn);
+      }
     }
   }
   async function modifierExtraDevis(k,retirer){
@@ -6787,20 +6797,31 @@ function painsInscrit(e){
     if(!ev||!isResp()||ev.id!==devisAccepteId||modificationExtra)return;
     if(k!==cleSupplement(ev.theme)||ev.theme!==$("theme").value||supplement(ev)?.cle||estSuperstar(ev))return toast("Vérifie la formule et les options du devis.");
     if(ev.solde==null||+$("solde").value!==+ev.solde||!["non",null,undefined].includes(ev.solde_encaisse))return toast("Vérifie le solde avant de continuer.");
-    const actif=ev.supplement_note===marqueExtra;
-    if(retirer!==actif||(!actif && (ev.supplement_note||+ev.supplement)))return toast("Vérifie les suppléments déjà enregistrés.");
-    const montant=OPTIONS_TOUTES[k][2],avant=totalSolde(ev),apres=r2(avant+(retirer?-montant:montant));
-    if(!confirm((retirer?"Retirer":"Ajouter")+" maintenant "+euro(montant)+" pour le personnage supplémentaire ?\nSolde à encaisser · "+euro(avant)+" → "+euro(apres)+"\nDevis et acompte inchangés. Confirme uniquement avec l’accord du client. L’enregistrement est immédiat."))return;
+    const a=avenant?.ev===ev.id&&avenant.etat==="attente"?avenant:null;
+    if(ev.supplement_note||+ev.supplement||avenant?.etat==="accepte")return toast("Supplément déjà enregistré.");
+    if(retirer&&!a)return toast("Aucune proposition à annuler.");
+    if(!retirer&&a?.envoi)return toast("Déjà envoyé.");
+    const montant=a?.montant??OPTIONS_TOUTES[k][2];
+    const nom=a?.personnage||prompt("Quel personnage supplémentaire proposes-tu ?",supplement(ev)?.nom||"")?.trim();
+    if(!nom)return;
+    if(!confirm(retirer?"Annuler cette proposition et désactiver son lien ?":"Envoyer par e-mail la proposition pour "+nom+" à "+ev.email+" ?\n+"+euro(montant)+" · Le solde passera de "+euro(ev.solde)+" à "+euro(r2(+ev.solde+Number(montant)))+" uniquement après acceptation."))return;
     modificationExtra=true;
     try{
-      const {data,error}=await sb.rpc("fk_personnage_apres_devis",{p_id:ev.id,p_theme:ev.theme,p_solde:ev.solde,p_retirer:retirer});
-      if(error)throw error;
-      Object.assign(ev,data);
-      const courant=events.find(x=>x.id===ev.id);if(courant)Object.assign(courant,data);
-      if(editingId===ev.id){renderOptions();renderExtra();}
-      toast("✅ Enregistré · À encaisser "+euro(totalSolde(ev)));
-    }catch(err){alert(err.message||"Impossible de modifier le supplément.");}
-    finally{modificationExtra=false;}
+      let demande=a;
+      if(!a||retirer){
+        const {data,error}=await sb.rpc("fk_avenant_gestion",{p_ev:ev.id,p_action:retirer?"annuler":"proposer",p_id:a?.id||null,p_nom:nom,p_montant:montant,p_solde:ev.solde});
+        if(error)throw error;
+        demande=data;
+      }
+      if(editingId===ev.id)avenant=demande;
+      if(!retirer){
+        const {data,error}=await sb.functions.invoke("notifier",{body:{type:"AVENANT_PERSO",id:demande.id}});
+        if(error||!data?.ok)throw Error(data?.erreur||"Envoi non confirmé. Rouvre la fiche pour vérifier.");
+        demande.envoi=true;
+      }
+      toast(retirer?"Proposition annulée":"📨 Proposition envoyée · Solde inchangé");
+    }catch(err){alert(err.message||"Impossible de proposer le supplément.");}
+    finally{modificationExtra=false;if(editingId===ev.id)renderOptions();}
   }
   let supplementVerrouille=false;
   let optSel = {};
@@ -6982,7 +7003,7 @@ function painsInscrit(e){
     memoriserDossier(ev);
     retourComptes=null;
     $("evForm").classList.remove("paie-directe");
-    devisAccepteId=null;$("extraDevis").textContent="";
+    avenant=null;devisAccepteId=null;$("extraDevis").textContent="";
     supplementVerrouille=!!ev && ev.type_evenement==="animation" && !DEMO;
     optSel = optionsFormule(ev); devisApres = false;
     $("extraNom").value=supplement(ev)?.nom||"";
@@ -7292,6 +7313,12 @@ function painsInscrit(e){
     if (editingId !== ev.id) return;
     supplementVerrouille=!!(erreurDevis||d?.accepte_le);
     devisAccepteId=!erreurDevis&&d?.accepte_le?ev.id:null;
+    if(devisAccepteId){
+      const id=ev.id;
+      sb.rpc("fk_avenant_gestion",{p_ev:id,p_action:"lire"}).then(({data,error})=>{
+        if(!error&&editingId===id&&!modificationExtra){avenant=data;renderOptions();}
+      });
+    }
     afficherExtraDevis();
     renderEtapeFiche(ev,d);
     $("optionsClientAlert").querySelector("[data-revision]")?.remove();

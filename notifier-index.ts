@@ -2420,6 +2420,26 @@ Deno.serve(async (req) => {
   try {
     const p = await req.json();
 
+    if(p.type==="AVENANT_PERSO"){
+      if(!await responsableDepuisRequete(req))return json({ok:false},403);
+      const {data:a,error}=await sb.from("fk_avenants_perso").update({envoi:new Date().toISOString()})
+        .eq("id",p.id).eq("etat","attente").is("envoi",null).select("*").maybeSingle();
+      if(error||!a)return json({ok:false,erreur:"Envoi déjà lancé ou proposition indisponible."});
+      try{
+        const {data:etat,error:err}=await sb.rpc("fk_avenant_client",{p_jeton:a.jeton});
+        if(err||etat?.etat!=="attente")throw Error("Fiche modifiée");
+        const lien=APP_URL+"/supplement.html#"+a.jeton;
+        const info=a.personnage+" · "+a.jour.split("-").reverse().join("/")+" · +"+a.montant+" €";
+        const texte="Bonjour, voici le personnage supplémentaire proposé pour votre fête. "+info+". Votre devis initial reste valable. Le supplément sera ajouté au solde uniquement si vous acceptez.";
+        await envoyerEmail(a.destinataire,"Fantasy Kids Events · Votre supplément à valider",
+          "<p>"+esc(texte)+"</p><p><a href=\""+lien+"\">Voir et accepter ou refuser le supplément</a></p>",texte+" "+lien,[],{canal:"client"});
+        return json({ok:true});
+      }catch{
+        await sb.from("fk_avenants_perso").update({envoi:null}).eq("id",a.id).eq("etat","attente");
+        return json({ok:false,erreur:"Envoi non confirmé. Vérifie la fiche et l’adresse du client."});
+      }
+    }
+
     if(p.type==="ECHANGES_CLIENT"){
       if(!await responsableDepuisRequete(req))return json({ok:false,erreur:"Réservé aux responsables"},403);
       const {data:ev,error:errEv}=await sb.from("evenements").select("id,email,statut,type_evenement,suivi_client").eq("id",String(p.evId||"")).maybeSingle();
