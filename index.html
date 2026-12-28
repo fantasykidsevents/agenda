@@ -1333,6 +1333,10 @@ background:#fff;border-radius:14px;padding:10px 12px;margin-bottom:10px;box-shad
 
 
   /* Mon espace : priorités visibles d'abord sur téléphone, outils secondaires repliés. */
+  .depart-conseil{margin:12px 0;padding:13px;border-radius:16px;background:#fff6de;color:#48245d;text-align:left;position:relative}
+  .depart-conseil strong,.depart-conseil small{display:block;color:#48245d;line-height:1.45}
+  .depart-conseil strong{font-size:17px}
+  .depart-conseil small{font-size:13px;margin:4px 0 8px}
   .m-overview{margin:12px 0 14px}
   .m-hero{background:linear-gradient(125deg,#482578,#7354bf 64%,#aa75db);color:#fff;border-radius:19px;padding:18px 19px;box-shadow:0 9px 24px #5e31852b}
   .m-hero .eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:.09em;opacity:.8;font-weight:750}
@@ -2407,6 +2411,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   <form class="sheet" id="evForm" novalidate>
     <div class="grab"></div>
     <h2 id="formTitle">Nouvelle animation</h2>
+    <div id="departFiche"></div>
     <section id="offresSuivi" class="mine-head hidden" hidden></section>
     <nav id="ficheTabs" aria-label="Rubriques de la fiche" style="display:flex;gap:7px;overflow-x:auto;padding:8px 0 12px"><button type="button" data-fiche-tab="resume">📋 Essentiel</button><button type="button" data-fiche-tab="client">👤 Client</button><button type="button" data-fiche-tab="animation">🎭 Animation</button><button type="button" data-fiche-tab="finances">💶 Finances</button><button type="button" data-fiche-tab="suivi">📸 Suivi</button></nav>
     <div id="ficheGuide" class="mine-head resp-only hidden" style="margin:5px 0 12px;background:linear-gradient(115deg,#f1faff,#f8efff)"><b id="ficheGuideTitle">✨ Prochaine étape</b><p class="hint" id="ficheGuideText" style="margin:5px 0 8px"></p><button type="button" class="sig photo" id="ficheGuideAction">Continuer</button></div>
@@ -5396,6 +5401,7 @@ function painsInscrit(e){
       <h2>${esc(prochain.titre || prochain.enfant || "Prestation Fantasy")}</h2>
       <p>📅 ${esc(fmtLong(prochain.date))} ${esc(heure || (prochain.heure_debut ? "· " + hhmm(prochain.heure_debut) : ""))}<br>
          🎭 ${esc(p?.role || "Rôle à confirmer")}${prochain.adresse ? `<br>📍 ${esc(prochain.adresse)}` : ""}</p>
+      <div data-depart="${esc(prochain.id)}"></div>
       <div class="m-summary"><span>${nb} prestation${nb > 1 ? "s" : ""} à venir</span>${nbEnAttente ? `<span>⏳ ${nbEnAttente} en attente</span>` : ""}</div>
       <div class="m-hero-actions">
         <button type="button" data-member-open="${esc(prochain.id)}">📋 Voir ma prestation</button>
@@ -5403,6 +5409,7 @@ function painsInscrit(e){
         ${enCours?`${fkMontageEligible(enCours)&&/montage|rangement|démontage/i.test((p?.role||"")+" "+(enCours.titre||""))?`<button type="button" data-fk-montage="${esc(enCours.id)}">🛠️ Montage</button>`:""}${estRoleCostume(p)?`<button type="button" data-member-tenue="${esc(enCours.id)}">👗 Ma tenue</button>`:""}<button type="button" data-fk-pointage>⏱️ Pointage</button><button type="button" data-fk-retour="${esc(enCours.id)}">📝 Signaler</button>`:""}
       </div>
     </div>`;
+    montrerDepart(box.querySelector("[data-depart]"),prochain);
   }
   function retourTenueOuvert(ev) {
     return ev.statut === "termine" || (ev.statut === "confirme" && animationTerminee(ev));
@@ -7096,6 +7103,7 @@ function painsInscrit(e){
     else $("cancelBtn").textContent = "Annuler";
     renderFiche(ev); renderEtapeFiche(ev); renderDevis(ev);
     afficherAnticipationFiche(ev);
+    montrerDepart($("departFiche"),ev);
     renderMonTrajet(ev);
     if (ev) $("bilanBox").innerHTML = bilanHtml(ev);
     $("jourBtnBox").classList.toggle("hidden", !ev || ["annule", "en_attente"].includes(ev.statut) || ev.type_evenement !== "animation");
@@ -8070,6 +8078,7 @@ function painsInscrit(e){
       <button type="button" class="sig" style="width:100%;margin:8px 0;min-height:44px" data-fk-musique>🎵 Musiques de la prestation</button>
       ${painsAcces(ev)&&painsInscrit(ev)?'<button type="button" class="sig photo" data-pains="'+esc(ev.id)+'" style="width:100%">🥪 Liste de sandwichs</button>':""}
       ${missionHtml}
+      <div data-depart="${esc(ev.id)}"></div>
       ${fkMontageEligible(ev)?`<button type="button" class="btn primary" data-fk-montage="${esc(ev.id)}" style="width:100%;margin:8px 0">🛠️ Tâches de montage de l’équipe</button>`:""}
       ${fkRetourEligible(ev)?`<button type="button" class="btn ghost" data-fk-retour="${esc(ev.id)}" style="width:100%;margin:6px 0">📝 Signalement matériel / bilan interne</button>`:""}
       ${!["montage","repetition"].includes(ev.type_evenement) && maMission && estRoleCostume(maMission) ? `<div class="blk"><h4>👗 Mes tenues pour cette date</h4>${mesPieces || "Aucune pièce encodée pour ce personnage."}<br><button type="button" class="btn ghost" data-cost-assign="${esc(ev.id)}" style="margin-top:9px">👗 Voir / choisir mes tenues</button></div>` : ""}
@@ -8116,6 +8125,7 @@ function painsInscrit(e){
     $("jourBg").dataset.prepKey = prepKey;
     $("jourBg").classList.remove("hidden"); document.body.style.overflow = "hidden";
     afficherOngletsJour(ev,etapeARestaurer);
+    montrerDepart($("jourBody").querySelector("[data-depart]"),ev);
     const days = (parseISO(ev.date) - parseISO(todayISO())) / 864e5;
     if (ev.adresse && days >= 0 && days <= 14) meteo(ev).then(t => { if (t && $("jourBg").dataset.id === ev.id) { $("jourMeteo").querySelector("span").textContent = t; $("jourMeteo").classList.remove("hidden"); } });
   }
@@ -18853,13 +18863,48 @@ ${url}
   $("collerPaste").onclick = async () => { try { $("collerTxt").value = await navigator.clipboard.readText(); remplirDepuisMessage(); } catch (e) { $("collerTxt").focus(); toast("Appui long dans la case → Coller"); } };
 
   // ================= 🚗 Alerte « trajet trop serré » =================
+  // Un même départ pour toute l'équipe, calculé sur l'heure prévue chez le client.
+  function heureDepartFantasy(heure,duree){
+    const debut=minOf(heure);
+    if(!Number.isFinite(debut)||!Number.isFinite(duree)||duree<0||duree>1200)return null;
+    const minutes=Math.ceil(duree),marge=15+Math.ceil(minutes*15/100);
+    const depart=debut-minutes-marge;
+    return {heure:hm((depart+1440)%1440)+(depart<0?" la veille":""),minutes,marge};
+  }
+  const departsEnCours=new Map();
+  async function montrerDepart(zone,e){
+    if(!zone)return;
+    const ligne=document.createElement("div");
+    zone.replaceChildren();
+    if(!e||!["animation","contrat_pro"].includes(e.type_evenement)||e.statut!=="confirme"||
+       e.date<todayISO()||!e.heure_debut||estNM(e))return;
+    zone.append(ligne);
+    ligne.className="depart-conseil";
+    ligne.setAttribute("role","status");
+    ligne.textContent="🚗 Calcul du départ de Fantasy…";
+    const base=reglages.fantasy_adresse?.trim(),client=e.adresse?.trim();
+    if(!base||!client){
+      ligne.textContent="🚗 Départ de Fantasy à confirmer · Adresse "+(!base?"de Fantasy":"du client")+" manquante.";
+      return;
+    }
+    const cle=JSON.stringify([base,client]);
+    try{
+      if(!departsEnCours.has(cle))departsEnCours.set(cle,routeEntre(base,client).finally(()=>departsEnCours.delete(cle)));
+      const r=await departsEnCours.get(cle);
+      const h=heureDepartFantasy(e.heure_debut,r.min);
+      if(!h||r.imprecis)throw Error();
+      ligne.innerHTML='<strong>🚗 Départ de Fantasy à '+h.heure+'</strong><small>Vers le client · '+h.minutes+' min de route + '+h.marge+' min de marge<br>Prestation à '+hm(minOf(e.heure_debut))+' · Estimation sans trafic en direct</small>';
+    }catch{
+      ligne.textContent="🚗 Départ de Fantasy à confirmer · Vérifie l’itinéraire et les adresses.";
+    }
+  }
   const cacheRoute = {};
   async function routeEntre(adrA, adrB) {
     const k = normName(adrA) + "→" + normName(adrB); if (cacheRoute[k]) return cacheRoute[k];
     const a = await geocode(adrA), b = await geocode(adrB);
-    const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=false`);
+    const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=false`,{signal:AbortSignal.timeout?.(12000)});
     const j = await r.json(); if (!j.routes || !j.routes[0]) throw new Error("itinéraire introuvable");
-    return cacheRoute[k] = { min: Math.round(j.routes[0].duration / 60), km: j.routes[0].distance / 1000 };
+    return cacheRoute[k] = { imprecis:!!(a.warning||b.warning), min: Math.ceil(j.routes[0].duration / 60), km: j.routes[0].distance / 1000 };
   }
   const finDe = (debut, fin) => { const s = minOf(debut); return minOf(fin) ?? (s != null ? s + 90 : null); };
   const hm = (m) => `${Math.floor(m / 60)}h${pad(m % 60)}`;
