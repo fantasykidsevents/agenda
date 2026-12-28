@@ -2429,8 +2429,9 @@ Deno.serve(async (req) => {
         const {data:etat,error:err}=await sb.rpc("fk_avenant_client",{p_jeton:a.jeton});
         if(err||etat?.etat!=="attente")throw Error("Fiche modifiée");
         const lien=APP_URL+"/supplement.html#"+a.jeton;
-        const info=a.personnage+" · "+a.jour.split("-").reverse().join("/")+" · +"+a.montant+" €";
-        const texte="Bonjour, voici le personnage supplémentaire proposé pour votre fête. "+info+". Votre devis initial reste valable. Le supplément sera ajouté au solde uniquement si vous acceptez.";
+        const euros=n=>Number(n).toFixed(2).replace(".",",")+" €";
+        const info=a.personnage+" · "+a.jour.split("-").reverse().join("/")+" · "+euros(a.montant-a.trajet)+(Number(a.trajet)>0?" + "+euros(a.trajet)+" de déplacement supplémentaire":"");
+        const texte="Bonjour, voici le complément proposé pour votre fête. "+info+". Le supplément total est de "+euros(a.montant)+". Si vous acceptez, le nouveau total sera de "+euros(+a.prix + +a.montant)+" et le solde de "+euros(+a.solde + +a.montant)+". Votre devis initial et votre acompte restent inchangés.";
         await envoyerEmail(a.destinataire,"Fantasy Kids Events · Votre supplément à valider",
           "<p>"+esc(texte)+"</p><p><a href=\""+lien+"\">Voir et accepter ou refuser le supplément</a></p>",texte+" "+lien,[],{canal:"client"});
         return json({ok:true});

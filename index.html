@@ -6791,6 +6791,12 @@ function painsInscrit(e){
       const compteur=$("optList").querySelector('[data-opt="'+cle+'"][data-d="-1"]')?.nextElementSibling;
       if(compteur)compteur.textContent=attente?"⏳":"1";
     }
+    if(!attente&&!actif&&a?.etat!=="accepte"){
+      const proposer=document.createElement("button");
+      proposer.type="button";proposer.className="btn primary";
+      proposer.textContent="📨 Proposer un personnage + déplacement";
+      proposer.onclick=()=>modifierExtraDevis(cle,false);zone.append(proposer);
+    }
     if(attente){
       for(const retirer of (a.envoi?[true]:[false,true])){
         const btn=document.createElement("button");btn.type="button";btn.className="btn ghost";
@@ -6808,15 +6814,26 @@ function painsInscrit(e){
     if(ev.supplement_note||+ev.supplement||avenant?.etat==="accepte")return toast("Supplément déjà enregistré.");
     if(retirer&&!a)return toast("Aucune proposition à annuler.");
     if(!retirer&&a?.envoi)return toast("Déjà envoyé.");
-    const montant=a?.montant??OPTIONS_TOUTES[k][2];
+    const tarif=OPTIONS_TOUTES[k][2];
     const nom=a?.personnage||prompt("Quel personnage supplémentaire proposes-tu ?",supplement(ev)?.nom||"")?.trim();
     if(!nom)return;
-    if(!confirm(retirer?"Annuler cette proposition et désactiver son lien ?":"Envoyer par e-mail la proposition pour "+nom+" à "+ev.email+" ?\n+"+euro(montant)+" · Le solde passera de "+euro(ev.solde)+" à "+euro(r2(+ev.solde+Number(montant)))+" uniquement après acceptation."))return;
+    let trajet=Number(a?.trajet||0);
+    if(!a){
+      const inclus=Number(ev.deplacement_client||0);
+      if(kmCalc?.detail?.mode==="animation_v2"&&!appliquerCorrectionKmAnimation())return;
+      const valeur=prompt("Nouveau coût TOTAL des déplacements (€). Les "+euro(inclus)+" déjà inclus seront déduits automatiquement.",String(kmCalc?.client??inclus).replace(".",","));
+      if(valeur==null)return;
+      if(!/^\d+([.,]\d{1,2})?$/.test(valeur.trim()))return toast("Indique un montant en euros.");
+      trajet=r2(Number(valeur.replace(",","."))-inclus);
+      if(trajet<0)return toast("Le montant doit inclure le trajet initial.");
+    }
+    const montant=Number(a?.montant??r2(tarif+trajet));
+    if(!confirm(retirer?"Annuler cette proposition et désactiver son lien ?":"Envoyer le complément de devis à "+ev.email+" ?\n"+nom+" · "+euro(montant-trajet)+"\nDéplacement supplémentaire · "+euro(trajet)+"\nTotal du supplément · "+euro(montant)+"\nSolde après accord · "+euro(r2(+ev.solde+montant))))return;
     modificationExtra=true;
     try{
       let demande=a;
       if(!a||retirer){
-        const {data,error}=await sb.rpc("fk_avenant_gestion",{p_ev:ev.id,p_action:retirer?"annuler":"proposer",p_id:a?.id||null,p_nom:nom,p_montant:montant,p_solde:ev.solde});
+        const {data,error}=await sb.rpc("fk_avenant_gestion",{p_ev:ev.id,p_action:retirer?"annuler":"proposer",p_id:a?.id||null,p_nom:nom,p_montant:tarif,p_trajet:trajet,p_solde:ev.solde});
         if(error)throw error;
         demande=data;
       }
@@ -7313,6 +7330,7 @@ function painsInscrit(e){
   });
   async function renderDevis(ev) {
     const box = $("devisBox");
+    if(box.contains($("extraDevis")))$("solde").after($("extraDevis"));
     const ok = isResp() && ev && ev.id && ev.type_evenement === "animation" && !estEvenementInterne(ev)
       && (!anticipationActive(ev) || ["reconfirmee","a_traiter"].includes(ev.anticipation.statut));
     box.classList.toggle("hidden", !ok); if (!ok) { renderEtapeFiche(ev); return; }
@@ -7362,6 +7380,7 @@ function painsInscrit(e){
       ${enAttente && d.echeance_relance && d.cycle !== "v2" ? `<p>Relancé le ${dateLocale(d.relance_le)}<br><b>Annulation prévue le ${dateLocale(d.echeance_relance)}</b></p>` : ""}
       ${["confirme","termine","annule"].includes(ev.statut) ? "" : `<button type="button" class="btn ${d?.envoye_le ? "ghost" : "primary"}" id="devisBtn" style="width:100%">${texteBouton}</button>`}`;
     if (editingId !== ev.id) return;
+    if(d?.accepte_le && $("extraDevis"))box.append($("extraDevis"));
     if (ev.statut === "en_attente") {   // 🔕 Case « Ne pas relancer » : bloque les rappels, pas l'expiration
       const l = document.createElement("label"); l.style.cssText = "display:flex;gap:8px;align-items:center;margin:8px 0;font-size:14px";
       l.innerHTML = `<input type="checkbox" style="width:auto" ${ev.ne_pas_relancer ? "checked" : ""} /> 🔕 Ne pas relancer ce client automatiquement`;
@@ -7759,6 +7778,11 @@ function painsInscrit(e){
         if(f.manquants.length)throw new Error("Adresse manquante pour "+f.manquants.join(", "));
         kmCalc.client=f.total;
         Object.assign(kmCalc.detail,{kmClient:f.km,tarifClient:f.tarifClient,billets:f.billets,parkingsClient:f.parking});
+      }
+      if(devisAccepteId && editingId===devisAccepteId){
+        $("devisBox").scrollIntoView({block:"center"});
+        toast("Devis accepté · propose le supplément avec le nouveau trajet.");
+        return;
       }
       const frais=Number(kmCalc.client);
       if(!Number.isFinite(frais)||frais<0)throw new Error("Le montant des déplacements est invalide. Recalcule-les.");
@@ -8362,11 +8386,11 @@ function painsInscrit(e){
     else ev.client_tva = null;
     if(ev.type_evenement==="animation" && kmCalc?.detail?.mode==="animation_v2"){
       if(!appliquerCorrectionKmAnimation())return;
-      if(kmAjouteDansPrix!==null && Math.abs(kmAjouteDansPrix-kmCalc.client)>0.009){
+      if(!devisAccepteId && kmAjouteDansPrix!==null && Math.abs(kmAjouteDansPrix-kmCalc.client)>0.009){
         $("formErr").textContent="💶 Tu as modifié les kilomètres après avoir ajouté les frais au prix. Clique de nouveau sur « Ajouter au prix total » pour mettre le prix à jour.";
         return;
       }
-      if(kmAjouteDansPrix===null && !confirm("Les déplacements ont été calculés mais pas ajoutés au prix de l’animation. Enregistrer quand même sans modifier le prix ?"))
+      if(!devisAccepteId && kmAjouteDansPrix===null && !confirm("Les déplacements ont été calculés mais pas ajoutés au prix de l’animation. Enregistrer quand même sans modifier le prix ?"))
         return;
     }
     if (ev.type_evenement === "contrat_pro" && kmCalc?.detail?.mode === "evt" && kmAjouteDansPrix !== null
@@ -8379,7 +8403,7 @@ function painsInscrit(e){
         && !confirm("Les déplacements ont été calculés mais PAS ajoutés au montant du contrat.\n\nOK = enregistrer sans ces frais.\nAnnuler = revenir cliquer sur « Ajouter au montant du contrat ».")) return;
     const orig = events.find(x => x.id === editingId) || {};
     if(demandeSansReponse(orig)&&ev.statut!=="annule"){$("formErr").textContent="Utilise « Rouvrir la demande » pour réinitialiser le suivi et le devis.";return;}
-    ev.deplacement_client = kmCalc ? kmCalc.client : (orig.deplacement_client ?? null);
+    ev.deplacement_client = kmCalc && !devisAccepteId ? kmCalc.client : (orig.deplacement_client ?? null);
     ev.km_detail = kmCalc ? kmCalc.detail : (orig.km_detail ?? null);
     if (ev.type_evenement === "contrat_pro" && kmCalc?.detail?.mode === "evt") {
       // Un calcul de remboursement ne signifie pas forcément que les frais ont été facturés.

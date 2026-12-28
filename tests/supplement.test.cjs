@@ -164,18 +164,18 @@ test('Superstar inclut trois rôles sans option même si Wix envoie Zoey',async(
   assert.deepEqual(badges.personnagesNonAttribues({...saved,animateurs:'A (Rumi), B (Mira)'}),['Zoey']);
 });
 test('Après devis, la proposition par mail ne change pas le solde', async()=>{
-  const ev={id:"a",theme:"Idol Party",solde:150,prix:215.65,acompte:65.65,acompte_paye:true};
+  const ev={id:"a",deplacement_client:35.65,theme:"Idol Party",solde:150,prix:215.65,acompte:65.65,acompte_paye:true};
   const calls=[];
   const run=new Function("events","sb","cleSupplement","supplement",`
-    const prompt=()=>"Rumi", editingId="a", isResp=()=>true, estSuperstar=()=>false, confirm=()=>true;
-    const toast=()=>{},renderExtra=()=>{},renderOptions=()=>{},euro=String,r2=Number;
+    const kmCalc={client:45.16},prompt=(q,v)=>v||"Rumi", editingId="a", isResp=()=>true, estSuperstar=()=>false, confirm=()=>true;
+    const toast=()=>{},renderExtra=()=>{},renderOptions=()=>{},euro=String,r2=x=>Math.round(x*100)/100;
     const totalSolde=e=>e.solde+(e.supplement||0), OPTIONS_TOUTES={perso_1h:["","",45]};
     const $=k=>({value:events[0][k]});
     ${section(html,'let devisAccepteId=', 'let supplementVerrouille=')}
     devisAccepteId=editingId;return modifierExtraDevis;
   `)([ev],{rpc:async(_,p)=>{
-    calls.push(p.p_action);
-    return {data:{ev:"a",id:"x",personnage:p.p_nom,montant:p.p_montant,etat:p.p_action==="annuler"?"annule":"attente"}};
+    assert.equal(p.p_trajet,9.51);calls.push(p.p_action);
+    return {data:{ev:"a",id:"x",personnage:p.p_nom,montant:p.p_montant+p.p_trajet,trajet:p.p_trajet,etat:p.p_action==="annuler"?"annule":"attente"}};
   },functions:{invoke:async(_,p)=>{calls.push(p.body.type);return {data:{ok:true}}}}},app.cleSupplement,app.supplement);
   await run("perso_1h",false);await run("perso_1h",false);
   await run("perso_1h",true);

@@ -21,7 +21,7 @@ async function afficher(choix=null){
     $("info").textContent=a.personnage+" · "+a.formule+" · "+a.jour.split("-").reverse().join("/");
     const refuse=a.etat==="refuse", attente=a.etat==="attente";
     bilan.replaceChildren();
-    for(const [nom,n] of [["Devis initial",a.prix],["Acompte reçu",a.acompte],["Solde initial",a.solde],["Supplément"+(refuse?" refusé":""),a.montant],[attente?"Solde si vous acceptez":"Solde à payer",Number(a.solde)+(refuse?0:Number(a.montant))]]){
+    for(const [nom,n] of [["Devis initial",a.prix],["Acompte reçu",a.acompte],["Solde initial",a.solde],[a.personnage,Number(a.montant)-Number(a.trajet||0)],...(Number(a.trajet)>0?[["Déplacement supplémentaire",a.trajet]]:[]),["Supplément"+(refuse?" refusé":""),a.montant],[attente?"Total si vous acceptez":"Total",Number(a.prix)+(refuse?0:Number(a.montant))],[attente?"Solde si vous acceptez":"Solde à payer",Number(a.solde)+(refuse?0:Number(a.montant))]]){
       const ligne=document.createElement("div");ligne.innerHTML="<dt></dt><dd></dd>";ligne.firstChild.textContent=nom;ligne.lastChild.textContent=eur(n);bilan.append(ligne);
     }
     bilan.hidden=false;
