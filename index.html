@@ -4695,6 +4695,14 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       if(valide())cible.innerHTML='Suivi indisponible. <button type="button" class="sig" data-relire>Réessayer</button>';
     }
   }
+  function changementsProposition(avant, apres){
+    const changements=[];
+    for(const [cle,label] of [["theme","Formule"],["date","Date"],["heure_debut","Début"],["heure_fin","Fin"],["type_evenement","Type"]]){
+      const lire=o=>String(o[cle]||"").slice(0,cle.startsWith("heure_")?5:undefined);
+      if(lire(avant)!==lire(apres))changements.push(label+" · "+(lire(avant)||"—")+" → "+(lire(apres)||"—"));
+    }
+    return changements;
+  }
   function configOffres(ev){
     offreAbort?.abort();offreAbort=new AbortController();
     offreAncienneEquipe=ev?.animateurs||"";
@@ -4791,7 +4799,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
           if(!role()||!ordre.length)return signaler("Choisis un rôle et au moins un membre.");
           const places=el("places")?.valueAsNumber??1,pref=b===el("pref"),lieu=el("lieu-offre").value.trim()||"Commune à préciser",prix=el("prix-offre");
           if(!pref){
-            if($("date").value!==ev.date||$("heure_debut").value.slice(0,5)!==(ev.heure_debut||"").slice(0,5)||$("heure_fin").value.slice(0,5)!==(ev.heure_fin||"").slice(0,5))return signaler("Enregistre les changements d’horaires avant de proposer.");
+            const changements=changementsProposition(ev,Object.fromEntries(["theme","date","heure_debut","heure_fin","type_evenement"].map(k=>[k,$(k).value])));
+            if(changements.length)return signaler(changements.join(" · ")+". Enregistre la fiche avant de proposer.");
             if(!Number.isInteger(places)||places<1||places>ordre.length)return signaler("Choisis au moins un candidat par place.");
             if(extra && extra.nom && normName(role())===normName(extra.nom) && !prix.value)
               return signaler("Précise la rémunération du deuxième interprète.");
@@ -8360,6 +8369,21 @@ function painsInscrit(e){
     if (editingId) ev.id = editingId;
     $("saveBtn").disabled = true;
     try {
+      const initial=editingId && events.find(x=>String(x.id)===String(editingId));
+      if(initial && !DEMO && peutConfirmerRemise() && ["animation","evenement","contrat_pro"].includes(initial.type_evenement) && !estNM(initial) && !estHors(initial)){
+        const changements=changementsProposition(initial,ev);
+        if(changements.length){
+          const seq=offreFormSeq;
+          const suivi=await offreRPC("liste",{fiche:initial.id});
+          if(seq!==offreFormSeq)return;
+          const roles=suivi.files.filter(f=>String(f.ev)===String(initial.id)&&f.etat==="ouverte").map(f=>f.role);
+          if(roles.length&&!confirm("⚠️ Ce changement va arrêter les propositions en cours pour "+roles.join(", ")+".\n\n"+changements.join("\n")+"\n\nEnregistrer et arrêter ces propositions ?")){
+            devisApres=false;
+            $("formErr").textContent="Fiche non enregistrée. Tes propositions restent actives. Vérifie la formule et les horaires.";
+            return;
+          }
+        }
+      }
       await store.save(ev);
       if(retourComptes){await reload();closeForm();toast("Déplacements et paie enregistrés");return;}
       if (devisApres && editingId) { devisApres = false; envoyerDevis(editingId); }
