@@ -2568,8 +2568,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     </details></div>
     <div id="devisBox" class="anniv-only devis-box hidden"></div>
     <div class="sec">Statut<span class="anniv-only" style="display:inline"> & solde</span></div>
-    <div class="anniv-only"><label for="solde">💶 Solde à encaisser le jour J (€) <small class="hint" style="display:inline">— visible par l'équipe</small></label>
-    <input id="solde" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Calculé : prix − acompte" /></div>
+    <div class="anniv-only"><label for="solde"><span id="soldeTitre">💶 Solde à encaisser le jour J (€)</span> <small class="hint" style="display:inline">— visible par l'équipe</small></label>
+    <input id="solde" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Calculé : prix − acompte" /><strong id="extraDevis" aria-live="polite"></strong></div>
     <div class="resp-only" id="siteDateOptions">
       <label>🌐 Date sur le site (« Dates prises »)</label>
       <div class="seg" id="siteSeg">
@@ -6764,6 +6764,44 @@ function painsInscrit(e){
   });
   $("prix").addEventListener("input",renderPrixDetail);
   const optTexte = (sel) => Object.entries(sel || {}).filter(([k, n]) => k === "tatouage" ? tatouagesDemandes({ options: sel }) : +n > 0).map(([k, n]) => { const o = OPTIONS_TOUTES[k]; return o ? `${o[1]}${k === "tatouage" ? " · 2 € par enfant réellement tatoué" : +n > 1 ? " ×" + n : ""}` : ""; }).filter(Boolean).join(" · ");
+  let devisAccepteId=null, modificationExtra=false;
+  const marqueExtra="Personnage supplémentaire après devis";
+  function afficherExtraDevis(){
+    const ev=events.find(e=>e.id===editingId), zone=$("extraDevis");
+    zone.textContent="";
+    $("soldeTitre").textContent=ev?.supplement_note===marqueExtra?"💶 Solde hors personnage ajouté (€)":"💶 Solde à encaisser le jour J (€)";
+    if(!ev||!isResp()||devisAccepteId!==ev.id)return;
+    const cle=cleSupplement(ev.theme);
+    if(!cle||supplement(ev)?.cle||estSuperstar(ev))return;
+    const actif=ev.supplement_note===marqueExtra;
+    zone.textContent=actif ? "✅ Personnage ajouté après devis · +"+euro(ev.supplement)+" · Total à encaisser "+euro(totalSolde(ev))
+      : "Devis accepté · Utilise + pour ajouter le personnage au solde avec l’accord du client.";
+    if(actif){
+      $("optList").querySelector('[data-opt="'+cle+'"][data-d="1"]')?.setAttribute("disabled","");
+      const compteur=$("optList").querySelector('[data-opt="'+cle+'"][data-d="-1"]')?.nextElementSibling;
+      if(compteur)compteur.textContent="1";
+    }
+  }
+  async function modifierExtraDevis(k,retirer){
+    const ev=events.find(e=>e.id===editingId);
+    if(!ev||!isResp()||ev.id!==devisAccepteId||modificationExtra)return;
+    if(k!==cleSupplement(ev.theme)||ev.theme!==$("theme").value||supplement(ev)?.cle||estSuperstar(ev))return toast("Vérifie la formule et les options du devis.");
+    if(ev.solde==null||+$("solde").value!==+ev.solde||!["non",null,undefined].includes(ev.solde_encaisse))return toast("Vérifie le solde avant de continuer.");
+    const actif=ev.supplement_note===marqueExtra;
+    if(retirer!==actif||(!actif && (ev.supplement_note||+ev.supplement)))return toast("Vérifie les suppléments déjà enregistrés.");
+    const montant=OPTIONS_TOUTES[k][2],avant=totalSolde(ev),apres=r2(avant+(retirer?-montant:montant));
+    if(!confirm((retirer?"Retirer":"Ajouter")+" maintenant "+euro(montant)+" pour le personnage supplémentaire ?\nSolde à encaisser · "+euro(avant)+" → "+euro(apres)+"\nDevis et acompte inchangés. Confirme uniquement avec l’accord du client. L’enregistrement est immédiat."))return;
+    modificationExtra=true;
+    try{
+      const {data,error}=await sb.rpc("fk_personnage_apres_devis",{p_id:ev.id,p_theme:ev.theme,p_solde:ev.solde,p_retirer:retirer});
+      if(error)throw error;
+      Object.assign(ev,data);
+      const courant=events.find(x=>x.id===ev.id);if(courant)Object.assign(courant,data);
+      if(editingId===ev.id){renderOptions();renderExtra();}
+      toast("✅ Enregistré · À encaisser "+euro(totalSolde(ev)));
+    }catch(err){alert(err.message||"Impossible de modifier le supplément.");}
+    finally{modificationExtra=false;}
+  }
   let supplementVerrouille=false;
   let optSel = {};
   // 💶 Prix de base des formules (tarifs du site)
@@ -6834,12 +6872,14 @@ function painsInscrit(e){
     const t = optTotal(optSel), tat = tatouagesDemandes({ options: optSel });
     $("optTot").textContent = resp && (t || tat) ? `Options : ${euro(t)} ajoutés au prix total${tat ? ` · tatouages : ${euro(TAT)} par enfant réellement tatoué, ajoutés au solde du jour` : ""}` : "";
     renderPrixDetail();
+    afficherExtraDevis();
     if ($("horsZoneToggle")) $("horsZoneToggle").textContent = optSel.hors_zone ? "✅ Hors zone : 25 € ajoutés · retirer" : "🚗 Hors zone : ajouter 25 €";
   }
   $("optList").addEventListener("click", (e) => {
     const b = e.target.closest("[data-opt]"); if (!b) return;
     const k = b.dataset.opt, avant = optTotal(optSel);
-    if(k.startsWith("perso_") && supplementVerrouille){toast("Supplément verrouillé · devis accepté ou non vérifié.");return;}
+    if(k.startsWith("perso_") && supplementVerrouille){if(devisAccepteId)return modifierExtraDevis(k,+b.dataset.d<0);
+      toast("Vérification du devis nécessaire.");return;}
     const ajout = b.dataset.toggle ? !tatouagesDemandes({ options: optSel }) : +b.dataset.d > 0, bloc = optionBloquee(k);
     if (ajout && bloc) { toast(bloc); return; }
     const n = b.dataset.toggle ? (tatouagesDemandes({ options: optSel }) ? 0 : 1) : Math.min(k === "hors_zone" || k === "couronne" ? 1 : Infinity, Math.max(0, (+optSel[k] || 0) + +b.dataset.d)); if (n) optSel[k] = n; else delete optSel[k];
@@ -6942,6 +6982,7 @@ function painsInscrit(e){
     memoriserDossier(ev);
     retourComptes=null;
     $("evForm").classList.remove("paie-directe");
+    devisAccepteId=null;$("extraDevis").textContent="";
     supplementVerrouille=!!ev && ev.type_evenement==="animation" && !DEMO;
     optSel = optionsFormule(ev); devisApres = false;
     $("extraNom").value=supplement(ev)?.nom||"";
@@ -7250,6 +7291,8 @@ function painsInscrit(e){
     if (!DEMO) { try { ({ data: d,error:erreurDevis } = await sb.from("devis").select("envoye_le,accepte_le,reponse_client,reponse_motif,reponse_message,reponse_le,relance_le,relance_nombre,echeance_relance,auto_suivi,auto_relance_etat,cycle,options_ajoutees,options_montant,devis_reponses_externes(envoi,recue_le,note)").eq("evenement_id", ev.id).maybeSingle()); } catch (err) { erreurDevis=err; } }
     if (editingId !== ev.id) return;
     supplementVerrouille=!!(erreurDevis||d?.accepte_le);
+    devisAccepteId=!erreurDevis&&d?.accepte_le?ev.id:null;
+    afficherExtraDevis();
     renderEtapeFiche(ev,d);
     $("optionsClientAlert").querySelector("[data-revision]")?.remove();
     const demande=supplement(ev), cle=cleSupplement(ev.theme);
@@ -10043,9 +10086,9 @@ function painsInscrit(e){
         label.append(select);trio.append(label);
       }
     }
-    box.hidden=!isGest() || $("type_evenement").value!=="animation" || !demande;
+    box.hidden=!isGest() || $("type_evenement").value!=="animation" || (!demande && events.find(e=>e.id===editingId)?.supplement_note!==marqueExtra);
     if(box.hidden)return;
-    const nom=demande.nom, select=$("extraMembre");
+    const nom=demande?.nom||"", select=$("extraMembre");
     if(document.activeElement!==$("extraNom")) $("extraNom").value=nom;
     $("extraRole").textContent="🎤 Personnage 2 : "+(nom||"à préciser");
     remplirInterpretes(select,nom);

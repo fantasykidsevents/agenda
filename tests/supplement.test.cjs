@@ -70,7 +70,7 @@ test('Double clic et devis accepté, le total ne change qu’une fois',()=>{
   const prix={value:180,dispatchEvent(){}};
   const bouton={dataset:{opt:'perso_1h',d:'1'}};
   const run=new Function('$','Event','supplement','cleSupplement','supplementVerrouille',`
-    let optSel={}; const clic=e=>$('optList').fn(e);
+    let devisAccepteId=null,optSel={}; const clic=e=>$('optList').fn(e);
     const renderOptions=()=>{}, isResp=()=>true,toast=()=>{};
     ${section(html,'const OPTIONS_FEE =','function renderPrixDetail')}
     ${section(html,'function optionBloquee','function noteOption')}
@@ -162,4 +162,24 @@ test('Superstar inclut trois rôles sans option même si Wix envoie Zoey',async(
   assert.equal(saved.prix,350);assert.equal(saved.options.perso_1h,1);
   assert.deepEqual(badges.personnagesNonAttribues(saved),['Rumi','Mira','Zoey']);
   assert.deepEqual(badges.personnagesNonAttribues({...saved,animateurs:'A (Rumi), B (Mira)'}),['Zoey']);
+});
+test('Après accord, le personnage modifie le solde à encaisser une seule fois sans réécrire le devis', async()=>{
+  const ev={id:"a",theme:"Idol Party",solde:150,prix:215.65,acompte:65.65,acompte_paye:true};
+  const calls=[];
+  const run=new Function("events","sb","cleSupplement","supplement",`
+    const editingId="a", isResp=()=>true, estSuperstar=()=>false, confirm=()=>true;
+    const toast=()=>{},renderExtra=()=>{},renderOptions=()=>{},euro=String,r2=Number;
+    const totalSolde=e=>e.solde+(e.supplement||0), OPTIONS_TOUTES={perso_1h:["","",45]};
+    const $=k=>({value:events[0][k]});
+    ${section(html,'let devisAccepteId=', 'let supplementVerrouille=')}
+    devisAccepteId=editingId;return modifierExtraDevis;
+  `)([ev],{rpc:async(_,p)=>{
+    calls.push(p.p_retirer);
+    return {data:{supplement:p.p_retirer?null:45,supplement_note:p.p_retirer?null:"Personnage supplémentaire après devis"}};
+  }},app.cleSupplement,app.supplement);
+  await run("perso_1h",false);await run("perso_1h",false);
+  assert.equal(ev.solde+ev.supplement,195);
+  await run("perso_1h",true);
+  assert.deepEqual(calls,[false,true]);
+  assert.deepEqual([ev.prix,ev.acompte,ev.solde,ev.supplement],[215.65,65.65,150,null]);
 });
