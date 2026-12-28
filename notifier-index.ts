@@ -675,9 +675,9 @@ async function importerResaSite() {
       const valide = !!promo && code.length >= 3 && code.length <= 30 && promo.actif && (!promo.evenement_id || promo.evenement_id===ev.id) && (!promo.debut || promo.debut<=jour) && (!promo.fin || promo.fin>=jour);
       Object.assign(o,{code_promo:code.slice(0,30),promo_demande_le:s.createdDate,...(valide?{code_promo_id:promo.id,promo_type:promo.type_reduction,promo_montant:promo.montant}:{})});
     }
-    const { error } = await sb.from("reservations").insert(o);
+    const { data: ajout, error } = await sb.from("reservations").insert(o).select("confirmee_le").single();
     if (error) { if (error.code === "23505") continue; throw error; }
-    crees.push({ ...o, titre: ev.titre });
+    crees.push({ ...o, confirmee_le: ajout?.confirmee_le, titre: ev.titre });
   }
   await sb.from("parametres").upsert({ cle: "import_resa_depuis", valeur: dernier });
   return crees;
@@ -3123,7 +3123,7 @@ Deno.serve(async (req) => {
           // Une réservation Wix figure déjà dans la section réservations.
           // Éviter un doublon de cloche et un deuxième e-mail automatique.
           for (const m of (equipe || []).filter((y) => y.responsable && y.email)) {
-            resultats.push(await envoyerPush(m.email, { title: `🎟️ Nouvelle réservation : ${x.titre}`, body: `${x.nom} · ${x.places} place${x.places > 1 ? "s" : ""}${x.bebes ? ` + ${x.bebes} bébé${x.bebes > 1 ? "s" : ""}` : ""} (via le site, à vérifier)`, url: "./index.html", tag: `resa-${x.wix_submission_id}` }, { sansCloche: true }));
+            resultats.push(await envoyerPush(m.email, { title: `🎟️ Nouvelle réservation : ${x.titre}`, body: `${x.nom} · ${x.places} place${x.places > 1 ? "s" : ""}${x.bebes ? ` + ${x.bebes} bébé${x.bebes > 1 ? "s" : ""}` : ""} · ${x.confirmee_le ? "✅ Confirmée automatiquement" : "À vérifier"}`, url: "./index.html", tag: `resa-${x.wix_submission_id}` }, { sansCloche: true }));
           }
         }
       } catch (e) { console.error("import résa", e); resultats.push({ erreur_import_resa: String(e?.message || e) }); }
