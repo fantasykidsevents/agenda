@@ -1,0 +1,22 @@
+const fs=require('node:fs');const path=require('node:path');const {test}=require('node:test');const assert=require('node:assert/strict');
+const s=fs.readFileSync(path.join(__dirname,'..','notifier-index.ts'),'utf8');
+test('annulation, absence de réponse ou retrait libère les affectations provisoires',()=>{
+const cut=(a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);assert.ok(i>=0&&j>i);return s.slice(i,j);};
+const f=new Function(cut("const norm =","// L'heure des animations")+"\nconst CHAMPS_IMPORTANTS=['date','heure_debut','heure_fin','adresse'];\n"+cut("function quiPrevenir(","// ---------- 💌 Mailing")+ "\nreturn quiPrevenir;")();
+const avant={statut:"en_attente",type_evenement:"animation",animateurs:"Océane (Belle), Mélanie (acc)",date:"2027-01-22"};
+const res=(m,n,p)=>f(m,n,p).map(x=>[x.nom,x.type]);
+assert.deepEqual(res("UPDATE",{...avant,statut:"annule",suivi_client:{etat:"cloture"}},avant),[["Océane","annulee"],["Mélanie","annulee"]]);
+assert.deepEqual(res("UPDATE",{...avant,statut:"annule",animateurs:""},avant),[["Océane","annulee"],["Mélanie","annulee"]]);
+assert.deepEqual(res("UPDATE",{...avant,statut:"annule",refus_client:{raison:"autre"}},avant),[["Océane","refusee"],["Mélanie","refusee"]]);
+assert.deepEqual(res("UPDATE",{...avant,statut:"annule",suivi_client:{etat:"cloture",mail:"accepte"}},{...avant,statut:"annule"}),[]);
+assert.deepEqual(res("UPDATE",{...avant,animateurs:"Mélanie (acc)"},avant),[["Océane","retire"]]);
+assert.deepEqual(res("UPDATE",avant,{...avant,animateurs:""}),[]);
+assert.deepEqual(res("UPDATE",{...avant,statut:"confirme"},avant),[["Océane","nouvelle"],["Mélanie","nouvelle"]]);
+assert.deepEqual(res("UPDATE",{...avant,statut:"annule"},{...avant,statut:"confirme"}),[["Océane","annulee"],["Mélanie","annulee"]]);
+assert.deepEqual(res("DELETE",avant,avant),[["Océane","annulee"],["Mélanie","annulee"]]);
+assert.deepEqual(res("DELETE",{...avant,statut:"annule"},{...avant,statut:"annule"}),[]);
+assert.deepEqual(res("UPDATE",{...avant,statut:"annule"},{...avant,animateurs:""}),[]);
+assert.ok(s.includes("Tu peux libérer ce créneau dans ton agenda."));
+assert.ok(s.includes("Demande clôturée · ton créneau est libéré"));
+assert.match(s,/annulee: "prestation", refusee: "prestation", retire: "prestation"/);
+});

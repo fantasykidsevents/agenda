@@ -122,6 +122,7 @@ const TEXTES = {
   nouvelle: { emoji: "🎭", titre: "Nouvelle animation" },
   modifiee: { emoji: "✏️", titre: "Animation modifiée" },
   annulee:  { emoji: "❌", titre: "Animation annulée" },
+  refusee:  { emoji: "🙅", titre: "Refusée par le client · ta date est libérée" },
   retire:   { emoji: "👋", titre: "Vous n'êtes plus sur cette animation" },
   paie:     { emoji: "💶", titre: "Votre prestation a été payée" },
   rappel:   { emoji: "⏰", titre: "C'est bientôt !" },
@@ -242,7 +243,7 @@ async function envoyerEmail(to, sujet, html, texte, pj = [], options: { canal?: 
 // Préférences individuelles : les cases non encore enregistrées restent cochées.
 // Elles ne concernent jamais les mails transactionnels envoyés AUX CLIENTS.
 const CATEGORIES = {
-  nouvelle: "prestation", modifiee: "prestation", annulee: "prestation", retire: "prestation",
+  nouvelle: "prestation", modifiee: "prestation", annulee: "prestation", refusee: "prestation", retire: "prestation",
   rappel: "rappels", rappel_veille: "rappels", fin: "rappels", tatouages_milieu: "rappels",
   paie: "paiements",
   materiel: "materiel", materiel_j3: "materiel", materiel_j1: "materiel",
@@ -368,7 +369,10 @@ async function prevenir(email, prenom, type, ev, role, options: { sansEmail?: bo
   if (!email) return { pushs: 0, mail: "pas d'e-mail" };
   const T = TEXTES[type];
   const titresPro = { nouvelle: "Nouveau contrat pro", modifiee: "Contrat pro modifié", annulee: "Contrat pro annulé", retire: "Vous n'êtes plus sur ce contrat pro" };
-  const titreNotif = ev.type_evenement === "contrat_pro" ? (titresPro[type] || T.titre) : T.titre;
+  const creneauLibere = ["annulee", "refusee", "retire"].includes(type);
+  const clotureSansReponse = type === "annulee" && ev.suivi_client?.etat === "cloture";
+  const titreNotif = clotureSansReponse ? "Demande clôturée · ton créneau est libéré" :
+    ev.type_evenement === "contrat_pro" ? (titresPro[type] || T.titre) : T.titre;
   const emojiNotif = ev.type_evenement === "contrat_pro" && titresPro[type] ? "💼" : T.emoji;
   const titre = titreDe(ev);
   const estFicheDuJour = type === "fin" || type === "tatouages_milieu";
@@ -378,6 +382,7 @@ async function prevenir(email, prenom, type, ev, role, options: { sansEmail?: bo
   const enceinte = ENCEINTES[ev.enceinte] || "";
   const euros = (n) => `${Number(n || 0).toFixed(2).replace(".", ",").replace(",00", "")} €`;
   let body = `${titre}\n${quand(ev)}${role ? `\nRôle : ${role === "acc" ? "accompagnateur" : role}` : ""}`;
+  if (creneauLibere) body += "\nTu peux libérer ce créneau dans ton agenda.";
   if (type === "rappel_veille") {
     let h = "";
     try { const x = JSON.parse(ev.equipe_detail || "[]").find((y) => norm(y.prenom) === norm(prenom)); if (x && (x.debut || x.fin)) h = `${(x.debut || "…").slice(0, 5).replace(":", "h")} – ${(x.fin || "…").slice(0, 5).replace(":", "h")}`; } catch (_) { /* */ }
@@ -450,6 +455,7 @@ async function prevenir(email, prenom, type, ev, role, options: { sansEmail?: bo
     ...(type === "meteo" ? [["🌧️ Prévision", ev.__meteo], ["👤 Client", `${ev.parent || ""}${ev.telephone ? " · " + ev.telephone : ""}`]] : []),
     ...(type === "acompte" ? [["💰 Acompte", euros(ev.__acompte)], ["👤 Client", `${ev.parent || ""}${ev.telephone ? " · " + ev.telephone : ""}`]] : []),
     ...(type === "demande" ? [["👤 Client", `${ev.parent || ""}${ev.telephone ? " · " + ev.telephone : ""}`], ["📝 Détails", ev.notes]] : []),
+    ...(creneauLibere ? [["📅 Créneau libéré", "Tu peux libérer ce créneau dans ton agenda."]] : []),
     ["📅 Quand", quand(ev)],
     ["🎭 Votre rôle", role === "acc" ? "Accompagnateur (acc)" : role],
     ["✨ Thème", ev.theme],
@@ -1965,24 +1971,35 @@ function quiPrevenir(type, ev, ancien) {
   const ancMap = new Map(anc.map((a) => [norm(a.nom), a]));
   const nouvSet = new Set(nouv.map((a) => norm(a.nom)));
   const out = [];
+  const etaitAttribuee = ["en_attente", "confirme"].includes(ancien.statut);
 
   if (type === "INSERT") {
     if (ev.statut === "confirme") nouv.forEach((a) => out.push({ ...a, type: "nouvelle" }));
   } else if (type === "UPDATE") {
-    if (ev.statut === "en_attente") return out;
-    const vientDetreAnnule = ev.statut === "annule" && ancien.statut === "confirme";
-    const reactive = ev.statut !== "annule" && ancien.statut === "annule";
+    // Une affectation provisoire bloque aussi la disponibilité du membre.
+    // Prévenir les anciens affectés même si l'équipe est effacée à la clôture.
+    if (ev.statut === "annule") {
+      if (etaitAttribuee) for (const a of ancMap.values())
+        out.push({ ...a, type: ev.refus_client ? "refusee" : "annulee" });
+      return out;
+    }
+    if (ev.statut === "en_attente") {
+      // Retrait d'un membre d'une demande encore provisoire.
+      if (etaitAttribuee) for (const a of ancMap.values())
+        if (!nouvSet.has(norm(a.nom))) out.push({ ...a, type: "retire" });
+      return out;
+    }
+    const reactive = ancien.statut === "annule";
     const change = CHAMPS_IMPORTANTS.some((k) => (ev[k] || "") !== (ancien[k] || ""));
     for (const a of nouv) {
       const avant = ancMap.get(norm(a.nom));
-      if (ev.statut === "annule") { if (vientDetreAnnule && avant) out.push({ ...a, type: "annulee" }); continue; }
       if (ev.statut === "confirme" && (!avant || reactive || ancien.statut !== "confirme")) out.push({ ...a, type: "nouvelle" });
-      else if (change || (avant.role || "") !== (a.role || "")) out.push({ ...a, type: "modifiee" });
+      else if (avant && (change || (avant.role || "") !== (a.role || ""))) out.push({ ...a, type: "modifiee" });
     }
-    if (ev.statut === "confirme")
-      for (const a of anc) if (!nouvSet.has(norm(a.nom))) out.push({ ...a, type: "retire" });
+    if (ev.statut === "confirme" && etaitAttribuee)
+      for (const a of ancMap.values()) if (!nouvSet.has(norm(a.nom))) out.push({ ...a, type: "retire" });
   } else if (type === "DELETE") {
-    if (ancien.statut === "confirme") anc.forEach((a) => out.push({ ...a, type: "annulee" }));
+    if (etaitAttribuee) for (const a of ancMap.values()) out.push({ ...a, type: "annulee" });
   }
   return out;
 }
