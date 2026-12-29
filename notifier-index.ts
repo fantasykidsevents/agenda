@@ -2415,6 +2415,53 @@ async function traiterSuivisClients(){
   return resultats;
 }
 
+// Scheduled requests must be authenticated as service_role. The second check
+// handles a still-valid cron JWT when Supabase rotates the runtime key.
+async function planificateurDepuisRequete(req: Request): Promise<boolean> {
+  const autorisation=req.headers.get("Authorization")||"";
+  const cle=env("SUPABASE_SERVICE_ROLE_KEY");
+  if(cle&&autorisation==="Bearer "+cle)return true;
+  const publique=env("SUPABASE_ANON_KEY")||env("SUPABASE_PUBLISHABLE_KEY");
+  if(!publique||!/^Bearer\s+\S+$/i.test(autorisation))return false;
+  try {
+    const rep=await fetch(env("SUPABASE_URL").replace(/\/$/,"")+"/rest/v1/rpc/fk_verifier_planificateur",{
+      method:"POST",headers:{apikey:publique,Authorization:autorisation,"Content-Type":"application/json"},body:"{}"
+    });
+    return rep.ok && await rep.json()===true;
+  } catch {return false;}
+}
+async function livrerPropositions() {
+  const {data,error}=await sb.rpc("fk_reclamer_push_propositions");
+  if(error)throw error;
+  const stats={prises:0,envoyees:0,desactivees:0,aRetenter:0,ackIncertain:0};
+  for(const a of data||[]) {
+    stats.prises++;
+    let resultat="echec";
+    try {
+      // Propositions are invitations to a prestation, not ordinary reminders.
+      const {data:pref,error:errPref}=await sb.from("preferences_notifications").select("choix")
+        .eq("email",String(a.email).trim().toLowerCase()).maybeSingle();
+      if(errPref)throw errPref;
+      if(pref?.choix?.prestation?.push===false)resultat="desactive";
+      else {
+        const n=await envoyerPush(a.email,{title:a.tag.startsWith("decision-")?"🔔 Réponse de l’équipe":"✨ Proposition de prestation",
+          body:a.contenu,url:"./index.html?vue=mine",tag:a.tag},
+          {dejaEnCloche:true,categorie:"prestation",autorisePush:true,ttl:3600});
+        if(n>0)resultat="envoye";
+      }
+    } catch { /* Leave the job retryable; never log addresses or subscription keys. */ }
+    if(resultat==="envoye")stats.envoyees++;
+    else if(resultat==="desactive")stats.desactivees++;
+    else stats.aRetenter++;
+    try {
+      const ack=await sb.rpc("fk_confirmer_push_proposition",{p_id:a.id,p_bail:a.bail,p_resultat:resultat});
+      if(ack.error||ack.data!==true)stats.ackIncertain++;
+    }catch{stats.ackIncertain++;}
+  }
+  if(stats.prises)console.info("push propositions",JSON.stringify(stats));
+  return stats;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
@@ -2896,24 +2943,16 @@ Deno.serve(async (req) => {
     }
 
     // Rappels 1h avant (appelé toutes les 5 minutes par la tâche planifiée)
-    if (p.type === "PUSH_OFFRES" && req.headers.get("Authorization") !== "Bearer "+env("SUPABASE_SERVICE_ROLE_KEY"))
-      return json({ok:false},403);
-    if (p.type === "PUSH_OFFRES" || p.type === "RAPPELS") {
-      // Propositions privées : la cloche existe déjà, le serveur choisit les destinataires.
+    const appelPlanifie = p.type === "PUSH_OFFRES" || p.type === "RAPPELS";
+    const planificateur = appelPlanifie && await planificateurDepuisRequete(req);
+    if (p.type === "PUSH_OFFRES" && !planificateur) return json({ok:false},403);
+    if (appelPlanifie && planificateur) {
+      let stats=null;
       if (PUSH_OK) {
-        try {
-          const {data,error}=await sb.rpc("fk_push_propositions");
-          if(error) throw error;
-          for(const a of data||[]) {
-            try {
-              await envoyerPush(a.email,{title:a.tag.startsWith("decision-") ? "🔔 Réponse de l’équipe" : "✨ Proposition de prestation",body:a.contenu,
-                url:"./index.html?vue=mine",tag:a.tag},
-                {dejaEnCloche:true,categorie:"rappels",ttl:3600});
-            } catch { console.error("Échec du push de proposition"); }
-          }
-        } catch { console.error("Notifications des propositions indisponibles"); if(p.type==="PUSH_OFFRES")return json({ok:false},503); }
+        try { stats=await livrerPropositions(); }
+        catch { console.error("Notifications des propositions indisponibles"); if(p.type==="PUSH_OFFRES")return json({ok:false},503); }
       }
-      if (p.type === "PUSH_OFFRES") return json({ok:PUSH_OK},PUSH_OK?200:503);
+      if(p.type==="PUSH_OFFRES")return json({ok:PUSH_OK,livraisons:stats},PUSH_OK?200:503);
     }
     if (p.type === "RAPPELS") {
       const { data: aVenir, error } = await sb.rpc("rappels_a_envoyer");
@@ -2921,7 +2960,7 @@ Deno.serve(async (req) => {
       const { data: equipe } = await sb.from("equipe").select("prenom,email,responsable");
       const parNom = new Map((equipe || []).map((m) => [norm(m.prenom), m]));
       const resultats = [];
-      if ((req.headers.get("Authorization")||"")==="Bearer "+env("SUPABASE_SERVICE_ROLE_KEY")) { try { resultats.push(...await relancesFichesAnniversaire()); } catch { console.error('Relances fiches indisponibles'); }
+      if (planificateur) { try { resultats.push(...await relancesFichesAnniversaire()); } catch { console.error('Relances fiches indisponibles'); }
         try { resultats.push(...await traiterSuivisClients()); } catch(e) { console.error("Suivis clients automatiques",e); } }
       // 💌 Le parcours ouverture / J+7 / J+14 s'exécute côté serveur, même
       // lorsque l'agenda est fermé. La cloche des réponses est créée en SQL.

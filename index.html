@@ -10428,7 +10428,7 @@ function painsInscrit(e){
   // 🔔 Préférences individuelles, indépendantes sur chaque compte.
   // La cloche reste active : les cases ne changent que les e-mails et les pushs.
   const TYPES_PREF_NOTIF = [
-    ["prestation", "🎭 Prestations", "Nouvelle affectation, changement, retrait ou annulation", true],
+    ["prestation", "🎭 Prestations", "Propositions, nouvelles affectations, changement, retrait ou annulation", true],
     ["rappels", "⏰ Rappels", "La veille, avant la prestation et en fin d'animation", true],
     ["paiements", "💶 Paiements", "Quand Jordan marque une prestation payée", true],
     ["materiel", "🎒 Matériel et costumes", "Signalements, oublis et préparation", true],
@@ -11330,15 +11330,29 @@ function painsInscrit(e){
   // Une ouverture de l'app répare aussi un abonnement supprimé côté serveur.
   let dernierPush = null, inscriptionPush = null;
   const emailPush = () => currentUser?.email?.toLowerCase();
-  function inscrirePush(email) {
-    if (inscriptionPush?.email === email) return inscriptionPush.promesse;
+  function inscrirePush(email, renouveler = false) {
+    if (inscriptionPush?.email === email) {
+      if (renouveler && !inscriptionPush.renouveler) return inscriptionPush.promesse.catch(() => {}).then(() => inscrirePush(email, true));
+      return inscriptionPush.promesse;
+    }
+    if (emailPush() !== email) return Promise.resolve();
     dernierPush = null;
-    const tentative = { email };
+    const tentative = { email, renouveler };
     inscriptionPush = tentative;
     tentative.promesse = (async () => {
       const reg = await navigator.serviceWorker.ready;
       let sub = await reg.pushManager.getSubscription();
       if (inscriptionPush !== tentative || emailPush() !== email) return;
+      let ancienEndpoint = null;
+      // Sur Android, un abonnement local peut subsister alors que le serveur push l'a expiré.
+      // Seul le bouton explicite renouvelle cet appareil : les autres appareils restent intacts.
+      if (renouveler && sub) {
+        ancienEndpoint = sub.endpoint;
+        await sub.unsubscribe();
+        if (inscriptionPush !== tentative || emailPush() !== email) return;
+        sub = await reg.pushManager.getSubscription();
+        if (sub) throw new Error("Impossible de renouveler cet abonnement. Réessaie depuis Chrome.");
+      }
       if (!sub) sub = await reg.pushManager.subscribe({
         userVisibleOnly: true, applicationServerKey: b64ToU8(CFG.VAPID_PUBLIC_KEY)
       });
@@ -11348,7 +11362,14 @@ function painsInscrit(e){
         { endpoint, p256dh: keys.p256dh, auth: keys.auth, email },
         { onConflict: "endpoint" });
       if (error) throw error;
-      if (inscriptionPush === tentative) dernierPush = { email, endpoint, date: Date.now() };
+      if (inscriptionPush === tentative && emailPush() === email) {
+        dernierPush = { email, endpoint, date: Date.now() };
+        if (ancienEndpoint && ancienEndpoint !== endpoint) {
+          // L'ancien abonnement est supprimé uniquement pour ce membre et cet appareil.
+          const {error:errAncien}=await sb.from("push_subscriptions").delete().eq("email",email).eq("endpoint",ancienEndpoint);
+          if(errAncien)console.warn("Ancien abonnement en attente de nettoyage");
+        }
+      }
     })().finally(() => {
       if (inscriptionPush === tentative) inscriptionPush = null;
     });
@@ -11364,13 +11385,20 @@ function painsInscrit(e){
     if (document.visibilityState === "visible") void synchroniserPush();
   });
   $("notifBtn").onclick = async () => {
+    const bouton=$("notifBtn");
+    if(bouton.disabled)return;
+    bouton.disabled=true;
     try {
       if (!CFG.VAPID_PUBLIC_KEY) { toast("Clé VAPID_PUBLIC_KEY manquante dans config.js"); return; }
+      const email=emailPush();
+      if(!email) {toast("Connecte-toi pour activer les notifications.");return;}
       const perm = await Notification.requestPermission();
       if (perm !== "granted") { await refreshNotifBox(); return; }
-      await inscrirePush(currentUser.email.toLowerCase());
-      toast("Notifications activées ✓"); await refreshNotifBox();
+      await inscrirePush(email, true);
+      if(dernierPush?.email===email)toast("Notifications réactivées ✓");
+      await refreshNotifBox();
     } catch (err) { console.error(err); toast("Erreur : " + (err.message || err)); }
+    finally {bouton.disabled=false;}
   };
   $("testBtn").onclick = async () => {
     const me = myMember();
@@ -11379,7 +11407,7 @@ function painsInscrit(e){
     try {
       const { data, error } = await sb.functions.invoke("notifier", { body: { type: "TEST", email: me.email, prenom: me.prenom } });
       if (error) throw error;
-      toast(`Test envoyé : ${data.pushs || 0} notif · e-mail ${data.mail || "?"}`);
+      toast(`Test : ${data.pushs || 0} notification(s) transmises au service push · e-mail ${data.mail || "?"}. Vérifie leur réception sur ton téléphone.`);
     } catch (err) { toast("Erreur : " + (err.message || err)); }
     finally { $("testBtn").disabled = false; }
   };
@@ -18687,7 +18715,7 @@ ${url}
       <div class="grab"></div>
       <div class="inst-top"><img src="icon-192.png" alt="" /><div><h2>Installer l'app Fantasy</h2><p class="hint" style="margin:0">Comme une vraie app, sans App Store 📲</p></div></div>
       ${installee() ? `<p>✅ L'app est déjà installée sur cet appareil.</p>` : etapesInstall()}
-      <div class="inst-plus"><b>Ensuite :</b> ouvrez l'app, tapez votre e-mail et le <b>code reçu par e-mail</b> (pas de mot de passe à retenir), puis 👥 Équipe → <b>🔔 Activer les notifications</b>.</div>
+      <div class="inst-plus"><b>Ensuite :</b> ouvrez l'app, tapez votre e-mail et le <b>code reçu par e-mail</b> (pas de mot de passe à retenir), puis 👤 Profil → <b>🔔 Activer les notifications</b>.</div>
       <div class="actions"><button type="button" class="btn primary" id="instClose">${installee() ? "Fermer" : "Plus tard"}</button></div></div>`;
     o.classList.remove("hidden"); document.body.style.overflow = "hidden";
   }
