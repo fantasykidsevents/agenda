@@ -3902,8 +3902,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       if (DEMO) return JSON.parse(localStorage.getItem(LS_KEY) || "[]");
       const { data, error } = await sb.from("evenements").select("*").order("date").order("heure_debut", { nullsFirst: true });
       if (error) throw error;
-      // Agenda : toute l'équipe voit les événements publics / spectacles,
-      // mais les animations restent limitées aux membres affectés.
+      // Même filtre pour les données chargées, le cache et le calendrier.
       const visibles = data.filter(jeVoisEv);
       if (estVraiResponsable()) {
         const [{ data: pv }, { data: pa }, coffres] = await Promise.all([sb.from("evenements_prive").select("*"), sb.from("paies").select("*"),sb.from("fk_comptage_prive").select("id,detail")]);
@@ -4103,17 +4102,16 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if (DEMO) return demoRole === "resp" || demoRole === "gest";
     const me = myMember(); return isResp() || !!(me && me.gestionnaire);
   }
-  // Agenda commun : événements/spectacles visibles par toute l'équipe ;
-  // animations visibles uniquement si affecté. « Mon espace » conserve son
-  // propre filtre strict sur les affectations, même pour les événements.
+  // Une proposition en attente ne constitue pas une affectation.
   const jeVoisEv = (e) => {
     if (isResp()) return true;
     if (anticipationActive(e) && !isGest()) return false; // aucune mission provisoire imposée aux membres
-    const affecte = anims(e).some(a => normName(a) === normName(chatMe()));
+    const nom = normName(mePrenom());
+    const affecte = !!nom && anims(e).some(a => normName(a) === nom);
     // Les animations non confirmées sont des propositions : seuls les membres affectés les voient.
     // Les autres événements encore en attente restent cachés comme auparavant.
     if (e.statut === "en_attente") return e.type_evenement === "animation" && affecte;
-    return isGest() || e.type_evenement === "evenement" || affecte;
+    return isGest() || affecte;
   };
   function isResp() {
     if (apercuMembre) return false;
@@ -4724,6 +4722,18 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       if(lire(avant)!==lire(apres))changements.push(label+" · "+(lire(avant)||"—")+" → "+(lire(apres)||"—"));
     }
     return changements;
+  }
+  function rolesRenforces(avant,apres){
+    const compter=e=>{
+      const postes=new Map();
+      for(const {role} of parseTeam(e.animateurs)){
+        const k=normName(role);
+        if(k)postes.set(k,(postes.get(k)||0)+1);
+      }
+      return postes;
+    };
+    const anciens=compter(avant);
+    return new Set([...compter(apres)].filter(([k,n])=>n>(anciens.get(k)||0)).map(([k])=>k));
   }
   function configOffres(ev){
     offreAbort?.abort();offreAbort=new AbortController();
@@ -8496,14 +8506,21 @@ function painsInscrit(e){
       const initial=editingId && events.find(x=>String(x.id)===String(editingId));
       if(initial && !DEMO && peutConfirmerRemise() && ["animation","evenement","contrat_pro"].includes(initial.type_evenement) && !estNM(initial) && !estHors(initial)){
         const changements=changementsProposition(initial,ev);
-        if(changements.length){
+        const ajouts=rolesRenforces(initial,ev);
+        if(changements.length||ajouts.size){
           const seq=offreFormSeq;
           const suivi=await offreRPC("liste",{fiche:initial.id});
           if(seq!==offreFormSeq)return;
-          const roles=suivi.files.filter(f=>String(f.ev)===String(initial.id)&&f.etat==="ouverte").map(f=>f.role);
-          if(roles.length&&!confirm("⚠️ Ce changement va arrêter les propositions en cours pour "+roles.join(", ")+".\n\n"+changements.join("\n")+"\n\nEnregistrer et arrêter ces propositions ?")){
+          const ouvertes=suivi.files.filter(f=>String(f.ev)===String(initial.id)&&f.etat==="ouverte");
+          const risques=ouvertes.filter(f=>changements.length||ajouts.has(normName(f.role)));
+          const roles=risques.map(f=>{
+            const invites=(f.tours||[]).filter(t=>["attente","question"].includes(t.etat)).map(t=>offreNom(t.membre));
+            return f.role+(invites.length?" ("+invites.join(", ")+")":"");
+          });
+          const motif=changements.length?changements.join("\n"):"Tu ajoutes une personne à un poste déjà proposé. Si la dernière place est prise, les invitations restantes seront arrêtées.";
+          if(roles.length&&!confirm("⚠️ Propositions en cours · "+roles.join(", ")+"\n\n"+motif+"\n\nEnregistrer même si ces invitations s’arrêtent ?")){
             devisApres=false;
-            $("formErr").textContent="Fiche non enregistrée. Tes propositions restent actives. Vérifie la formule et les horaires.";
+            $("formErr").textContent="Fiche non enregistrée. Tes propositions restent actives. Vérifie les rôles, la formule et les horaires.";
             return;
           }
         }
