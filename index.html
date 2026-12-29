@@ -4108,10 +4108,8 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     if (anticipationActive(e) && !isGest()) return false; // aucune mission provisoire imposée aux membres
     const nom = normName(mePrenom());
     const affecte = !!nom && anims(e).some(a => normName(a) === nom);
-    // Les animations non confirmées sont des propositions : seuls les membres affectés les voient.
-    // Les autres événements encore en attente restent cachés comme auparavant.
-    if (e.statut === "en_attente") return e.type_evenement === "animation" && affecte;
-    return isGest() || affecte;
+    if(isGest())return e.statut!=="en_attente" || (e.type_evenement==="animation" && affecte);
+    return affecte && ["confirme","termine"].includes(e.statut);
   };
   function isResp() {
     if (apercuMembre) return false;
