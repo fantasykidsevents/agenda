@@ -11407,7 +11407,7 @@ function painsInscrit(e){
     try {
       const { data, error } = await sb.functions.invoke("notifier", { body: { type: "TEST", email: me.email, prenom: me.prenom } });
       if (error) throw error;
-      toast(`Test : ${data.pushs || 0} notification(s) transmises au service push · e-mail ${data.mail || "?"}. Vérifie leur réception sur ton téléphone.`);
+      toast(`Test envoyé : ${data.pushs || 0} notification(s) transmises au service push · e-mail ${data.mail || "?"}. Vérifie leur réception sur ton téléphone.`);
     } catch (err) { toast("Erreur : " + (err.message || err)); }
     finally { $("testBtn").disabled = false; }
   };
