@@ -17663,16 +17663,39 @@ ${url}
     const session=++fkPaieSession;fkMesPaiesErreur=false;
     if (DEMO || estVraiResponsable() || !sb) { mesPaies = null; return; }   // responsables / démo / aperçu : calculé depuis leurs animations
     try {
-      const {data,error}=await sb.rpc("fk_mes_paiements_arrondis");
+      const {data,error}=await sb.rpc("fk_mes_paiements_explication");
       if(session!==fkPaieSession)return;
       if(error)throw error;
       mesPaies=data||[];
     }catch(e){if(session===fkPaieSession){fkMesPaiesErreur=true;mesPaies=[];console.warn("Paiements indisponibles",e.code)}}
   }
   function lignesGains(prenom) {
-    if (mesPaies) return mesPaies.map(p => ({ evId:p.evenement_id, date: p.date, titre: p.titre, net:totPaie(p), dep: +p.deplacement || 0, pre: +p.prestation || 0, paye: !!p.paye, perso:+p.bonus_personnel||0, points:+p.bonus_points||0, nb:p.nb_points }));
-    const out = []; events.forEach(e => (e.paies || []).forEach(p => { if (normName(p.prenom) === normName(prenom)) out.push({ evId:e.id, date: e.date, titre: e.titre || e.enfant || "Animation", net:totPaie(p), dep: +p.deplacement || 0, pre: +p.prestation || 0, paye: !!p.paye, perso:+p.bonus_personnel||0, points:+p.bonus_points||0, nb:p.nb_points }); }));
+    if (mesPaies) return mesPaies.map(p => ({ evId:p.evenement_id, date: p.date, titre: p.titre, net:totPaie(p), dep: +p.deplacement || 0, pre: +p.prestation || 0, paye: !!p.paye, perso:+p.bonus_personnel||0, points:+p.bonus_points||0, nb:p.nb_points, motif:p.motif_bonus || "", type:p.type_evenement }));
+    const out = []; events.forEach(e => (e.paies || []).forEach(p => { if (normName(p.prenom) === normName(prenom)) out.push({ evId:e.id, date: e.date, titre: e.titre || e.enfant || "Animation", net:totPaie(p), dep: +p.deplacement || 0, pre: +p.prestation || 0, paye: !!p.paye, perso:+p.bonus_personnel||0, points:+p.bonus_points||0, nb:p.nb_points, motif:p.motif_bonus || "", type:e.type_evenement }); }));
     return out;
+  }
+  // Détail individuel calculé à partir des montants déjà enregistrés, jamais du bénéfice actuel.
+  function detailGainMembre(x) {
+    const evenement = x.type === "evenement" || x.nb != null || x.perso > 0 || x.points > 0;
+    const lignes = [];
+    if (evenement || x.pre) lignes.push("Prestation de base : " + euro(r2(x.pre-x.perso-x.points)));
+    if (x.nb != null && Number.isFinite(Number(x.nb))) {
+      const nb = Number(x.nb);
+      lignes.push("Points attribués : " + nb);
+      if (nb > 0) lignes.push("Valeur d’un point : ≈ " + euro(x.points/nb));
+      lignes.push("Rémunération des points : " + euro(x.points));
+    } else if (evenement) {
+      lignes.push("Points : non attribués");
+      if (x.points) lignes.push("Rémunération des points : " + euro(x.points));
+    }
+    if (x.perso > 0) {
+      const motif = String(x.motif || "").trim();
+      lignes.push("Bonus personnel : " + euro(x.perso) + " · " + (motif || "motif non renseigné"));
+    } else if (evenement) lignes.push("Bonus personnel : aucun");
+    if (x.dep || evenement) lignes.push("Déplacements : " + euro(x.dep));
+    const arrondi = r2(x.net-x.pre-x.dep);
+    if (arrondi) lignes.push("Arrondi : " + euro(arrondi));
+    return lignes.map(l => '<small style="display:block;white-space:normal">' + esc(l) + '</small>').join("");
   }
   async function ouvrirPaiementMembre(id) {
     closeCloche();
@@ -17715,7 +17738,7 @@ ${url}
       <div class="gains-nav"><button type="button" id="gPrev" aria-label="Mois précédent">‹</button><b>${new Date(gY, gM, 1).toLocaleDateString("fr-BE", { month: "long", year: "numeric" })}</b><button type="button" id="gNext" aria-label="Mois suivant">›</button></div>
       <div class="pt-pts"><div><b>${euro(L.reduce((t,x)=>t+x.net,0))}</b><small>total du mois</small></div><div><b style="color:${du ? "#b4123c" : "#17714f"}">${euro(du)}</b><small>${du ? "pas encore payé" : "tout est payé ✅"}</small></div></div>
       <div class="pt-pts" style="margin-top:6px"><div><b>${euro(pre)}</b><small>🎭 prestations et bonus</small></div><div><b>${euro(dep)}</b><small>🚗 déplacements</small></div></div>
-      ${L.length ? `<div style="margin-top:8px">${L.map(x => `<div class="gains-l" data-gain-ev="${esc(String(x.evId || ""))}"><span>${esc(x.titre)}<small>${parseISO(x.date).toLocaleDateString("fr-BE", { weekday: "short", day: "numeric", month: "short" })}${x.pre ? " · prestation hors bonus " + euro(r2(x.pre-x.perso-x.points)) : ""}${x.perso?" · bonus personnel "+euro(x.perso):""}${x.points?" · "+(x.nb??"")+" ⭐ "+euro(x.points):""}${x.dep ? " · dépl. " + euro(x.dep) : ""}${r2(x.net-x.pre-x.dep)? " · arrondi "+euro(r2(x.net-x.pre-x.dep)):""}</small></span><b>${euro(x.net)} ${x.paye ? "✅" : "⏳"}</b></div>`).join("")}</div>`
+      ${L.length ? `<div style="margin-top:8px">${L.map(x => `<div class="gains-l" data-gain-ev="${esc(String(x.evId || ""))}"><span style="min-width:0;overflow-wrap:anywhere">${esc(x.titre)}<small>${parseISO(x.date).toLocaleDateString("fr-BE", { weekday: "short", day: "numeric", month: "short" })}</small>${detailGainMembre(x)}</span><b style="white-space:nowrap;align-self:flex-start">${euro(x.net)} ${x.paye ? "✅" : "⏳"}</b></div>`).join("")}</div>`
         : `<p class="hint" style="margin:8px 0 0">Rien d'encodé pour ce mois.</p>`}`;
     $("gPrev").onclick = () => { if (--gM < 0) { gM = 11; gY--; } renderMesGains(); };
     $("gNext").onclick = () => { if (++gM > 11) { gM = 0; gY++; } renderMesGains(); };
