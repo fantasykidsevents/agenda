@@ -7636,9 +7636,10 @@ function painsInscrit(e){
       if(v)kmClient+=v.km;
       billets+=billet;
       const montant=r2(km*d.tarifEquipe+billet);
+      const kmDirect=Number.isFinite(v?.kmDirect)?r2(v.kmDirect+(normName(p.nom)===normName(conducteur)?clientRoute:0)):null;
       return {prenom:p.nom,conducteur:normName(p.nom)===normName(conducteur),
         mode:t.mode,passagerDe:t.mode==="avec"?t.avec:null,
-        km,montant,billet,adresse: v?.adresse||"",
+        km,kmDirect,montant,billet,adresse: v?.adresse||"",
         trajet:t.mode==="avec"?"Covoiturage avec "+t.avec+" · trajet remboursé au conducteur"
           :t.mode==="bus"?"Bus · billet aller-retour":t.mode==="train"?"Train · billet aller-retour"
           :normName(p.nom)===normName(conducteur)?"Domicile ↔ Fantasy + Fantasy ↔ client":"Domicile ↔ Fantasy"};
@@ -7701,10 +7702,13 @@ function painsInscrit(e){
       const inverse=[F,...etapes.slice().reverse().map(x=>x.point),H];
       const aller=await kmRoute(points),retour=await kmRoute(inverse);
       const km=r2(aller+retour);
+      // Optional direct distance for an explanatory carpool breakdown; never blocks reimbursement.
+      let kmDirect=km;
+      if(etapes.length){try{kmDirect=r2(await kmRoute([H,F])+await kmRoute([F,H]));}catch{kmDirect=null;}}
       trajets.push({
         id:"domicile:"+normName(conducteurMembre.nom),prenom:normName(conducteurMembre.nom),
         label:conducteurMembre.nom+" · domicile ↔ Fantasy"+(etapes.length?" (via "+etapes.map(x=>x.nom).join(", ")+")":""),
-        km,adresse:H.label,
+        km,kmDirect,adresse:H.label,
         lien:lienCarteRoute(profil.adresse,fantasy,etapes.map(x=>x.adresse)),
         lienApple:etapes.length?null:lienPlansApple(profil.adresse,fantasy)
       });
@@ -17811,15 +17815,79 @@ ${url}
     const session=++fkPaieSession;fkMesPaiesErreur=false;
     if (DEMO || estVraiResponsable() || !sb) { mesPaies = null; return; }   // responsables / démo / aperçu : calculé depuis leurs animations
     try {
-      const {data,error}=await sb.rpc("fk_mes_paiements_explication");
+      const {data,error}=await sb.rpc("fk_mes_paiements_complets");
       if(session!==fkPaieSession)return;
       if(error)throw error;
       mesPaies=data||[];
     }catch(e){if(session===fkPaieSession){fkMesPaiesErreur=true;mesPaies=[];console.warn("Paiements indisponibles",e.code)}}
   }
+  // Only for the responsible person's own preview; member sessions use the filtered RPC.
+  function detailDeplacementLocal(e,prenom) {
+    const d=e.km_detail||{}, eq=Array.isArray(d.equipe)?d.equipe:[], n=normName(prenom);
+    const x=eq.find(y=>normName(y.prenom)===n);
+    const g=(Array.isArray(d.exceptions_deplacements)?d.exceptions_deplacements:[]).find(y=>normName(y.prenom)===n);
+    return {mode:d.mode,tarif:d.tarifEquipe,repet:d.repet===true,viaFantasy:d.trajetPro==="via_fantasy",
+      trajet:x?{...x,passagers:Array.isArray(x.passagers)?x.passagers:eq.filter(y=>normName(y.passagerDe||"")===n).map(y=>y.prenom)}:null,
+      frais:(Array.isArray(d.parkings)?d.parkings:[]).filter(y=>normName(y.prenom)===n),
+      exceptions:Array.isArray(g?.trajets)?g.trajets:[],base:g?.base};
+  }
+  function lignesDetailDeplacement(x) {
+    const d=x.detailDepl||{}, t=d.trajet, lignes=[];
+    const num=v=>typeof v==="number"&&Number.isFinite(v)&&v>=0;
+    const km=v=>Number(v).toLocaleString("fr-BE",{maximumFractionDigits:2})+" km";
+    const argent=v=>euro(r2(v));
+    const frais=Array.isArray(d.frais)?d.frais:[];
+    const ex=Array.isArray(d.exceptions)?d.exceptions.filter(y=>num(y?.montant)):[];
+    const remplacant=ex.some(y=>y.mode==="remplacement");
+    if(t||frais.length||ex.length)lignes.push("🚗 Déplacements : "+argent(x.dep));
+    else if(x.dep||x.type==="evenement"||x.type==="repetition"||x.type==="montage")return ["Déplacements : "+argent(x.dep),"Détail des trajets non enregistré."];
+    else return [];
+    if(remplacant&&(t||frais.length))lignes.push("Trajet habituel remplacé par une exception (calcul informatif) :");
+    if(t){
+      const passagers=Array.isArray(t.passagers)?t.passagers.filter(y=>typeof y==="string"&&y.trim()):[];
+      if(t.passagerDe||t.mode==="avec"){
+        lignes.push("Covoiturage · passager"+(t.passagerDe?" de "+t.passagerDe:"")+" · trajet remboursé au conducteur");
+      }else if(t.mode==="bus"||t.mode==="train"||t.transport){
+        lignes.push("Transport en commun"+(t.mode==="bus"?" · bus":t.mode==="train"?" · train":""));
+      }else if(t.conducteur||t.mode==="voiture"||num(t.km)&&t.km>0){
+        if(passagers.length)lignes.push("Covoiturage · conducteur avec "+passagers.join(", "));
+        const route=d.mode==="animation_v2"?(t.conducteur?"Domicile ↔ Fantasy + Fantasy ↔ client":"Domicile ↔ Fantasy")
+          :d.viaFantasy?"Trajet via Fantasy":"Domicile ↔ lieu de prestation";
+        if(num(t.km)) {
+          const montant=num(t.montantKm)?t.montantKm:num(d.tarif)?r2(t.km*d.tarif):num(t.montant)?t.montant:null;
+          lignes.push(route+" : "+km(t.km)+(num(d.tarif)?" × "+argent(d.tarif)+"/km":"")+(num(montant)?" = "+argent(montant):"")+(d.repet?" (avant forfait éventuel)":""));
+          if(passagers.length){
+            if(num(t.kmDirect)&&t.kmDirect<=t.km){
+              const detour=r2(t.km-t.kmDirect);
+              const indemn=num(t.montantKm)&&num(t.montantDirect)?Math.max(0,r2(t.montantKm-t.montantDirect)):num(d.tarif)?r2(detour*d.tarif):null;
+              lignes.push("Trajet seul : "+km(t.kmDirect)+" · détour covoiturage : "+km(detour)+(num(indemn)?" · "+argent(indemn):""));
+            }else lignes.push("Détour covoiturage : inclus dans le trajet, non détaillé séparément.");
+          }
+        }else lignes.push("Kilométrage non renseigné.");
+      }else if(num(t.km)&&t.km===0)lignes.push("Aucun trajet en voiture à rembourser.");
+      if(num(t.billet)&&t.billet>0)lignes.push("Billet aller-retour : "+argent(t.billet));
+    }
+    const billet=frais.filter(y=>y.type==="billet"&&num(y.montant)).reduce((a,y)=>a+y.montant,0);
+    const park=frais.filter(y=>y.type!=="billet"&&num(y.montant)).reduce((a,y)=>a+y.montant,0);
+    if(billet)lignes.push("Billets encodés : "+argent(billet)+(d.repet?" (avant forfait éventuel)":""));
+    if(park)lignes.push("Parking : "+argent(park));
+    if(ex.length){
+      if(num(d.base)&&!remplacant)lignes.push("Déplacement de base : "+argent(d.base));
+      for(const y of ex){
+        const date=typeof y.date==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(y.date)?y.date.slice(8,10)+"/"+y.date.slice(5,7)+" · ":"";
+        const detail=y.unite==="km"&&num(y.valeur)&&num(y.tarif)?km(y.valeur)+" × "+argent(y.tarif)+"/km = ":"";
+        lignes.push(date+(y.mode==="remplacement"?"Trajet de remplacement":"Trajet supplémentaire")+(typeof y.motif==="string"&&y.motif.trim()?" · "+y.motif.trim():"")+" : "+detail+argent(y.montant));
+      }
+    }
+    // Never reconstruct a paid amount from today's settings. Display the saved amount as authoritative.
+    const montantNormal=t?(num(t.montantKm)?t.montantKm:num(t.montant)?t.montant:null):null;
+    const estime=remplacant?ex.reduce((a,y)=>a+y.montant,0):num(d.base)&&ex.length?d.base+ex.reduce((a,y)=>a+y.montant,0):num(montantNormal)||frais.length?(montantNormal||0)+billet+park+ex.reduce((a,y)=>a+y.montant,0):null;
+    if(num(estime)&&Math.abs(r2(estime)-x.dep)>0.01)lignes.push(d.repet?"Montant retenu après forfait ou ajustement : "+argent(x.dep):"Montant retenu après ajustement : "+argent(x.dep));
+    return lignes;
+  }
   function lignesGains(prenom) {
-    if (mesPaies) return mesPaies.map(p => ({ evId:p.evenement_id, date: p.date, titre: p.titre, net:totPaie(p), dep: +p.deplacement || 0, pre: +p.prestation || 0, paye: !!p.paye, perso:+p.bonus_personnel||0, points:+p.bonus_points||0, nb:p.nb_points, motif:p.motif_bonus || "", type:p.type_evenement }));
-    const out = []; events.forEach(e => (e.paies || []).forEach(p => { if (normName(p.prenom) === normName(prenom)) out.push({ evId:e.id, date: e.date, titre: e.titre || e.enfant || "Animation", net:totPaie(p), dep: +p.deplacement || 0, pre: +p.prestation || 0, paye: !!p.paye, perso:+p.bonus_personnel||0, points:+p.bonus_points||0, nb:p.nb_points, motif:p.motif_bonus || "", type:e.type_evenement }); }));
+    if (mesPaies) return mesPaies.map(p => ({ evId:p.evenement_id, date: p.date, titre: p.titre, net:totPaie(p), dep: +p.deplacement || 0, pre: +p.prestation || 0, paye: !!p.paye, perso:+p.bonus_personnel||0, points:+p.bonus_points||0, nb:p.nb_points, motif:p.motif_bonus || "", type:p.type_evenement, detailDepl:p.detail_deplacement }));
+    const out = []; events.forEach(e => (e.paies || []).forEach(p => { if (normName(p.prenom) === normName(prenom)) out.push({ evId:e.id, date: e.date, titre: e.titre || e.enfant || "Animation", net:totPaie(p), dep: +p.deplacement || 0, pre: +p.prestation || 0, paye: !!p.paye, perso:+p.bonus_personnel||0, points:+p.bonus_points||0, nb:p.nb_points, motif:p.motif_bonus || "", type:e.type_evenement, detailDepl:detailDeplacementLocal(e,prenom) }); }));
     return out;
   }
   // Détail individuel calculé à partir des montants déjà enregistrés, jamais du bénéfice actuel.
@@ -17840,7 +17908,7 @@ ${url}
       const motif = String(x.motif || "").trim();
       lignes.push("Bonus personnel : " + euro(x.perso) + " · " + (motif || "motif non renseigné"));
     } else if (evenement) lignes.push("Bonus personnel : aucun");
-    if (x.dep || evenement) lignes.push("Déplacements : " + euro(x.dep));
+    lignes.push(...lignesDetailDeplacement(x));
     const arrondi = r2(x.net-x.pre-x.dep);
     if (arrondi) lignes.push("Arrondi : " + euro(arrondi));
     return lignes.map(l => '<small style="display:block;white-space:normal">' + esc(l) + '</small>').join("");

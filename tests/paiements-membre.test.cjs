@@ -7,7 +7,10 @@ const start=html.indexOf('function detailGainMembre(');
 const end=html.indexOf('async function ouvrirPaiementMembre(',start);
 assert.ok(start>=0&&end>start,'member payment helper');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const detail=new Function('esc','euro','r2',html.slice(start,end)+';return detailGainMembre;')(esc,n=>Number(n).toFixed(2)+' €',n=>Math.round(n*100)/100);
+const travelStart=html.indexOf('function lignesDetailDeplacement(');
+const travelEnd=html.indexOf('function lignesGains(',travelStart);
+assert.ok(travelStart>=0&&travelEnd>travelStart);
+const detail=new Function('esc','euro','r2',html.slice(travelStart,travelEnd)+html.slice(start,end)+';return detailGainMembre;')(esc,n=>Number(n).toFixed(2)+' €',n=>Math.round(n*100)/100);
 const event={type:'evenement',pre:60,dep:8,net:68,perso:15,points:20,nb:5,motif:'Chorégraphies'};
 test('montants enregistrés, points, valeur par point et motif personnel',()=>{
  const out=detail(event);
@@ -30,4 +33,10 @@ test('motif échappé et arrondi conservé',()=>{
  assert.ok(detail({...event,motif:''}).includes('motif non renseigné'));
  const out=detail({type:'evenement',pre:44.33,dep:1.04,net:45.35,perso:0,points:19.33,nb:3});
  assert.ok(out.includes('≈ 6.44 €')&&out.includes('Arrondi : -0.02 €'));
+});
+
+test('les noms de covoiturage et motifs des exceptions sont échappés',()=>{
+ const out=detail({...event,detailDepl:{trajet:{conducteur:true,km:40,passagers:['<b>Nom</b>']},tarif:.15,exceptions:[{mode:'supplement',motif:'<img onerror=alert(1)>',montant:2}]}});
+ assert.ok(out.includes('&lt;b&gt;Nom&lt;/b&gt;')&&out.includes('&lt;img onerror=alert(1)&gt;'));
+ assert.ok(!out.includes('<img onerror'));
 });
