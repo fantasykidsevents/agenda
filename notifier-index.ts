@@ -1070,15 +1070,17 @@ async function mailsReservation(type, r, avant) {
     </table>`;
   const solde = Math.max(0, total - recu);
   if (acompteOk) {   // ✅ acompte reçu (avec ou sans confirmation juste avant) → solde en liquide sur place
+    const lienBadges=await badgesLienAcompte(r,ev);
     const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1f1735">${BANDE}
       <h2 style="margin:18px 0 6px">💖 Merci, vos places sont réservées !</h2>
       ${bonjour(r.nom)}
       <p style="font-size:16px">Nous avons bien reçu votre acompte de <b>${euros0(recu)}</b>, merci beaucoup ! 🙏 Vos places sont désormais <b>bien au chaud</b> pour <b>${esc(ev.titre)}</b>. Préparez vos plus belles tenues, la magie vous attend 🎉✨</p>
       ${recap}
       ${solde ? boite("#1fa463", "#eefaf3", `<p style="font-size:16px;margin:0">💰 <b>Solde à payer sur place : ${euros0(solde)}</b></p><p style="font-size:14px;margin:4px 0 0;color:#3d5a4a">À régler <b>en liquide</b> à l'accueil le jour de l'événement. Pensez à prévoir l'appoint, c'est plus rapide pour tout le monde 😉</p>`) : `<p style="font-size:16px">Tout est réglé, il ne vous reste plus qu'à venir profiter 🙌</p>`}
+      ${lienBadges ? `<p>🎫 Pour préparer les badges personnalisés de vos enfants, <a href="${esc(lienBadges)}">complétez leurs prénoms et âges ici</a>.</p>` : ""}
       <p style="font-size:15px">Nous avons hâte de vous accueillir et de partager ce moment féerique avec vous 🌟</p>
       ${SIGNATURE}</div>`;
-    const texte = `Bonjour,\n\nNous avons bien reçu votre acompte de ${euros0(recu)} : vos places pour ${ev.titre} (${quandEv}) sont réservées.\n${places} place(s)${bebes}.\n${solde ? `\nSolde à payer sur place, en liquide : ${euros0(solde)}` : "\nTout est réglé."}\n\nÀ très bientôt !\nL'équipe Fantasy Kids Events`;
+    const texte = `Bonjour,\n\nNous avons bien reçu votre acompte de ${euros0(recu)} : vos places pour ${ev.titre} (${quandEv}) sont réservées.\n${places} place(s)${bebes}.\n${solde ? `\nSolde à payer sur place, en liquide : ${euros0(solde)}` : "\nTout est réglé."}${lienBadges?"\n\nPour préparer les badges personnalisés : "+lienBadges:""}\n\nÀ très bientôt !\nL'équipe Fantasy Kids Events`;
     await envoyerEmail(r.email, `✅ ${ev.titre} – acompte reçu, solde ${euros0(solde)} sur place`, html, texte, [], { canal: "client" });
     return "mail acompte reçu";
   }
@@ -2479,10 +2481,107 @@ async function livrerPropositions() {
   return stats;
 }
 
+
+const BADGES_EV = "5a2ec0c3-6910-5b09-8515-1b96afe8cd64";
+const BADGES_PAGE = "https://www.fantasykidsevents.be/inscription-kpop.html?j=";
+const BADGES_OPERATIONS = ["BADGES_APERCU","BADGES_RELANCE","BADGES_GROUPE","BADGES_RENVOYER"];
+function badgesDateLimite(date) {
+  const d=new Date(date+"T12:00:00Z");
+  d.setUTCDate(d.getUTCDate()-3);
+  return d.toISOString().slice(0,10);
+}
+function badgesFamilles(reservations,enfants) {
+  const nb=new Map();
+  for(const c of enfants||[])nb.set(String(c.reservation_id),(nb.get(String(c.reservation_id))||0)+1);
+  return (reservations||[]).flatMap(r=>{
+    const email=String(r.email||"").trim(),ann=Array.isArray(r.annulations)?r.annulations.reduce((t,a)=>t+Math.max(0,Number(a?.n)||0),0):0;
+    const nombre=Math.max(0,Number(r.enfants)||0),inscrits=nb.get(String(r.id))||0;
+    if(!r.confirmee_le||r.invitation===true||!(Number(r.acompte_recu)>0)||!(Number(r.places)>ann)||!nombre||!MAILING_EMAIL.test(email)||email.length>254)return [];
+    return [{id:String(r.id),nom:String(r.nom||"Famille"),email,inscrits,manque:Math.max(0,nombre-inscrits)}];
+  });
+}
+async function badgesListe(evId) {
+  const {data:ev,error:errEv}=await sb.from("evenements").select("id,titre,date,statut").eq("id",evId).maybeSingle();
+  if(errEv)throw errEv;
+  if(!ev||ev.statut==="annule"||ev.statut==="termine"||aujourdhuiBelgique()>=badgesDateLimite(ev.date))
+    throw Error("Les inscriptions aux badges sont clôturées.");
+  const [r,c]=await Promise.all([
+    sb.from("reservations").select("id,nom,email,places,enfants,acompte_recu,invitation,confirmee_le,annulations").eq("evenement_id",evId).limit(500),
+    sb.from("reservation_enfants").select("reservation_id").eq("evenement_id",evId).limit(500)
+  ]);
+  if(r.error||c.error)throw r.error||c.error;
+  if((r.data||[]).length===500||(c.data||[]).length===500)throw Error("Nombre de réservations ou de badges à vérifier.");
+  return {ev,familles:badgesFamilles(r.data,c.data)};
+}
+async function badgesLienAcompte(r,ev) {
+  if(ev.id!==BADGES_EV||!r.confirmee_le||r.invitation===true||!(Number(r.acompte_recu)>0)||!(Number(r.enfants)>0))return "";
+  try {
+    const {data:j,error}=await sb.rpc("enfants_creer_lien",{p_res:r.id});
+    if(error)throw error;
+    return typeof j==="string"&&/^[a-f0-9]{64}$/.test(j)?BADGES_PAGE+encodeURIComponent(j):"";
+  }catch(e){console.error("Lien badges acompte indisponible",e?.message||"erreur");return "";}
+}
+async function badgesEnvoyerUne(f,ev,renvoiComplet=false) {
+  let prise=null;
+  if(f.manque>0){
+    const {data,error}=await sb.rpc("badges_preparer",{p_res:f.id,p_num:0});
+    if(error)throw error;
+    prise=data;
+  }else if(renvoiComplet){
+    const {data:j,error}=await sb.rpc("enfants_creer_lien",{p_res:f.id});
+    if(error)throw error;
+    if(!j)return {ignore:true};
+    const t=new Date().toISOString(),expire=new Date(Date.now()-30*60e3).toISOString();
+    const {data:lock,error:errLock}=await sb.from("reservation_liens_enfants").update({en_cours:t})
+      .eq("reservation_id",f.id).or("en_cours.is.null,en_cours.lt."+expire).select("reservation_id").maybeSingle();
+    if(errLock)throw errLock;
+    if(lock)prise={j,t,nom:f.nom,email:f.email};
+  }
+  if(!prise)return {ignore:true};
+  const fin=async(patch)=>await sb.from("reservation_liens_enfants").update(patch).eq("reservation_id",f.id).eq("en_cours",prise.t).select("reservation_id").maybeSingle();
+  try{
+    if(!/^[a-f0-9]{64}$/.test(String(prise.j||""))||!MAILING_EMAIL.test(String(prise.email||"")))throw Error("Lien ou adresse invalide.");
+    const lien=BADGES_PAGE+encodeURIComponent(prise.j),limite=badgesDateLimite(ev.date).split("-").reverse().join("/");
+    const texte="Bonjour,\n\nPour préparer les badges personnalisés de la K-pop Day du 14 février, merci de renseigner le prénom et l’âge de vos enfants avant le "+limite+".\n\n"+lien+"\n\nL’équipe Fantasy Kids Events";
+    const html="<div style=\"font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1f1735\"><h2>🎫 Votre badge pour la K-pop Day</h2><p>Bonjour,</p><p>Pour préparer les badges personnalisés de la K-pop Day du 14 février, merci de renseigner le prénom et l’âge de vos enfants avant le "+esc(limite)+".</p><p><a style=\"background:#7c3aed;color:white;padding:14px 20px;border-radius:10px;text-decoration:none\" href=\""+esc(lien)+"\">Compléter les badges</a></p><p>L’équipe Fantasy Kids Events</p></div>";
+    await envoyerEmail(prise.email,"🎫 K-pop Day – inscrivez vos enfants pour les badges",html,texte,[],{canal:"client"});
+  }catch(e){await fin({en_cours:null});throw e;}
+  // Ne jamais réexpédier un courriel déjà accepté si la mise à jour du suivi échoue.
+  try{const suivi=await fin({manuelle_le:new Date().toISOString(),en_cours:null});return {envoye:true,suivi:!!suivi.data&&!suivi.error};}
+  catch{return {envoye:true,suivi:false};}
+}
+async function badgesRequete(req,p) {
+  if(!await responsableDepuisRequete(req))return json({ok:false,erreur:"Réservé aux responsables"},403);
+  if(p.evenementId!==BADGES_EV)return json({ok:false,erreur:"Événement badges invalide."},400);
+  const {ev,familles}=await badgesListe(p.evenementId);
+  const incompletes=familles.filter(f=>f.manque>0);
+  if(p.type==="BADGES_APERCU")return json({ok:true,liste:incompletes.map(({id,nom,manque})=>({id,nom,manque}))});
+  let cibles=[];
+  if(p.type==="BADGES_RELANCE"){
+    if(!Array.isArray(p.ids)||p.ids.length>200||p.ids.some(id=>typeof id!=="string"||!MAILING_UUID.test(id)))return json({ok:false,erreur:"Liste de familles invalide."},400);
+    const ids=new Set(p.ids);cibles=incompletes.filter(f=>ids.has(f.id));
+  }else if(p.type==="BADGES_GROUPE"){
+    const {data,error}=await sb.rpc("enfants_ouvrir_campagne",{p_ev:ev.id});
+    if(error||data!==true)throw Error("Impossible d’ouvrir les inscriptions aux badges.");
+    cibles=incompletes.filter(f=>f.inscrits===0);
+  }else if(p.type==="BADGES_RENVOYER"){
+    if(typeof p.reservationId!=="string"||!MAILING_UUID.test(p.reservationId))return json({ok:false,erreur:"Réservation invalide."},400);
+    cibles=familles.filter(f=>f.id===p.reservationId);
+  }
+  let envoyes=0,echecs=0,ignores=0;const details=[];
+  for(const f of cibles)try{
+    const r=await badgesEnvoyerUne(f,ev,p.type==="BADGES_RENVOYER");
+    if(r.envoye){envoyes++;if(!r.suivi)details.push(f.nom+" : mail accepté, suivi à vérifier.");}
+    else ignores++;
+  }catch(e){echecs++;details.push(f.nom+" : envoi non confirmé.");console.error("Relance badges",f.id,e?.message||"erreur");}
+  return json({ok:true,envoyes,echecs,ignores,details});
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
     const p = await req.json();
+    if(BADGES_OPERATIONS.includes(p.type))return await badgesRequete(req,p);
 
     if(p.type==="AVENANT_PERSO"){
       if(!await responsableDepuisRequete(req))return json({ok:false},403);

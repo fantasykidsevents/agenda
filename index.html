@@ -13241,11 +13241,12 @@ function painsInscrit(e){
           return data;
         };
         const {liste}=await appel("BADGES_APERCU");
+        if(!Array.isArray(liste))throw Error("Le serveur n’a pas renvoyé la liste des familles. Actualise l’application et réessaie.");
         if(resaEv!==ev)return;
         if(!liste.length)return alert("Aucune famille à relancer par e-mail.");
         if(!confirm("Relancer "+liste.length+" famille(s) ?\n\n"+liste.map(x=>x.nom+" · "+x.manque+" prénom(s) manquant(s)").join("\n")))return;
         const r=await appel("BADGES_RELANCE",liste.map(x=>x.id));
-        alert(r.envoyes+" relance(s) envoyée(s) · "+r.echecs+" échec(s)."+(!r.envoyes?" Vérifiez que les inscriptions sont ouvertes et que les fiches sont encore incomplètes.":""));
+        alert(r.envoyes+" relance(s) envoyée(s) · "+r.echecs+" échec(s)."+(r.ignores?" · "+r.ignores+" famille(s) ignorée(s).":"")+(!r.envoyes?" Vérifiez que les inscriptions sont ouvertes et que les fiches sont encore incomplètes.":"")+(r.details?.length?"\n\n"+r.details.join("\n"):""));
         await chargerBadges(ev);if(resaEv===ev)renderResa();
       }catch(err){alert(err.message);}finally{badgesEnvoi=false;}
       return;
