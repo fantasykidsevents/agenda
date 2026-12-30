@@ -5176,12 +5176,26 @@ function painsInscrit(e){
   const CP_MVT = "caisse_presta_m_";
   const CP_ANN = "caisse_presta_a_";
   const CP_DEP = "cpd_";
+  const CP_FONDS = "caisse_presta_fonds_actifs_v1";
   const cpMontant = (s) => Math.round((parseFloat(String(s ?? "").replace(",", ".")) || 0) * 100) / 100;
   let cpBusy = false;
   function cpInitialisation() {
     try { const x = JSON.parse(reglages[CP_INIT] || "null");
       return x && typeof x.started_at === "string" && Number.isFinite(+x.initial) && +x.initial >= 0 ? x : null;
     } catch (_) { return null; }
+  }
+  // Réserves physiquement mises de côté, distinctes des recettes et du solde libre.
+  function cpFondsActifs(valeur=reglages[CP_FONDS]) {
+    try {
+      const o=JSON.parse(valeur||"null");
+      if(!o||!Array.isArray(o.fonds))return null;
+      const vus=new Set(),fonds=[];
+      for(const f of o.fonds){
+        if(!f||typeof f.id!=="string"||!f.id||vus.has(f.id)||typeof f.libelle!=="string"||!Number.isFinite(+f.montant)||!(+f.montant>0))continue;
+        vus.add(f.id);fonds.push({...f,montant:cpMontant(f.montant)});
+      }
+      return {fonds,total:cpMontant(fonds.reduce((t,f)=>t+f.montant,0)),date:o.date||""};
+    }catch(_){return null;}
   }
   function cpMouvements() {
     return Object.entries(reglages).filter(([k]) => k.startsWith(CP_MVT)).flatMap(([k, val]) => {
@@ -5285,17 +5299,21 @@ function painsInscrit(e){
         <p class="hint">Même si tu pars de zéro, tu pourras enregistrer les dépôts et sorties ensuite. Ce solde de départ restera dans l'historique.</p>
         <div class="actions"><button class="btn primary" type="submit">✨ Ouvrir ma caisse</button></div><div id="cpErreur" class="err"></div></form>`; return; }
     const totalAttente = S.attente.reduce((s,m) => s + m.montant, 0);
+    const reserves=cpFondsActifs();
+    const totalPhysique=reserves?cpMontant(S.solde+reserves.total):null;
     const ligne = (m) => {
       const sort = m.type === "sortie", ann = !!m.annule;
       const sous = m.source ? m.note + " · " + cpDateTexte(m.at) : m.automatique ? (m.note + " · Dépôt confirmé " + cpDateTexte(m.at)) : (`${cpDateTexte(m.date)} · ${m.type === "entree" ? "Entrée manuelle" : "Sortie manuelle"}${ann ? " · ANNULÉE" : ""}`);
       return `<div class="cp-row ${sort ? "sortie" : ""} ${ann ? "annule" : ""}"><span class="cp-symbol">${sort ? "−" : "+"}</span><div class="cp-main"><b>${esc(m.titre)}</b><small>${esc(sous)}</small>
         ${!m.automatique && !ann ? `<button type="button" data-cp-ann="${esc(m.id)}" style="margin-top:7px">↩️ Annuler ce mouvement</button>` : ""}</div><span class="cp-val">${sort ? "−" : "+"}${euro(m.montant)}</span></div>`;
     };
-    box.innerHTML = `<div class="cp-hero"><small>💰 SOLDE EN ESPÈCES</small><strong>${euro(S.solde)}</strong><p>Solde de départ : ${euro(+S.init.initial)} · Suivi ouvert le ${cpDateTexte(S.init.started_at)}</p></div>
-      <div class="cp-grid"><div class="cp-kpi"><b>+${euro(S.entrees)}</b><small>Entrées confirmées</small></div><div class="cp-kpi"><b>−${euro(S.sorties)}</b><small>Sorties enregistrées</small></div><div class="cp-kpi"><b>${euro(totalAttente)}</b><small>À déposer</small></div></div>
-      <div class="cp-section">⏳ Espèces encaissées, pas encore déposées</div>
+    box.innerHTML = `<div class="cp-hero"><small>💰 ${reserves?"TOTAL DES ESPÈCES · FONDS COMPRIS":"SOLDE EN ESPÈCES · HORS FONDS"}</small><strong>${euro(totalPhysique??S.solde)}</strong>
+      ${reserves?`<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0 6px"><div class="cp-kpi"><b>${euro(S.solde)}</b><small>Disponible hors fonds</small></div><div class="cp-kpi"><b>${euro(reserves.total)}</b><small>Fonds de caisse réservés</small></div></div>`:""}<p>Solde de départ : ${euro(+S.init.initial)} · Suivi ouvert le ${cpDateTexte(S.init.started_at)}</p></div>
+      ${reserves?`<div class="cp-section">💶 Fonds de caisse mis de côté</div><div class="cp-form">${reserves.fonds.map(f=>`<div class="gains-l"><span>${esc(f.libelle)}</span><b>${euro(f.montant)}</b></div>`).join("")||'<p class="hint">Aucun fonds réservé.</p>'}<p class="hint" style="margin:8px 0 0">Fonds réservés, déjà exclus du disponible. Ne pas les déduire une deuxième fois.${reserves.date?' · Dernière répartition : '+esc(cpDateTexte(reserves.date)):''}</p></div>`:"<p class='hint'>Les fonds de caisse réservés ne sont pas renseignés dans cette vue.</p>"}
+      <div class="cp-grid"><div class="cp-kpi"><b>+${euro(S.entrees)}</b><small>Entrées confirmées</small></div><div class="cp-kpi"><b>−${euro(S.sorties)}</b><small>Sorties enregistrées</small></div><div class="cp-kpi"><b>${euro(totalAttente)}</b><small>À recevoir de l’équipe</small></div></div>
+      <div class="cp-section">⏳ Espèces à recevoir de l’équipe</div>
       ${S.attente.length ? S.attente.sort((a,b)=>b.date.localeCompare(a.date)).map(m => `<div class="cp-pending"><b>${esc(m.titre)} · ${euro(m.montant)}</b><small>${esc(cpDateTexte(m.date))} · ${esc(m.libelle)} · Paiement saisi par ${esc(m.par)}</small>
-        <button type="button" class="btn primary" data-remise-jordan="${esc(m.id)}" data-remise-type="${esc(m.type)}" data-remise-annuler="0">✅ Déposé dans la caisse</button></div>`).join("") : `<p class="hint">✅ Tout le liquide encaissé a été déposé. Les sommes impayées et les paiements électroniques ne figurent pas ici.</p>`}
+        <button type="button" class="btn primary" data-remise-jordan="${esc(m.id)}" data-remise-type="${esc(m.type)}" data-remise-annuler="0">✅ Déposé dans la caisse</button></div>`).join("") : `<p class="hint">✅ Aucune remise d’espèces en attente de l’équipe. Ce suivi ne concerne pas les dépôts bancaires.</p>`}
       <div class="cp-section">➕ Ajouter une entrée ou une sortie d'espèces</div>
       <form id="cpMvtForm" class="cp-form"><div class="row"><div><label for="cpType">Mouvement</label><select id="cpType"><option value="sortie">💸 Sortie de la caisse</option><option value="entree">💶 Entrée manuelle</option></select></div>
         <div><label for="cpMontant">Montant (€)</label><input id="cpMontant" type="number" min="0.01" step="0.01" inputmode="decimal" required placeholder="0,00" /></div></div>
