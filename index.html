@@ -4695,22 +4695,28 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
         (f.etat==="ouverte"?offreBtn("stop",f.id,"Arrêter la proposition"):"")+'</div>';
     }).join("")||'<p class="hint">Aucune proposition enregistrée pour cette fiche.</p>';
   }
+  // Le suivi reste compact à l'ouverture de la fiche; son état est conservé à chaque actualisation.
+  function blocSuiviOffres(titre, contenu, ouvert=false){
+    return '<details class="fold" data-suivi-propositions'+(ouvert?' open':'')+'><summary class="fold-t">'+titre+'</summary><div>'+contenu+'</div></details>';
+  }
   let suiviVersion=0;
-  async function suiviOffresFiche(ev,seq){
+  async function suiviOffresFiche(ev,seq,ouvrirSuivi=false){
     const cible=$("offresSuivi"),version=++suiviVersion;
     const valide=()=>seq===offreFormSeq&&version===suiviVersion&&!DEMO&&!apercuMembre&&peutConfirmerRemise()&&String(editingId)===String(ev.id);
     try{
       const data=await offreRPC("liste",{fiche:ev.id});
       if(!valide()||!data.chef)return;
       const files=data.files.filter(f=>String(f.ev)===String(ev.id));
-      cible.innerHTML='<b>📩 Propositions de rôles ('+files.length+')</b> <button type="button" class="sig" data-relire>Actualiser</button>'+lignesOffresFiche(files);
+      const ouvert=cible.querySelector("[data-suivi-propositions]")?.open ?? ouvrirSuivi;
       const d=data.brouillon;
+      let contenu='<button type="button" class="sig" data-relire>Actualiser</button>'+lignesOffresFiche(files);
       if(d?.ordre?.length){
-        cible.insertAdjacentHTML("beforeend",'<p><b>📝 Brouillon non envoyé</b> · '+esc(d.role||"Rôle à préciser")+' · '+esc(d.ordre.map(offreNom).join(" → "))+'</p><button type="button" class="sig photo" data-reprendre-offre>Reprendre le brouillon</button>');
+        contenu+='<p><b>📝 Brouillon non envoyé</b> · '+esc(d.role||"Rôle à préciser")+' · '+esc(d.ordre.map(offreNom).join(" → "))+'</p><button type="button" class="sig photo" data-reprendre-offre>Reprendre le brouillon</button>';
       }
+      cible.innerHTML=blocSuiviOffres('📩 Propositions de rôles ('+files.length+')'+(d?.ordre?.length?' · Brouillon':''),contenu,ouvert);
       return files;
     }catch{
-      if(valide())cible.innerHTML='Suivi indisponible. <button type="button" class="sig" data-relire>Réessayer</button>';
+      if(valide())cible.innerHTML=blocSuiviOffres('📩 Suivi des propositions indisponible','<button type="button" class="sig" data-relire>Réessayer</button>',true);
     }
   }
   function changementsProposition(avant, apres){
@@ -4733,7 +4739,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const anciens=compter(avant);
     return new Set([...compter(apres)].filter(([k,n])=>n>(anciens.get(k)||0)).map(([k])=>k));
   }
-  function configOffres(ev){
+  function configOffres(ev,ouvrirSuivi=false){
     offreAbort?.abort();offreAbort=new AbortController();
     offreAncienneEquipe=ev?.animateurs||"";
     const box=$("offresForm"),seq=++offreFormSeq;
@@ -4742,7 +4748,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const suivi=$("offresSuivi");suivi.replaceChildren();suivi.hidden=true;suivi.classList.add("hidden");suivi.onclick=null;
     if(DEMO||apercuMembre||!peutConfirmerRemise()||!["animation","evenement","contrat_pro"].includes(ev?.type_evenement)||estNM(ev)||estHors(ev)||!ev.id)return;
     suivi.classList.remove("hidden");suivi.hidden=false;suivi.textContent="📩 Chargement des propositions…";
-    suiviOffresFiche(ev,seq);
+    suiviOffresFiche(ev,seq,ouvrirSuivi);
     suivi.onclick=async event=>{
       if(event.target.closest("[data-reprendre-offre]")){
         document.querySelector('[data-fiche-tab="animation"]')?.click();
@@ -4851,7 +4857,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
               const verif=await offreRPC("liste",{fiche:ev.id});
               if(!preuve?.id||!verif.files.some(f=>f.id===preuve.id&&String(f.ev)===String(ev.id)))throw Error("Envoi non confirmé par le serveur. Le brouillon reste disponible.");
               if(seq!==offreFormSeq)return;
-              configOffres(ev);lireOffres(true);
+              configOffres(ev,true);lireOffres(true);
               $("offresSuivi").scrollIntoView({block:"start"});
               toast(preuve?.etat==="ouverte"?"✅ Invitations enregistrées · "+verif.files.find(f=>f.id===preuve.id).tours.filter(t=>["attente","question"].includes(t.etat)).map(t=>offreNom(t.membre)).join(", "):"Vérifie le statut dans le suivi des propositions.");
             }
