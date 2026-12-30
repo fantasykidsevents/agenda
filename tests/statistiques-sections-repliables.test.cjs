@@ -1,0 +1,32 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path=require("node:path");
+const source=fs.readFileSync(path.join(__dirname,"../index.html"),"utf8");
+const h=source.slice(source.indexOf("  const statsSectionsOuvertes=new Set();"),source.indexOf("  async function renderStats()"));
+const start=source.indexOf('    $("statsBody").innerHTML = `\n<p class="hint"');
+const end=source.indexOf("\n  }\n  // 🌙 Nuit Magique",start);
+assert.ok(start>=0&&end>start);
+const tpl=source.slice(start,end);
+const body={innerHTML:"",current:[],querySelectorAll(){return this.current;}};
+const $=id=>id==="statsBody"?body:{textContent:"décembre"};
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");
+const r2=n=>Math.round(n*100)/100;
+const event={id:"e1",titre:"Test",date:"2026-12-01",type_evenement:"evenement"};
+const d={entrees:100,caisse:50,ventes:[{}]};
+const ctx={$,esc,r2,euro:n=>r2(n).toFixed(2)+" €",caNonConfirme:0,ca:300,an:false,sansPrix:0,acomptesRecus:30,encaisse:70,entrees:100,caisse:50,acomptesAttendus:5,aEncaisser:45,paieTot:50,depTot:30,depListe:[],bilans:[d],month:[event],detail:new Map([["e1",d]]),remisePro:0,aEncaisserFactures:20,encaisseSolde:70,supEnfantsStats:14,extras:()=>0,totalTatouages:()=>0,encaisseTat:0,paieRestant:10,paieHtml:'<button data-paid="test">Payer</button>',sansPaie:0,sY:2026,sM:11,pad:n=>String(n).padStart(2,"0"),iso:()=>"2027-01-01",aValiderTrajets:()=>'<div data-open-ev="e1">Trajet</div>',panelPointages:()=>'<div data-pt-panel><button data-pt-add>Ajouter</button></div>',panelDepenses:()=>'<div><button data-dep-add>Ajouter un achat</button></div>',panelCaisse:()=>'<div>Ventes de caisse</div>',evol:null,NMv:false,attente:0,todayISO:()=>"2026-12-30",prochainsAnnivs:()=>[],bars:()=>"<p>Graphique</p>",caMois:[],persos:[],formules:[],animsTop:[]};
+const runner=new Function(...Object.keys(ctx),h+";return {render:()=>{"+tpl+"},memoriserSectionsStats};")(...Object.values(ctx));
+runner.render();
+const header=body.innerHTML.split('<details class="stats-section"')[0];
+assert.equal((header.match(/class="kpi"/g)||[]).length,6);
+assert.match(header,/50\.00 €<\/b><span>💰 reste à encaisser/);
+for(const id of ["recettes","paie","points","achats","activite"]){
+ assert.match(body.innerHTML,new RegExp('data-stats-section="'+id+'">'));
+}
+for(const token of ["data-paid","data-open-ev","data-pt-panel","data-pt-add","data-dep-add","carteBtn","Ventes de caisse","suppléments enfants"])assert.ok(body.innerHTML.includes(token),token);
+body.current=[{dataset:{statsSection:"points"},open:true},{dataset:{statsSection:"recettes"},open:false}];
+runner.memoriserSectionsStats();runner.render();
+assert.match(body.innerHTML,/data-stats-section="points" open>/);
+assert.match(body.innerHTML,/data-stats-section="recettes">/);
+assert.match(source,/id="statsExportDetail"/);
+assert.match(source,/\$\("statsExportDetail"\)\.open=true/);
+console.log("Sections statistiques : 6 chiffres principaux, 5 accordéons, actions conservées, état d’ouverture et export vérifiés.");
