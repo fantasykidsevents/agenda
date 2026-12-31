@@ -3350,6 +3350,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       <button type="button" data-aller="11">🕘 Consultées</button>
       <button type="button" data-aller="2">👥 Équipe</button>
       <button type="button" data-aller="4">📨 Devis</button>
+      <button type="button" data-aller="13" style="grid-column:1/-1">💜 Demandes anticipées</button>
       <button type="button" data-aller="9">✅ Confirmées</button>
       <button type="button" data-aller="10">❌ Annulées et refusées</button>
     </nav>
@@ -6609,6 +6610,12 @@ function painsInscrit(e){
     return {
       nouveaux:tous.filter(x=>!anticipationEnVeille(x.e)||Date.now()-Date.parse(x.e.created_at)<86400000)
         .sort(tri(x=>x.e.created_at)).slice(0,10),
+      // Les demandes en veille restent accessibles ici, sans devenir des tâches.
+      anticipees:tous.filter(x=>x.e.statut==="en_attente" && (x.e.anticipation||suivisAnticipes.get(x.id)) && anticipationEnVeille(x.e))
+        .sort((a,b)=>{
+          const ouverture=x=>(x.e.anticipation||suivisAnticipes.get(x.id))?.date_ouverture||x.e.date||"";
+          return ouverture(a).localeCompare(ouverture(b))||String(a.e.date||"").localeCompare(String(b.e.date||""));
+        }),
       confirmes:tous.filter(x=>["confirme","termine"].includes(x.e.statut)||x.etape===6).sort(tri(x=>x.date)),
       annules:tous.filter(x=>x.e.statut==="annule"||x.etape===7||devis.get(x.id)?.reponse_client==="refuse").sort(tri(x=>x.date)),
       vus:recents.map(id=>parId.get(id)).filter(Boolean),
@@ -6641,6 +6648,7 @@ function painsInscrit(e){
     return groupe(1,"🔴 À faire maintenant",taches.map(ligneClient),true)
       +bloc(8,"🆕 Dernières demandes reçues","nouveaux",true)
       +attentes(2)+attentes(4)
+      +bloc(13,"💜 Demandes anticipées","anticipees")
       +bloc(9,"✅ Réservations confirmées","confirmes")
       +bloc(10,"❌ Annulées et refusées","annules")
       +(rappels.length?groupe(7,"📞 À recontacter",rappels.map(ligneClient)):"")
