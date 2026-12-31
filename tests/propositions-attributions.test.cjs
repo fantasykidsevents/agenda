@@ -1,0 +1,16 @@
+const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
+const h=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
+const extract=(a,b)=>h.slice(h.indexOf(a),h.indexOf(b,h.indexOf(a)));
+const parseTeam=s=>(s||"").split(",").filter(Boolean).map(x=>{const m=x.trim().match(/^(.*?)\s*\((.*)\)$/);return m?{nom:m[1].trim(),role:m[2].trim()}:{nom:x.trim(),role:""}});
+const normName=x=>String(x||"").toLowerCase();
+const fusion=new Function("parseTeam","normName",extract("  function ajoutsEquipeSansConflit(","  function synchroniserEquipeOuverte(")+"\nreturn ajoutsEquipeSansConflit")(parseTeam,normName);
+assert.deepEqual(fusion("Alice (Rumi)",parseTeam("Alice (Rumi)"),"Alice (Rumi), Emeline (Zoey)"),[{nom:"Emeline",role:"Zoey"}]);
+assert.equal(fusion("Alice (Rumi)",parseTeam("Alice (Mira)"),"Alice (Rumi), Emeline (Zoey)"),null);
+assert.equal(fusion("Alice (Rumi)",parseTeam("Alice (Rumi)"),"Emeline (Zoey)"),null);
+const visible=new Function("isResp","isGest","normName","mePrenom","anims",extract("  const jeVoisEv =","  function isResp(")+"\nreturn jeVoisEv")(()=>false,()=>false,normName,()=>"Emeline",e=>parseTeam(e.animateurs).map(x=>x.nom));
+assert.equal(visible({statut:"en_attente",animateurs:"Emeline (Zoey)"}),true);
+assert.equal(visible({statut:"en_attente",animateurs:"Bob (Mira)"}),false);
+assert.equal(visible({statut:"annule",animateurs:"Emeline (Zoey)"}),false);
+assert.match(h,/q=gardeEquipe\.animateurs===null\?q\.is\("animateurs",null\):q\.eq\("animateurs",gardeEquipe\.animateurs\)/);
+assert.match(h,/effacer=effacer\.in\("prenom",gardeEquipe\.paies\)/);
+console.log("Attribution automatique, visibilité provisoire et protections de sauvegarde : OK");

@@ -3391,7 +3391,16 @@ Deno.serve(async (req) => {
     if(["UPDATE","INSERT","DELETE"].includes(type) && ev.date < jourLocal)
       return json({ok:true,envoyes:[],site,historique:true,silencieux:true});
 
-    const cibles=quiPrevenir(type,ev,ancien);
+    let cibles=quiPrevenir(type,ev,ancien);
+    // Un webhook peut arriver après une réattribution. N'annoncer un retrait
+    // que si la personne est encore absente de la fiche actuelle.
+    if(type==="UPDATE"&&cibles.some(c=>c.type==="retire")){
+      const {data:actuel,error}=await sb.from("evenements").select("statut,animateurs").eq("id",ev.id).maybeSingle();
+      if(!error&&actuel&&actuel.statut!=="annule"){
+        const presents=new Set(equipeDe(actuel).map(a=>norm(a.nom)));
+        cibles=cibles.filter(c=>c.type!=="retire"||!presents.has(norm(c.nom)));
+      }
+    }
 
     const { data: equipe } = await sb.from("equipe").select("prenom,email,responsable");
     const parNom = new Map((equipe || []).map((m) => [norm(m.prenom), m]));

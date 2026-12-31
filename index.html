@@ -3975,7 +3975,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       }
       return { notifError: null };
     },
-    async save(ev) {
+    async save(ev, gardeEquipe=null) {
       ev=fkTitreOriginal(ev);
       if (DEMO) {
         const all = JSON.parse(localStorage.getItem(LS_KEY) || "[]");
@@ -3989,9 +3989,24 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       const priv = isResp() ? Object.fromEntries(PRIV.filter(k => k !== "checklist" || k in rest).map(k => [k, rest[k] ?? (k === "acompte_paye" ? false : null)])) : null;
       const sauvegardeExceptions=!!(priv&&paies&&Array.isArray(rest.km_detail?.exceptions_deplacements));
       if(sauvegardeExceptions)delete priv.km_detail; // détail et remboursements sauvegardés ensemble par le RPC
+      // Comparaison serveur, et non uniquement avec le cache : si une
+      // proposition a été acceptée entre-temps, ne pas effacer l'attribution.
+      if(id&&gardeEquipe){
+        const {data:actuel,error:erreur}=await sb.from("evenements").select("animateurs").eq("id",id).single();
+        if(erreur)throw erreur;
+        if((actuel.animateurs??null)!==gardeEquipe.animateurs)throw Error("L’équipe a changé : rouvre la fiche pour conserver les attributions.");
+      }
       // prix/acompte enregistrés AVANT la mise à jour : le mail de confirmation au client peut ainsi lire l'acompte
       if (id && priv) { const { error: e0 } = await sb.from("evenements_prive").upsert({ id, ...priv }); if (e0) throw e0; }
-      if (id) { const { error } = await sb.from("evenements").update(pub).eq("id", id); if (error) throw error; }
+      if (id) {
+        let q=sb.from("evenements").update(pub).eq("id",id);
+        if(gardeEquipe){
+          q=gardeEquipe.animateurs===null?q.is("animateurs",null):q.eq("animateurs",gardeEquipe.animateurs);
+          const {data,error}=await q.select("id").maybeSingle();
+          if(error)throw error;
+          if(!data)throw Error("L’équipe a changé pendant l’enregistrement : rouvre la fiche pour conserver les attributions.");
+        }else{const {error}=await q;if(error)throw error;}
+      }
       else { const { data, error } = await sb.from("evenements").insert(pub).select("id").single(); if (error) throw error; evId = data.id; }
       if (priv) {
         if (!id) { const { error: e1 } = await sb.from("evenements_prive").upsert({ id: evId, ...priv }); if (e1) throw e1; }
@@ -4004,7 +4019,13 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
               deplacement: p.deplacement || 0, prestation: p.prestation || 0, bonus_points:p.bonus_points||0,nb_points:p.nb_points??null,benefice_points:p.benefice_points??null, arrondi_5c:p.arrondi_5c??null,paye: !!p.paye, paye_le: p.paye_le || null, mode_paiement: p.paye ? (p.mode_paiement || null) : null }));
             const {error}=await sb.rpc("fk_sauver_paies_bonus",{ev:evId,lignes}); if(error)throw error;
           }else{
-          const { error: e2 } = await sb.from("paies").delete().eq("evenement_id", evId); if (e2) throw e2;
+          // Une acceptation peut ajouter sa ligne de paie juste après la
+          // sauvegarde de la fiche : ne supprimer que les lignes connues.
+          if(!gardeEquipe||gardeEquipe.paies.length){
+            let effacer=sb.from("paies").delete().eq("evenement_id",evId);
+            if(gardeEquipe)effacer=effacer.in("prenom",gardeEquipe.paies);
+            const {error:e2}=await effacer;if(e2)throw e2;
+          }
           if (paies.length) {
             const { error: e3 } = await sb.from("paies").insert(paies.map(p => ({ evenement_id: evId, prenom: p.prenom,
               deplacement: p.deplacement || 0, prestation: p.prestation || 0, bonus_points:p.bonus_points||0,nb_points:p.nb_points??null,benefice_points:p.benefice_points??null, arrondi_5c:p.arrondi_5c??null,paye: !!p.paye, paye_le: p.paye_le || null, mode_paiement: p.paye ? (p.mode_paiement || null) : null })));
@@ -4123,11 +4144,12 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   // Une proposition en attente ne constitue pas une affectation.
   const jeVoisEv = (e) => {
     if (isResp()) return true;
-    if (anticipationActive(e) && !isGest()) return false; // aucune mission provisoire imposée aux membres
+    // Une proposition seule ne donne aucun accès, mais une acceptation
+    // effectivement attribuée reste visible en provisoire, même anticipée.
     const nom = normName(mePrenom());
     const affecte = !!nom && anims(e).some(a => normName(a) === nom);
     if(isGest())return e.statut!=="en_attente" || (e.type_evenement==="animation" && affecte);
-    return affecte && ["confirme","termine"].includes(e.statut);
+    return affecte && ["en_attente","confirme","termine"].includes(e.statut);
   };
   function isResp() {
     if (apercuMembre) return false;
@@ -4391,7 +4413,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     try { detecterNouvelles(); } catch (e) {}
     openFromLink();
     refreshFilters(); render();
-    if (ok) sauverHL();
+    if (ok) { synchroniserEquipeOuverte(); sauverHL(); }
   }
 
   function filtered() {
@@ -4697,7 +4719,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     finally{b.disabled=false;await lireOffres(true);}
   };
   setInterval(()=>{if(!document.hidden&&(view==="mine"||!panneauClients.hidden)&&currentUser&&!DEMO&&!apercuMembre)lireOffres();},60000);
-  let offreAbort,offreAncienneEquipe;
+  let offreAbort,offreAncienneEquipe,offreEquipeBase=null;
   function communeOffre(adresse){
     const texte=String(adresse||"").replace(/\r?\n/g,", ").replace(/\s+/g," ").trim()
       .replace(/[\s,;]+(?:Belgique|Belgium|België|France|BE|FR)$/iu,"").trim();
@@ -4765,7 +4787,6 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   }
   function configOffres(ev,ouvrirSuivi=false){
     offreAbort?.abort();offreAbort=new AbortController();
-    offreAncienneEquipe=ev?.animateurs||"";
     const box=$("offresForm"),seq=++offreFormSeq;
     delete box.dataset.candidats;delete box.dataset.envoi;
     box.oninput=null;box.onclick=null;box.replaceChildren();box.hidden=true;box.classList.add("hidden");
@@ -7114,6 +7135,8 @@ function painsInscrit(e){
     $("personnages_client").value = estSuperstar(ev)?"Rumi, Mira et Zoey":String(ev?.options?.personnages_client || "");
     $("optFold").open = false;
     editingId = ev ? ev.id : null;
+    offreEquipeBase=ev?.animateurs??null;
+    offreAncienneEquipe=ev?.animateurs||"";
     configOffres(ev);
     $("horsCaisseInfo").hidden=!horsCaisseHistorique(ev);
     document.querySelectorAll("#evForm details.fold-auto").forEach(d => d.open = !ev);   // nouvelle fiche : tout ouvert ; fiche existante : replié
@@ -8582,7 +8605,8 @@ function painsInscrit(e){
           }
         }
       }
-      await store.save(ev);
+      const gardeEquipe=editingId&&!DEMO&&["animation","evenement","contrat_pro"].includes(orig.type_evenement)?{animateurs:offreEquipeBase,paies:[...new Set((orig.paies||[]).map(p=>p.prenom).filter(Boolean))]}:null;
+      await store.save(ev,gardeEquipe);
       if(retourComptes){await reload();closeForm();toast("Déplacements et paie enregistrés");return;}
       if (devisApres && editingId) { devisApres = false; envoyerDevis(editingId); }
       selDay = ev.date; const d = parseISO(ev.date); curY = d.getFullYear(); curM = d.getMonth();
@@ -8956,6 +8980,30 @@ function painsInscrit(e){
   function estRoleCostume(p) { return !!p?.role && normName(p.role) !== "acc" && !ROLES_EVT.includes(p.role); }
   let picked = [];
   const syncAnim = () => { $("animateurs").value = picked.map(p => p.nom + (p.role ? ` (${p.role})` : "")).join(", "); $("animateurs").dispatchEvent(new Event("input",{bubbles:true})); };
+  function ajoutsEquipeSansConflit(avant,local,apres){
+    const cle=p=>normName(p.nom)+"|"+normName(p.role);
+    const base=parseTeam(avant),nouvelle=parseTeam(apres);
+    const cles=new Set(nouvelle.map(cle));
+    if(JSON.stringify(base.map(cle))!==JSON.stringify(local.map(cle))||base.some(p=>!cles.has(cle(p))))return null;
+    const anciens=new Set(base.map(cle)),ajouts=nouvelle.filter(p=>!anciens.has(cle(p)));
+    return ajouts.length?ajouts:null;
+  }
+  function synchroniserEquipeOuverte(){
+    if(!editingId||!isGest()||$("sheetBg").classList.contains("hidden")||$("saveBtn").disabled)return;
+    const fresh=events.find(e=>String(e.id)===String(editingId));
+    if(!fresh||(fresh.animateurs??null)===offreEquipeBase)return;
+    const ajouts=ajoutsEquipeSansConflit(offreEquipeBase,picked,fresh.animateurs);
+    if(!ajouts)return; // modification locale réelle : le garde-fou serveur empêchera un écrasement.
+    const noms=new Set(ajouts.map(p=>normName(p.nom)));
+    for(const p of fresh.paies||[])if(noms.has(normName(p.prenom)))paieMap.set(normName(p.prenom),{...p});
+    picked.push(...ajouts);
+    offreEquipeBase=fresh.animateurs??null;offreAncienneEquipe=fresh.animateurs||"";
+    if(kmCalc){kmCalc=null;$("kmBox").classList.add("hidden");}
+    if(fresh.type_evenement==="animation")animTransportDirty=true;
+    syncAnim();renderPicked();
+    afficherAnticipationFiche(fresh);
+    toast("✅ Nouvelle attribution : "+ajouts.map(p=>p.nom+" ("+p.role+")").join(", "));
+  }
   function renderChips() {   // appelé à l'ouverture du formulaire
     picked = parseTeam($("animateurs").value);
     swapIdx = null; $("addAnim").placeholder = "➕ Ajouter : tapez un prénom…";
