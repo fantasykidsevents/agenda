@@ -3916,6 +3916,9 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       if (DEMO) return JSON.parse(localStorage.getItem(LS_KEY) || "[]");
       const { data, error } = await sb.from("evenements").select("*").order("date").order("heure_debut", { nullsFirst: true });
       if (error) throw error;
+      // Les conversations des devis clôturés restent accessibles à leurs
+      // participants, mais ne reviennent jamais dans le planning des membres.
+      chatEvenementsClos = extraireChatsClos(data);
       // Même filtre pour les données chargées, le cache et le calendrier.
       const visibles = data.filter(jeVoisEv);
       if (estVraiResponsable()) {
@@ -4163,6 +4166,12 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     return t&&ev.titre===t.affiche?{...ev,titre:t.source}:ev;
   }
   let events = [];
+  // Métadonnées strictement nécessaires au chat, séparées de l'agenda.
+  let chatEvenementsClos = [];
+  function extraireChatsClos(liste) {
+    return (liste || []).filter(e => e.statut === "annule" && jePeuxVoir(e))
+      .map(({id,date,heure_debut,titre,theme,enfant,animateurs,statut,type_evenement}) => ({id,date,heure_debut,titre,theme,enfant,animateurs,statut,type_evenement}));
+  }
   let placesParEvenement = new Map();
   let suivisAnticipes = new Map(), anticipationsDisponibles = DEMO;
   async function chargerSuivisAnticipes() {
@@ -4198,7 +4207,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   let horsLigne = false;
   function sauverHL() {
     if (DEMO || !currentUser) return;
-    try { localStorage.setItem(cleHL(), JSON.stringify({ at: new Date().toISOString(), events:events.map(fkTitreOriginal), members, indispos, reglages, costumes, costAttributions, costDemandes,
+    try { localStorage.setItem(cleHL(), JSON.stringify({ at: new Date().toISOString(), events:events.map(fkTitreOriginal), chatEvenementsClos, members, indispos, reglages, costumes, costAttributions, costDemandes,
       chat: (chatMsgs || []).filter(m => !m.photo_url || m.photo_url.startsWith("http")).slice(-300) })); } catch (e) { /* mémoire pleine : tant pis */ }
   }
   function lireHL() { try { return JSON.parse(localStorage.getItem(cleHL()) || "null"); } catch (e) { return null; } }
@@ -4351,7 +4360,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     resaSite = resaSite.filter(r => { const e = events.find(x => String(x.id) === String(r.evenement_id)); return e && e.date >= todayISO(); });
     if (!ok && !DEMO) {
       const c = lireHL();
-      if (c) { members = c.members || []; events = fkLibelles((c.events || []).filter(jeVoisEv)); indispos = c.indispos || []; reglages = c.reglages || {}; costumes = c.costumes || [];
+      if (c) { members = c.members || []; chatEvenementsClos = extraireChatsClos(c.chatEvenementsClos || []); events = fkLibelles((c.events || []).filter(jeVoisEv)); indispos = c.indispos || []; reglages = c.reglages || {}; costumes = c.costumes || [];
         costAttributions = c.costAttributions || []; costAttributionsOK = Array.isArray(c.costAttributions);
         costDemandes = c.costDemandes || []; costDemandesOK = Array.isArray(c.costDemandes);
         if (!chatMsgs.length && c.chat) { chatMsgs = c.chat; chatLoaded = true; }
@@ -20204,7 +20213,15 @@ async function integrerBonus(btn){
     });
   }
 
-  const evOfCanal = (c) => c && c.startsWith("ev:") ? events.find(e => String(e.id) === c.slice(3)) : null;
+  function chatEvenementsVisibles() {
+    // La fiche complète a priorité si elle existe (administrateur).
+    return [...new Map([...chatEvenementsClos, ...events].map(e => [String(e.id), e])).values()].filter(jePeuxVoir);
+  }
+  function evOfCanal(c) {
+    if (!c || !c.startsWith("ev:")) return null;
+    const ev = events.find(e => String(e.id) === c.slice(3)) || chatEvenementsClos.find(e => String(e.id) === c.slice(3));
+    return ev && jePeuxVoir(ev) ? ev : null;
+  }
   function jePeuxVoir(ev) {
     if (!ev) return false; if (isResp()) return true;
     const p = normName(chatMe()); return anims(ev).some(a => normName(a) === p);
@@ -20221,12 +20238,22 @@ async function integrerBonus(btn){
     // Ainsi une animation prévue bien plus tard reste visible si quelqu'un y a déjà écrit.
     // L'accès reste limité à l'équipe affectée et aux responsables.
     const dOuv = iso(new Date(Date.now() + CHAT_JOURS_AVANT * 864e5));
-    events.filter(e => jePeuxVoir(e) && (archives
-      ? (e.date < d30 && e.date >= iso(new Date(Date.now() - 730 * 864e5)) && parCanal.has("ev:" + e.id))
-      : (e.statut !== "annule" && e.date >= d30 && (e.date <= dOuv || parCanal.has("ev:" + e.id)))))
+    chatEvenementsVisibles().filter(e => {
+      const last = parCanal.get("ev:" + e.id);
+      if (e.statut === "annule") {
+        // Ne pas encombrer avec des devis refusés sans discussion. Une
+        // discussion clôturée réapparaît dès qu'un message y est envoyé.
+        if (!last) return false;
+        const recent = e.date >= d30 || String(last.created_at || "").slice(0,10) >= d30;
+        return archives ? !recent : recent;
+      }
+      return archives
+        ? (e.date < d30 && e.date >= iso(new Date(Date.now() - 730 * 864e5)) && !!last)
+        : (e.date >= d30 && (e.date <= dOuv || !!last));
+    })
       .forEach(e => { const U = universOf(e);
         out.push({ canal: "ev:" + e.id, ev: e, nom: e.titre || e.enfant || "Animation", av: U ? U[2] : "🎭",
-          sous: `${fmtLong(e.date)}${e.heure_debut ? " · " + hhmm(e.heure_debut) : ""}${e.date < t ? " · terminée" : ""}`, last: parCanal.get("ev:" + e.id) }); });
+          sous: `${fmtLong(e.date)}${e.heure_debut ? " · " + hhmm(e.heure_debut) : ""}${e.statut === "annule" ? " · clôturée" : e.date < t ? " · terminée" : ""}`, last: parCanal.get("ev:" + e.id) }); });
     const cle = (c) => c.last ? c.last.created_at : (c.ev ? c.ev.date + "T00" : "");
     const trie = out.slice(1).sort((a, b) => archives ? cle(b).localeCompare(cle(a))
       : (b.last ? 1 : 0) - (a.last ? 1 : 0) || (a.last && b.last ? cle(b).localeCompare(cle(a)) : cle(a).localeCompare(cle(b))));
@@ -20534,11 +20561,11 @@ async function integrerBonus(btn){
     if (canal !== "equipe" && !ev && !groupe) { toast("Conversation introuvable ou inaccessible"); return; }
     chatCanal = canal; chatPick = null; chatPinIndex = 0; chatReplyId = null; majChatReply();
     $("chatTitle").textContent = ev ? (ev.titre || ev.enfant || "Animation") : groupe ? groupe.nom : "Équipe Fantasy";
-    $("chatSub").textContent = ev ? `${fmtLong(ev.date)}${ev.heure_debut ? " · " + hhmm(ev.heure_debut) : ""} · ${anims(ev).join(", ") || "équipe à définir"}`
+    $("chatSub").textContent = ev ? `${fmtLong(ev.date)}${ev.heure_debut ? " · " + hhmm(ev.heure_debut) : ""} · ${anims(ev).join(", ") || "équipe à définir"}${ev.statut === "annule" ? " · clôturée, date libérée" : ""}`
       : groupe ? (groupe.emails || []).map(nomMembreEmail).join(", ")
       : `${members.length || ""} membre${members.length > 1 ? "s" : ""} · toute l'équipe`.trim();
     $("chatAv").textContent = ev ? (universOf(ev) || [0, 0, "🎭"])[2] : groupe ? "💬" : "✨";
-    $("chatInfo").classList.toggle("hidden", !ev);
+    $("chatInfo").classList.toggle("hidden", !ev || !events.some(e => String(e.id) === String(ev.id) && jeVoisEv(e)));
     majBoutonChatMuet();
     $("chatBg").classList.remove("hidden"); document.body.style.overflow = "hidden";
     luCanal = null; luMap = {}; renderMsgs(); marquerLu(canal); rtRejoindre(canal); chargerLu(canal);
@@ -20598,7 +20625,7 @@ async function integrerBonus(btn){
   }
   $("chatBack").onclick = closeChat;
   $("chatBg").addEventListener("click", (e) => { if (e.target.id === "chatBg") closeChat(); });
-  $("chatInfo").onclick = () => { const ev = evOfCanal(chatCanal); if (ev) { closeChat(); openForm(ev); } };
+  $("chatInfo").onclick = () => { const ev = events.find(e => "ev:" + e.id === chatCanal && jeVoisEv(e)); if (ev) { closeChat(); openForm(ev); } };
   $("evChatBtn").onclick = () => { if (editingId) { const id = editingId; closeForm(); openChat("ev:" + id); } };
   $("jourChat").onclick = (e) => { const id = e.currentTarget.dataset.id; if (id) { $("jourBg").classList.add("hidden"); openChat("ev:" + id); } };
 
