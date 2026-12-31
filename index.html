@@ -19026,13 +19026,17 @@ ${url}
   let actx = null;
   function sonsOn() { try { return localStorage.getItem("fk_sons") !== "0"; } catch (e) { return true; } }
   function audio() {
-    if (!actx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; actx = new C(); }
-    if (actx.state === "suspended") actx.resume();
-    return actx;
+    try {
+      if (!actx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; actx = new C(); }
+      if (actx.state === "suspended") actx.resume()?.catch?.(() => {});
+      return actx;
+    } catch (e) { return null; }
   }
   // débloque le son au 1er toucher (obligatoire sur iPhone)
   ["pointerdown", "keydown"].forEach(t => document.addEventListener(t, () => { if (sonsOn()) audio(); }, { once: true, capture: true }));
   function note(ctx, f, t0, dur, vol, type, f2) {
+    // Safari peut exposer temporairement une horloge audio non finie.
+    if (![f,t0,dur,vol].every(Number.isFinite) || f<=0 || t0<0 || dur<=0 || vol<=0 || (f2 && (!Number.isFinite(f2)||f2<=0))) return;
     const o = ctx.createOscillator(), g = ctx.createGain();
     o.type = type || "sine"; o.frequency.setValueAtTime(f, t0);
     if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + dur);
@@ -19067,15 +19071,17 @@ ${url}
       message: [[2400, 0, .12, .06, 3300], [2600, .18, .15, .06, 3500]], succes: [[2000, 0, .12, .06, 2800], [2400, .14, .12, .06, 3200], [2800, .28, .25, .06, 3800]], pop: [[2600, 0, .1, .06, 3300]] },
   };
   function son(type) {
-    if (!sonsOn()) return; const ctx = audio(); if (!ctx) return;
-    const t = ctx.currentTime + 0.01, th = themeActif && SONS_THEME[themeActif];
-    const notes = (th && (th[type] || th.notif)) || SONS[type] || SONS.notif;
-    notes.forEach(([f, d, dur, v, f2]) => {
-      const vol = v || (th && th.vol) || 0.07;
-      note(ctx, f, t + d, dur, vol, th ? th.onde : "sine", f2);
-      if (!th || th.onde === "sine") note(ctx, f * 2, t + d, dur * .6, vol * .25, "triangle", f2 ? f2 * 2 : 0);
-      if (th && th.grelots) note(ctx, f * 3.01, t + d, dur * .4, vol * .3, "square");
-    });
+    try {
+      if (!sonsOn()) return; const ctx = audio(); if (!ctx || !Number.isFinite(ctx.currentTime)) return;
+      const t = ctx.currentTime + 0.01, th = themeActif && SONS_THEME[themeActif];
+      const notes = (th && (th[type] || th.notif)) || SONS[type] || SONS.notif;
+      notes.forEach(([f, d, dur, v, f2]) => {
+        const vol = v || (th && th.vol) || 0.07;
+        note(ctx, f, t + d, dur, vol, th ? th.onde : "sine", f2);
+        if (!th || th.onde === "sine") note(ctx, f * 2, t + d, dur * .6, vol * .25, "triangle", f2 ? f2 * 2 : 0);
+        if (th && th.grelots) note(ctx, f * 3.01, t + d, dur * .4, vol * .3, "square");
+      });
+    } catch (e) { console.debug("Son indisponible",e); }
   }
   // message du service worker (notification reçue pendant que l'app est ouverte)
   if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", (e) => {
@@ -20637,7 +20643,8 @@ async function integrerBonus(btn){
   $("evChatBtn").onclick = () => { if (editingId) { const id = editingId; closeForm(); openChat("ev:" + id); } };
   $("jourChat").onclick = (e) => { const id = e.currentTarget.dataset.id; if (id) { $("jourBg").classList.add("hidden"); openChat("ev:" + id); } };
 
-  const majSend = () => { $("chatSend").disabled = (!$("chatTxt").value.trim() && !chatPhoto && !chatVocal) || chatRecorder?.state === "recording"; };
+  let chatEnvoi = false;
+  const majSend = () => { $("chatSend").disabled = chatEnvoi || (!$("chatTxt").value.trim() && !chatPhoto && !chatVocal) || chatRecorder?.state === "recording"; };
   $("chatTxt").addEventListener("input", () => { const t = $("chatTxt"); t.style.height = "auto"; t.style.height = Math.min(120, t.scrollHeight) + "px"; majSend(); });
   $("chatTxt").addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey && matchMedia("(min-width:700px)").matches) { e.preventDefault(); $("chatForm").requestSubmit(); }
@@ -20690,22 +20697,43 @@ async function integrerBonus(btn){
   });
   $("chatForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const texte = $("chatTxt").value.trim(); if ((!texte && !chatPhoto && !chatVocal) || !chatCanal) return;
-    const ev = evOfCanal(chatCanal), btn = $("chatSend"); btn.disabled = true;
+    const texte = $("chatTxt").value.trim(), canal = chatCanal, photo = chatPhoto, vocal = chatVocal, reponse = chatReplyId;
+    if (chatEnvoi || (!texte && !photo && !vocal) || !canal) return;
+    const ev = evOfCanal(canal), btn = $("chatSend");
+    if (canal.startsWith("ev:") && !ev) { toast("Conversation inaccessible"); return; }
+    chatEnvoi = true; btn.disabled = true;
+    let saved = null;
     try {
-      const photo_url = chatPhoto ? await chatStore.upload(chatPhoto, chatCanal) : null;
-      const audio_path = chatVocal ? await chatStore.uploadVocal(chatVocal, chatCanal) : null;
-      const m = { id: chatId(), canal: chatCanal, evenement_id: ev ? ev.id : null, auteur: chatMe(),
+      const photo_url = photo ? await chatStore.upload(photo, canal) : null;
+      const audio_path = vocal ? await chatStore.uploadVocal(vocal, canal) : null;
+      const m = { id: chatId(), canal, evenement_id: ev ? ev.id : null, auteur: chatMe(),
         auteur_email: currentUser ? currentUser.email : "", texte: texte || null, photo_url, audio_path,
-        reponse_a: chatReplyId || null, reactions: {}, created_at: new Date().toISOString() };
-      const saved = await chatStore.send(m);
-      if (!chatMsgs.some(x => x.id === saved.id)) chatMsgs.push(saved);
-      $("chatTxt").value = ""; $("chatTxt").style.height = "auto"; chatReplyId = null; majChatReply(); clearPhoto(); clearVocal();
-      $("sortMenu").classList.add("hidden");
-      renderMsgs(); marquerLu(chatCanal); son("pop");
-      const r = btn.getBoundingClientRect(); magicBurst(r.left + r.width / 2, r.top);
-    } catch (err) { toast(navigator.onLine ? "Pas envoyé : " + (err.message || err) : "📶 Pas de réseau : message pas envoyé"); }
-    finally { majSend(); }
+        reponse_a: reponse || null, reactions: {}, created_at: new Date().toISOString() };
+      saved = await chatStore.send(m);
+    } catch (err) {
+      toast(navigator.onLine ? "Pas envoyé : " + (err.message || err) : "📶 Pas de réseau : message pas envoyé");
+    }
+    try {
+      if (!saved) return;
+      // L'enregistrement est confirmé : aucun effet visuel ou sonore ne
+      // doit désormais faire croire que le message n'a pas été envoyé.
+      if (!chatMsgs.some(x => String(x.id) === String(saved.id))) chatMsgs.push(saved);
+      if (chatCanal === canal) {
+        if ($("chatTxt").value.trim() === texte) { $("chatTxt").value = ""; $("chatTxt").style.height = "auto"; }
+        if (chatReplyId === reponse) { chatReplyId = null; majChatReply(); }
+        if (chatPhoto === photo) clearPhoto();
+        if (chatVocal === vocal) clearVocal();
+        $("sortMenu").classList.add("hidden");
+        renderMsgs(); marquerLu(canal);
+        try { son("pop"); const r = btn.getBoundingClientRect(); magicBurst(r.left + r.width / 2, r.top); }
+        catch (err) { console.debug("Effet d’envoi indisponible",err); }
+      } else if (view === "chat") renderChatList();
+      else chatBadges();
+    } catch (err) {
+      console.warn("Message enregistré, affichage à actualiser",err);
+      toast("Message envoyé. Actualise la conversation si nécessaire.");
+      void chatReload();
+    } finally { chatEnvoi = false; majSend(); }
   });
   $("msgs").addEventListener("click", async (e) => {
     const sort = e.target.closest("[data-sort-reveal]");
