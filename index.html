@@ -9233,11 +9233,11 @@ function painsInscrit(e){
       const target=allEmails.includes(email);
       const closed=s.statut==="ferme" || Date.parse(s.date_limite)<=Date.now();
       const choices=Array.isArray(s.dates)?s.dates:[];
-      const answers=pollAnswers.filter(r=>r.sondage_id===s.id);
+      const answers=pollAnswers.filter(r=>r.sondage_id===s.id&&(admin||String(r.email||"").trim().toLowerCase()===email));
       const valid=new Set(choices.map(opt=>String(opt.id)));
-      const selected=answers.filter(r=>r.email===email&&r.reponse==="oui"&&valid.has(String(r.option_id))).map(r=>String(r.option_id));
+      const selected=answers.filter(r=>String(r.email||"").trim().toLowerCase()===email&&r.reponse==="oui"&&valid.has(String(r.option_id))).map(r=>String(r.option_id));
       const noVotes=answers.filter(r=>r.option_id==="__aucune__"&&r.reponse==="non");
-      const unavailableMine=noVotes.some(r=>r.email===email);
+      const unavailableMine=noVotes.some(r=>String(r.email||"").trim().toLowerCase()===email);
       const respondents=new Set([
         ...answers.filter(r=>r.reponse==="oui"&&valid.has(String(r.option_id))).map(r=>r.email),
         ...noVotes.map(r=>r.email)
@@ -9261,7 +9261,7 @@ function painsInscrit(e){
         +(target&&!closed?'<input type="checkbox" data-poll-choice="__aucune__" '+(unavailableMine?"checked ":"")+'/>':"")
         +'<span>❌ Pas disponible</span></label>'
         +(target&&!closed?'<button type="button" class="btn primary" data-poll-save="'+esc(s.id)+'" style="margin-top:12px;width:100%">💾 Enregistrer ma réponse</button>':"")
-        +'<details style="margin-top:13px"><summary class="hint" style="cursor:pointer">👀 Voir les réponses ('+respondents.size+'/'+allEmails.length+')</summary>'
+        +(admin?'<details style="margin-top:13px"><summary class="hint" style="cursor:pointer">👀 Voir les réponses ('+respondents.size+'/'+allEmails.length+')</summary>'
         +'<div class="poll-roster" style="margin-top:8px">'
         +choices.map(opt=>{
           const avail=answers.filter(r=>String(r.option_id)===String(opt.id)&&r.reponse==="oui");
@@ -9269,7 +9269,8 @@ function painsInscrit(e){
         }).join("")
         +'<p style="margin:6px 0"><b>❌ Pas disponible ('+noVotes.length+')</b><br>'+esc(names(noVotes))+'</p>'
         +'<p style="margin:6px 0"><b>⏳ Sans réponse</b><br>'+esc(pending)+'</p>'
-        +'</div></details>'
+        +'</div></details>':'<p class="hint" style="margin-top:13px">🔒 Tes réponses sont confidentielles.</p>'
+          +(unavailableMine?'<p class="hint">Ta réponse : Pas disponible</p>':selected.length?'<p class="hint">Ta réponse : '+esc(choices.filter(opt=>selected.includes(String(opt.id))).map(pollDateLabel).join(" · "))+'</p>':'<p class="hint">Tu n’as pas encore répondu.</p>'))
         +(admin?'<details style="margin-top:12px"><summary class="hint" style="cursor:pointer;font-weight:800">📅 '+(closed?"Rouvrir le sondage":"Modifier la date de fin")+'</summary>'
           +'<div style="margin-top:8px;padding:10px;border:1px solid currentColor;border-radius:12px">'
           +'<label>Nouvelle date de fin<input data-poll-edit-day type="date" min="'+esc(minDay)+'" value="'+esc(deadlineFields.day>=minDay?deadlineFields.day:"")+'" style="display:block;width:100%;min-height:44px;box-sizing:border-box"/></label>'
@@ -9391,18 +9392,14 @@ function painsInscrit(e){
       if(!sondage)return;
       // Les options sont des disponibilités (montage, spectacle, etc.),
       // et non des dates gagnantes : ne présélectionner aucune personne.
-      const resume=(Array.isArray(sondage.dates)?sondage.dates:[]).map(opt=>{
-        const emails=pollAnswers.filter(r=>String(r.sondage_id)===String(sondage.id)
-          && String(r.option_id)===String(opt.id) && r.reponse==="oui");
-        return "• "+pollDateLabel(opt)+" : "+(emails.map(r=>pollName(r.email)).join(", ")||"personne");
-      }).join("\n");
+      // Les réponses restent dans les résultats privés du sondage.
+      // Ne pas recopier les disponibilités nominatives dans les notes d'événement.
       closeSondages();
       openForm(null);
       $("type_evenement").value="evenement";
       appliquerType();
       $("titre").value=sondage.titre;
-      $("notes").value=(sondage.notes||"")+
-        (resume?"\n\nDisponibilités issues du sondage :\n"+resume:"");
+      $("notes").value=sondage.notes||"";
       // Pas de jour retenu automatiquement : le dimanche est à confirmer.
       $("date").value="";
       $("date").focus();
