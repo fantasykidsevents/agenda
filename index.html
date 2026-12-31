@@ -4200,7 +4200,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
   async function chargerSuivisAnticipes() {
     if (DEMO || !isGest()) { suivisAnticipes = new Map(); return; }
     const { data, error } = await sb.from("demandes_anticipees")
-      .select("evenement_id,statut,date_ouverture,version,premier_email_le,ouverture_envoyee_le,rappel_j7_le,reponse_le,admin_notifie_le")
+      .select("evenement_id,statut,date_ouverture,version,premier_email_le,ouverture_envoyee_le,rappel_j7_le,reponse_le,admin_notifie_le,equipe_validee,equipe_validee_le")
       .limit(1000);
     if (error) {
       // L'ancienne app fonctionne toujours si le nouveau SQL n'est pas encore installé.
@@ -6480,6 +6480,15 @@ function painsInscrit(e){
       t.etat==="acceptée"&&(!e.suivi_client?.reprise_le||Date.parse(t.propose_le)>Date.parse(e.suivi_client.reprise_le))&&normName(offreNom(t.membre))===normName(p.nom)&&normName(t.role)===normName(p.role)));
     return {equipe,tours,actifs,confirmee,manque};
   }
+  function equipeAnticipeePrete(e,files){
+    const t=equipeClient(e,files);
+    const costumes=t.equipe.filter(estRoleCostume);
+    return e.statut==="en_attente"&&new Set(costumes.map(p=>normName(p.nom))).size>=(estSuperstar(e)?3:supplement(e)?2:1)&&!t.manque.length
+      && !files.some(f=>String(f.ev)===String(e.id)&&f.etat==="ouverte");
+  }
+  function equipeAnticipeeValidee(e,files){
+    return !!e.anticipation?.equipe_validee_le&&e.anticipation.equipe_validee===(e.animateurs??"")&&equipeAnticipeePrete(e,files);
+  }
   function anticipationEnVeille(e){
     if(e.statut!=="en_attente")return false;
     const suivi=e.anticipation||suivisAnticipes.get(String(e.id));
@@ -6540,7 +6549,7 @@ function painsInscrit(e){
     const extra=supplement(e);
     const besoin=estSuperstar(e)?"3 personnages inclus · Rumi, Mira et Zoey":"besoin : 1 personnage ("+personnageAnticipe(e).split("·").pop().trim()+")"+
       (extra?" · ➕ 2e personnage demandé "+extra.nom:"");
-    if(confirmee)return carte(3,"Équipe : "+e.animateurs+" · tout le monde a confirmé");
+    if(confirmee||equipeAnticipeeValidee(e,files))return carte(3,"Équipe : "+e.animateurs+" · équipe validée");
     if(equipe.length||actifs.length){
       const refus=tours.filter(t=>t.etat==="déclinée").map(t=>offreNom(t.membre)+" a refusé");
       const attente=actifs.map(t=>{
@@ -7273,7 +7282,23 @@ function painsInscrit(e){
       : "Demande conservée dans l'historique. Aucun nouveau rappel automatique."}
       ${change ? `<p class="hint">⚠️ Enregistre la modification pour actualiser les rappels.</p>` : ""}
       ${manuelle ? `<button type="button" class="sig" id="anticipationRappelBtn" style="margin:10px 0">📩 Envoyer un rappel maintenant</button>` : ""}
+      ${isResp()&&["anticipee","a_traiter"].includes(suivi.statut)&&suivi.date_ouverture>dateBelgeISO()&&!equipeAnticipeeValidee(ev,offresClients)?'<p class="hint">Tu peux réunir l’équipe avant la date de relance. Enregistre la fiche et valide les rôles une fois l’équipe complète.</p><button type="button" class="btn primary" id="anticipationEquipeBtn">✅ Valider l’équipe et préparer le devis</button>':""}
       <details style="margin-top:8px"><summary>🕓 Historique des e-mails</summary><div id="anticipationHistorique" class="hint">Chargement…</div></details>`;
+    if ($("anticipationEquipeBtn")) $("anticipationEquipeBtn").onclick=async()=>{
+      const btn=$("anticipationEquipeBtn");btn.disabled=true;
+      try{
+        const {data:fresh,error}=await sb.from("evenements").select("id,statut,animateurs,date,theme,titre,notes,options").eq("id",ev.id).single();
+        if(error)throw error;
+        const suiviOffres=await offreRPC("liste",{fiche:ev.id});
+        if(!equipeAnticipeePrete(fresh,suiviOffres.files||[]))throw Error("L’équipe n’est pas encore complète ou une proposition attend une réponse.");
+        if(String($("animateurs").value||"").trim()!==String(fresh.animateurs||"").trim())throw Error("L’équipe a changé. Rouvre la fiche ou enregistre tes modifications avant de valider.");
+        if(!confirm("Valider l’équipe enregistrée : "+fresh.animateurs+" ?\nLe devis pourra être préparé dès maintenant. Aucun e-mail ne sera envoyé à cette étape."))return;
+        const {error:err}=await sb.rpc("fk_valider_equipe_anticipee",{p_ev:ev.id,p_equipe:fresh.animateurs});if(err)throw err;
+        await reload();const actuel=events.find(x=>String(x.id)===String(ev.id));
+        if(actuel){openForm(actuel);setTimeout(()=>window.FantasyFicheTabs?.select("finances","devisBox"),100);}
+        toast("✅ Équipe validée · devis prêt à préparer");
+      }catch(err){toast(err.message||"Validation impossible");}finally{btn.disabled=false;}
+    };
     if ($("anticipationRappelBtn")) $("anticipationRappelBtn").onclick=async()=>{
       if (!confirm(`Envoyer maintenant un rappel à ${ev.email||"ce client"} ?\n\nCette réponse ne confirme pas la réservation.`))return;
       const btn=$("anticipationRappelBtn");btn.disabled=true;
@@ -7396,9 +7421,9 @@ function painsInscrit(e){
     }
     box.classList.remove("hidden");
     let titre="",desc="",action="",cible="";
-    if(anticipationActive(ev) && !["reconfirmee","a_traiter"].includes(ev.anticipation.statut)){
+    if(anticipationActive(ev) && (!["reconfirmee","a_traiter"].includes(ev.anticipation.statut) || (ev.anticipation.date_ouverture>dateBelgeISO()&&!equipeAnticipeeValidee(ev,offresClients)))){
       titre=STATUTS_ANTICIPATION[ev.anticipation.statut]?.label||"💜 Demande anticipée";
-      desc=ev.anticipation.statut==="anticipee" ? "Le client sera recontacté automatiquement à l'ouverture des réservations. Aucun devis ni disponibilité confirmés." : "Demande conservée en historique, sans relance.";
+      desc=["anticipee","a_traiter"].includes(ev.anticipation.statut) ? "Tu peux proposer les rôles dès maintenant. Lorsque l’équipe est complète, valide-la dans la rubrique Demande anticipée pour préparer le devis sans attendre." : "Demande conservée en historique, sans relance.";
       action="";cible="";
     }
     else if(ev.statut==="annule"){titre=demandeSansReponse(ev)?"⌛ Demande clôturée sans réponse":demandeRefusee(ev)?"❌ Demande refusée":"❌ Animation annulée";desc=demandeSansReponse(ev)||demandeRefusee(ev)?"Demande conservée dans l’historique.":"Aucune action demandée.";action="";cible="";}
@@ -7408,7 +7433,7 @@ function painsInscrit(e){
       else if(devis?.reponse_client==="refuse"){titre="❌ Devis refusé par le client";desc="Tu peux consulter son motif et décider de préparer une nouvelle proposition ou d'annuler la fiche.";action="Consulter la réponse";cible="devisBox";}
       else if(devis?.reponse_client==="modification"){titre="💬 Le client demande une modification";desc="Lis son message puis adapte et renvoie le devis lorsque tu es prêt.";action="Consulter la demande";cible="devisBox";}
       else if(devis?.envoye_le){titre="⏳ Devis envoyé";desc="Le devis a été envoyé. La réservation attend l'accord du client.";action="Consulter le devis";cible="devisBox";}
-      else if(erreurClients||!equipeClient(ev,offresClients.filter(f=>f.ev===String(ev.id))).confirmee){
+      else if(erreurClients||(!equipeClient(ev,offresClients.filter(f=>f.ev===String(ev.id))).confirmee&&!equipeAnticipeeValidee(ev,offresClients))){
         titre="👥 Vérifie ton équipe";desc="Attends la confirmation de chaque membre avant d’envoyer le devis.";
         action="Proposer la date à l’équipe";cible="addAnim";
       }
@@ -7439,7 +7464,7 @@ function painsInscrit(e){
     const box = $("devisBox");
     if(box.contains($("extraDevis")))$("solde").after($("extraDevis"));
     const ok = isResp() && ev && ev.id && ev.type_evenement === "animation" && !estEvenementInterne(ev)
-      && (!anticipationActive(ev) || ["reconfirmee","a_traiter"].includes(ev.anticipation.statut));
+      && (!anticipationActive(ev) || (["reconfirmee","a_traiter"].includes(ev.anticipation.statut) && (ev.anticipation.date_ouverture<=dateBelgeISO()||equipeAnticipeeValidee(ev,offresClients))));
     box.classList.toggle("hidden", !ok); if (!ok) { renderEtapeFiche(ev); return; }
     let d = null, erreurDevis=null;
     if (!DEMO) { try { ({ data: d,error:erreurDevis } = await sb.from("devis").select("envoye_le,accepte_le,reponse_client,reponse_motif,reponse_message,reponse_le,relance_le,relance_nombre,echeance_relance,auto_suivi,auto_relance_etat,cycle,options_ajoutees,options_montant,devis_reponses_externes(envoi,recue_le,note)").eq("evenement_id", ev.id).maybeSingle()); } catch (err) { erreurDevis=err; } }

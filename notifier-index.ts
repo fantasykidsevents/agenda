@@ -1285,6 +1285,15 @@ const OPTIONS_PRIX = { hors_zone: ["🚗 Forfait hors zone", 25], enfant: ["👧
   mascotte: ["🐭 Mascotte surprise (30 min)", 100], perso_30: ["🎤 Personnage supplémentaire · 30 min", 40], perso_1h: ["🎤 Personnage supplémentaire · 1 h", 45] };
 async function envoyerDevis(ev, { relance = false, automatique = false } = {}) {
   if (!ev.email || !APP_URL) return "pas d'e-mail";
+  const {data:anticipation,error:errAnt}=await sb.from("demandes_anticipees")
+    .select("statut,date_ouverture,version,equipe_validee,equipe_validee_le").eq("evenement_id",ev.id).maybeSingle();
+  if(errAnt)throw errAnt;
+  const devisAnticipe=!relance&&!!anticipation&&anticipation.statut!=="cloturee"&&anticipation.date_ouverture>aujourdhuiBelgique();
+  if(devisAnticipe&&(anticipation.statut!=="a_traiter"||!anticipation.equipe_validee_le||!ev.animateurs||anticipation.equipe_validee!==ev.animateurs))
+    return "Valide d’abord l’équipe complète de cette demande anticipée.";
+  const bonneNouvelle="Bonne nouvelle ! Nous avons déjà réuni une équipe disponible pour votre animation, sans devoir attendre la date de rappel prévue. 💜";
+  const suiteAnticipee="Nous sommes donc ravis de vous présenter votre devis dès maintenant !";
+  const finAnticipee="Dès votre accord, nous vous transmettrons les informations pour le paiement de l’acompte afin de confirmer votre réservation.";
   let { data: d } = await sb.from("devis").select("*").eq("evenement_id", ev.id).maybeSingle();
   if (!d) { const r = await sb.from("devis").insert({ evenement_id: ev.id, token: jeton() }).select().single(); if (r.error) throw r.error; d = r.data; }
   if (!("reponse_client" in d) || !("relance_nombre" in d))
@@ -1312,7 +1321,7 @@ async function envoyerDevis(ev, { relance = false, automatique = false } = {}) {
   const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1f1735">${BANDE}
     <h2 style="margin:18px 0 6px">${relance ? "💌 Petit rappel concernant votre devis" : "📜 Votre devis magique est prêt !"}</h2>
     ${bonjour(ev.parent)}
-    <p style="font-size:16px">${relance ? "Nous nous permettons de revenir vers vous car nous n'avons pas encore reçu votre réponse à notre devis 💜 Il vous suffit de choisir l'option qui vous convient, même si vous ne souhaitez plus réserver." : `Merci pour votre demande 💖 Voici le détail de l'animation que nous avons préparée${ev.enfant ? ` pour <b>${esc(ev.enfant)}</b>` : ""}. Prenez le temps de tout regarder ✨`}</p>
+    <p style="font-size:16px">${relance ? "Nous nous permettons de revenir vers vous car nous n'avons pas encore reçu votre réponse à notre devis 💜 Il vous suffit de choisir l'option qui vous convient, même si vous ne souhaitez plus réserver." : devisAnticipe ? esc(bonneNouvelle)+"</p><p style=\"font-size:16px\">"+esc(suiteAnticipee) : `Merci pour votre demande 💖 Voici le détail de l'animation que nous avons préparée${ev.enfant ? ` pour <b>${esc(ev.enfant)}</b>` : ""}. Prenez le temps de tout regarder ✨`}</p>
     ${relance ? `<p><strong>${rappelDelai}</strong></p>` : ""}
     ${recapAnim(ev)}
     <table style="width:100%;font-size:15px;border-collapse:collapse;background:#f8f2ff;border-radius:12px;padding:10px">
@@ -1322,16 +1331,16 @@ async function envoyerDevis(ev, { relance = false, automatique = false } = {}) {
       ${acompte ? `<tr><td style="padding:3px 0;color:#6b6385">dont acompte à la réservation</td><td style="text-align:right;color:#6b6385">${euros0(acompte)}</td></tr>` : ""}
     </table>
     <p style="font-size:16px;margin-top:16px">Vous pouvez nous répondre en quelques clics 👇</p>
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:16px 0;width:100%;max-width:440px"><tr><td align="center" bgcolor="#f0e2ff" style="background-color:#f0e2ff;border:2px solid #7934bd;border-radius:12px;padding:0"><a href="${esc(lien)}" style="display:block;padding:16px 14px;font-family:Arial,sans-serif;font-size:16px;line-height:1.45;font-weight:bold;color:#542078;text-decoration:underline"><span style="color:#542078">📜 Consulter et répondre à mon devis</span></a></td></tr></table>
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:16px 0;width:100%;max-width:440px"><tr><td align="center" bgcolor="#f0e2ff" style="background-color:#f0e2ff;border:2px solid #7934bd;border-radius:12px;padding:0"><a href="${esc(lien)}" style="display:block;padding:16px 14px;font-family:Arial,sans-serif;font-size:16px;line-height:1.45;font-weight:bold;color:#542078;text-decoration:underline"><span style="color:#542078">${devisAnticipe?"👉 Consulter et répondre à mon devis":"📜 Consulter et répondre à mon devis"}</span></a></td></tr></table>
     <p style="font-size:14px;line-height:1.5;color:#514369">Si le bouton ne s'affiche pas, <a href="${esc(lien)}" style="color:#542078;text-decoration:underline;font-weight:bold">cliquez ici pour ouvrir votre devis</a>.</p>
     <p style="font-size:12px;line-height:1.5;color:#514369;word-break:break-all;overflow-wrap:anywhere">Vous pouvez aussi copier ce lien dans votre navigateur :<br><a href="${esc(lien)}" style="color:#542078;text-decoration:underline">${esc(lien)}</a></p>
-    <p style="font-size:14px;color:#6b6385">Vous pouvez <b>accepter</b>, <b>refuser</b> ou <b>demander une modification</b> directement sur cette page. Dès votre accord, nous vous envoyons les infos pour l'acompte afin de bloquer la date 🔒</p>
+    <p style="font-size:14px;color:#6b6385">Vous pouvez <b>accepter</b>, <b>refuser</b> ou <b>demander une modification</b> directement sur cette page. ${devisAnticipe?esc(finAnticipee):"Dès votre accord, nous vous envoyons les infos pour l'acompte afin de bloquer la date 🔒"}</p>
     ${SIGNATURE}</div>`;
   const detailTexte = [`Formule ${ev.theme || "Animation"} : ${euros0(formule)}`, ...(personnagesChoisis(ev) ? [`Personnage(s) choisi(s) : ${personnagesChoisis(ev)}`] : []), ...optionsDevisClient.filter(([k,n]) => +n>0 && OPTIONS_PRIX[k]).map(([k,n]) => `${OPTIONS_PRIX[k][0]}${+n>1 ? " × "+n : ""} : ${k === "tatouage" ? euros0(OPTIONS_PRIX[k][1])+" / enfant (payé sur place)" : euros0(OPTIONS_PRIX[k][1]*n)}`), ...(deplacement ? [`Frais de déplacement : ${euros0(deplacement)}`] : [])].join("\n");
   const introTexte = relance ? `Petit rappel : nous n'avons pas encore reçu de réponse à votre devis pour l'animation${enfant} prévue ${quand(ev)}.`
-    : `Voici votre devis pour l'animation${enfant} : ${quand(ev)}.`;
-  const texte = `Bonjour,\n\n${introTexte}${relance ? "\n\n" + rappelDelai : ""}\n\n${detailTexte}\nTotal : ${euros0(prix)}${acompte ? `\nAcompte : ${euros0(acompte)}` : ""}\n\nPour l'accepter, le refuser ou demander une modification :\n${lien}\n\nÀ très bientôt !\nL'équipe Fantasy Kids Events`;
-  await envoyerEmail(ev.email, `${relance ? "💌 Rappel de votre devis" : "📜 Votre devis Fantasy Kids Events"}${enfant}`, html, texte, [],
+    : devisAnticipe ? bonneNouvelle+"\n\n"+suiteAnticipee+"\n\n"+quand(ev) : `Voici votre devis pour l'animation${enfant} : ${quand(ev)}.`;
+  const texte = `Bonjour${devisAnticipe&&anticipationPrenom(ev)?" "+anticipationPrenom(ev):""},\n\n${introTexte}${relance ? "\n\n" + rappelDelai : ""}\n\n${detailTexte}\nTotal : ${euros0(prix)}${acompte ? `\nAcompte : ${euros0(acompte)}` : ""}\n\nPour l'accepter, le refuser ou demander une modification :\n${lien}${devisAnticipe?"\n\n"+finAnticipee:""}\n\nÀ très bientôt${devisAnticipe?",":" !"}\n${devisAnticipe?"L’équipe":"L'équipe"} Fantasy Kids Events`;
+  await envoyerEmail(ev.email, devisAnticipe?"✨ Bonne nouvelle, votre devis Fantasy Kids Events est prêt !":`${relance ? "💌 Rappel de votre devis" : "📜 Votre devis Fantasy Kids Events"}${enfant}`, html, texte, [],
     { canal: "client" });
   const horodatage = new Date().toISOString();
   const changements: Record<string, unknown> = { envoye_le: relance ? d.envoye_le : horodatage, auto_suivi:true, auto_relance_etat:relance?"accepte":null, echeance_relance: relance ? new Date(Date.parse(horodatage) + 72 * 3600000).toISOString() : null };
@@ -1351,6 +1360,13 @@ async function envoyerDevis(ev, { relance = false, automatique = false } = {}) {
   });
   if (errJournal) console.error("Historique devis", errJournal.message);
   if (!relance) {
+    // Le devis prend le relais : ne plus demander au client de reconfirmer
+    // son intérêt à l'ancienne date de rappel.
+    if(anticipation&&anticipation.statut!=="cloturee"){
+      const {error:errCloture}=await sb.from("demandes_anticipees").update({statut:"cloturee",token_hash:null,modifie_le:horodatage})
+        .eq("evenement_id",ev.id).eq("version",anticipation.version).eq("statut",anticipation.statut);
+      if(errCloture)console.error("Devis envoyé, clôture anticipation à contrôler",errCloture);
+    }
     await classerRappels(ev.id, "devis");
     if(ev.suivi_client && ev.suivi_client.etat!=="cloture"){
       const s=ev.suivi_client;
@@ -2043,6 +2059,9 @@ async function envoyerMailAnticipation(evenementId: string, etape: "accuse" | "o
   const ev = repEv.data, suivi = repSuivi.data;
   if (!ev || !suivi || ev.statut !== "en_attente" || (ev.type_evenement && ev.type_evenement !== "animation") || suivi.statut !== "anticipee")
     return { ignore: "demande non active" };
+  const {data:devisExistant,error:erreurDevisExistant}=await sb.from("devis").select("envoye_le").eq("evenement_id",evenementId).maybeSingle();
+  if(erreurDevisExistant)throw erreurDevisExistant;
+  if(devisExistant?.envoye_le)return {ignore:"devis déjà envoyé"};
   const aujourd = aujourdhuiBelgique();
   if (etape === "accuse" && suivi.premier_email_le) return { ignore: "accusé déjà envoyé" };
   if (etape === "ouverture" && (suivi.ouverture_envoyee_le || suivi.date_ouverture > aujourd)) return { ignore: "pas encore ouverte" };
@@ -2078,7 +2097,7 @@ async function envoyerMailAnticipation(evenementId: string, etape: "accuse" | "o
   const premier = anticipationPrenom(ev);
   const dateTexte = quand(ev), personnage = anticipationPersonnages(ev), formule = ev.theme || "À préciser";
   let sujet = "✨ Votre demande d'animation a bien été conservée";
-  let texte = `Bonjour${premier ? " " + premier : ""},\n\nNous vous remercions pour votre demande d’animation ! ✨\n\nNous avons bien conservé votre demande. Nous vous écrirons le ${new Date(suivi.date_ouverture+"T12:00:00Z").toLocaleDateString("fr-BE",{timeZone:"Europe/Brussels",day:"numeric",month:"long",year:"numeric"})} pour savoir si vous êtes toujours intéressé(e).\n\nVous n’avez rien à faire pour le moment. La date n’est pas encore réservée. Après votre réponse, nous vérifierons les disponibilités de notre équipe avant de vous proposer un devis.\n\nVotre demande : ${dateTexte}\nPersonnage(s) : ${personnage}\n\nÀ très bientôt !\nL’équipe Fantasy Kids Events`;
+  let texte = `Bonjour${premier ? " " + premier : ""},\n\nMerci d’avoir pensé à Fantasy Kids Events pour votre événement ! 💜\n\nVotre demande est bien enregistrée. Nous vous recontacterons le ${new Date(suivi.date_ouverture+"T12:00:00Z").toLocaleDateString("fr-BE",{timeZone:"Europe/Brussels",day:"numeric",month:"long",year:"numeric"})} afin de savoir si vous êtes toujours intéressé(e).\n\nD’ici là, nous allons déjà essayer de réunir une équipe disponible pour votre animation. Si nous y parvenons plus tôt, nous vous transmettrons votre devis sans attendre cette date !\n\nVous n’avez rien à faire pour le moment. Votre réservation n’est pas encore confirmée.\n\nVotre demande : ${dateTexte}\nPersonnage(s) : ${personnage}\n\nÀ très bientôt,\nL’équipe Fantasy Kids Events`;
   let boutons = "";
   try {
     if (etape !== "accuse") {
