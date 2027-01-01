@@ -4512,7 +4512,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     }
     h+=badgeCouronne(e);
     if(o.mascotte||/mascotte/i.test(options))h+=badge("🐭 Mascotte surprise");
-    if(tatouagesDemandes(e)||/tatouage/i.test(options))h+=badge("✨ Tatouages");
+    if(tatouagesDemandes(e)||/tatouage/i.test(options))h+=badge("✨ Tatouages"+(Number(o.tatouage_exception)>0&&tatouagesDemandes(e)?" · exception autorisée":""));
     if(Number(o.enfant)>0)h+=badge("👧 "+Number(o.enfant)+" enfant(s) supplémentaire(s)");
     return h;
   }
@@ -7011,6 +7011,18 @@ function painsInscrit(e){
     const m = String(ev?.notes || "").match(/Nombre d'enfants\s*:\s*(\d+)/i);
     return m ? +m[1] : null;
   }
+  // Exception explicite du responsable : seulement pour un dépassement du nombre d'enfants.
+  // Les formules sans atelier ou avec atelier inclus restent protégées.
+  function depassementTatouages(formule,ev) {
+    const r=regleTatouage(formule),n=nbEnfantsConnu(ev);
+    return r.mode==="option" && n!=null && n>r.max ? {max:r.max,n,duree:r.duree} : null;
+  }
+  function exceptionTatouagesPossible(k,formule,ev,resp,type) {
+    return k==="tatouage" && resp && type==="animation" && !!depassementTatouages(formule,ev);
+  }
+  function formulaireExceptionTatouages(k) {
+    return exceptionTatouagesPossible(k,`${$("theme").value} ${$("titre")?.value||""}`,editingId?events.find(x=>String(x.id)===String(editingId)):null,isResp(),$("type_evenement").value);
+  }
   // ❄️ Mois creux : -5 € si la fête a lieu en janvier ou février, hors formules de 30 min.
   const REMISE_CREUX = 5;
   const remiseCreux = (theme, date) => {
@@ -7031,8 +7043,8 @@ function painsInscrit(e){
     if (k === "tatouage") {
       const r = regleTatouage(f), ev = editingId ? events.find(x => String(x.id) === String(editingId)) : null;
       if (r.mode === "non" || r.mode === "inclus") return "🚫 " + r.raison.charAt(0).toUpperCase() + r.raison.slice(1);
-      const n = nbEnfantsConnu(ev);
-      if (r.mode === "option" && n != null && n > r.max) return `🚫 Possible jusqu'à ${r.max} enfants avec une formule de ${r.duree} (${n} enfants prévus)`;
+      const dep=depassementTatouages(f,ev);
+      if (dep) return `🚫 Possible jusqu'à ${dep.max} enfants avec une formule de ${dep.duree} (${dep.n} enfants prévus)`;
     }
     return null;
   }
@@ -7046,10 +7058,11 @@ function painsInscrit(e){
     const cat = optCatalogue().filter(([k])=>!estSuperstar({theme:$("theme").value})||!k.startsWith("perso_")), resp = isResp();
     Object.keys(optSel).forEach(k => { if (!cat.some(o => o[0] === k) && OPTIONS_TOUTES[k]) cat.push(OPTIONS_TOUTES[k]); });
     $("optList").innerHTML = cat.map(([k, nom, prix, note]) => { const n = k === "tatouage" ? (tatouagesDemandes({ options: optSel }) ? 1 : 0) : (+optSel[k] || 0);
-      const bloc = optionBloquee(k), off = bloc && !n ? " disabled" : "";
-      return `<div class="opt-row${n ? " on" : ""}"${bloc && !n ? ' style="opacity:.6"' : ""}><span class="ol">${esc(nom)}${note || resp || bloc ? `<small>${resp ? euro(prix) + (note ? " · " : "") : ""}${esc(note)}${esc(noteOption(k))}${bloc ? `<br><b style="color:#b45309">${esc(bloc)}${n ? " · à retirer" : ""}</b>` : ""}</small>` : ""}</span>
-        <span class="qt">${k === "tatouage" ? `<button type="button" data-opt="tatouage" data-toggle="1" style="min-width:95px"${off}>${n ? "✅ Demandé" : "+ Ajouter"}</button>` : `<button type="button" data-opt="${k}" data-d="-1" aria-label="Moins">−</button><b>${n}</b><button type="button" data-opt="${k}" data-d="1" aria-label="Plus"${off}>+</button>`}</span></div>`; }).join("");
-    const nbOpt = Object.entries(optSel).filter(([k, n]) => k === "tatouage" ? tatouagesDemandes({ options: optSel }) : +n > 0).length;
+      const bloc = optionBloquee(k), exception=!!bloc&&formulaireExceptionTatouages(k), autorisee=k==="tatouage"&&n&&+optSel.tatouage_exception>0&&!!bloc&&regleTatouage(`${$("theme").value} ${$("titre")?.value||""}`).mode==="option";
+      const off = bloc && !n && !exception ? " disabled" : "";
+      return `<div class="opt-row${n ? " on" : ""}"${bloc && !n && !exception ? ' style="opacity:.6"' : ""}><span class="ol">${esc(nom)}${note || resp || bloc ? `<small>${resp ? euro(prix) + (note ? " · " : "") : ""}${esc(note)}${esc(noteOption(k))}${bloc ? `<br><b style="color:#b45309">${autorisee?"✅ Exception autorisée pour cette fête":esc(bloc)+(n ? (exception?" · à vérifier":" · à retirer") : "")}</b>` : ""}</small>` : ""}</span>
+        <span class="qt">${k === "tatouage" ? `<button type="button" data-opt="tatouage" data-toggle="1" style="min-width:95px"${off}>${n ? (autorisee?"✅ Exception":"✅ Demandé") : exception?"+ Exception":"+ Ajouter"}</button>` : `<button type="button" data-opt="${k}" data-d="-1" aria-label="Moins">−</button><b>${n}</b><button type="button" data-opt="${k}" data-d="1" aria-label="Plus"${off}>+</button>`}</span></div>`; }).join("");
+    const nbOpt = Object.entries(optSel).filter(([k, n]) => k!=="tatouage_exception" && (k === "tatouage" ? tatouagesDemandes({ options: optSel }) : +n > 0)).length;
     const couronne=couronnePourAnimation({type_evenement:$("type_evenement").value,theme:$("theme").value,titre:$("titre").value,options:optSel});
     $("optResume").textContent = (nbOpt ? `· ${optTexte(optSel)}` : "· aucune option payante (toucher pour ajouter)")+(couronne?.origine==="pack"?" · 👑 Couronne comprise dans le pack":"");
     const t = optTotal(optSel), tat = tatouagesDemandes({ options: optSel });
@@ -7064,8 +7077,13 @@ function painsInscrit(e){
     if(k.startsWith("perso_") && supplementVerrouille){if(devisAccepteId)return modifierExtraDevis(k,+b.dataset.d<0);
       toast("Vérification du devis nécessaire.");return;}
     const ajout = b.dataset.toggle ? !tatouagesDemandes({ options: optSel }) : +b.dataset.d > 0, bloc = optionBloquee(k);
-    if (ajout && bloc) { toast(bloc); return; }
+    if (ajout && bloc) {
+      if(!formulaireExceptionTatouages(k)){toast(bloc);return;}
+      if(!confirm(bloc+"\n\nAutoriser exceptionnellement l’atelier pour cette fête ? Les tatouages restent à 2 € par enfant réellement tatoué, payés le jour J. La limite des clients ne change pas."))return;
+      optSel.tatouage_exception=1;
+    }
     const n = b.dataset.toggle ? (tatouagesDemandes({ options: optSel }) ? 0 : 1) : Math.min(k === "hors_zone" || k === "couronne" ? 1 : Infinity, Math.max(0, (+optSel[k] || 0) + +b.dataset.d)); if (n) optSel[k] = n; else delete optSel[k];
+    if(k==="tatouage"&&!n)delete optSel.tatouage_exception;
     if(k.startsWith("perso_") && n) $("optionsClientAlert").querySelector("[data-revision]")?.remove();
     if(k.startsWith("perso_")&&!n){
       delete optSel.personnage_supplementaire;
