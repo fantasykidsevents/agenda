@@ -2324,7 +2324,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
           <h3 style="margin:0">📜 Suivi des devis clients</h3>
           <button type="button" class="sig" id="gDevisClose">✕ Fermer</button>
         </div>
-        <p class="hint">Réponses des clients, dates d'envoi et relances. Nouveaux devis : 1er rappel après 24 h, dernier rappel après 72 h, puis expiration (date libérée) après 96 h sans réponse. Si le client répond par mail ou téléphone, enregistre sa réponse dans la fiche.</p>
+        <p class="hint">Réponses des clients, dates d'envoi et relances. Devis : premier rappel à J+3, dernier rappel et SMS à J+5, clôture au plus tôt à J+7 après confirmation du SMS (délais plus courts pour une date proche). Si le client répond par mail ou téléphone, enregistre sa réponse dans la fiche.</p>
         <div class="actions" style="margin:9px 0;justify-content:flex-start">
           <select id="devisFiltre" aria-label="Filtrer les devis" style="flex:1;min-width:160px"><option value="actifs">✨ À suivre</option><option value="tout">Tous les devis</option><option value="relance">⏰ À relancer</option><option value="modification">💬 Modifications</option><option value="refuse">❌ Refusés</option><option value="accepte">✅ Acceptés</option><option value="sans_reponse">⌛ Sans réponse</option></select>
           <button type="button" class="btn ghost" id="devisActualiser">🔄 Actualiser</button>
@@ -6416,9 +6416,9 @@ function painsInscrit(e){
       const titre = e.titre || e.enfant || "Animation";
       const date = fmtLong(e.date);
       const carte=clients.get(e.id);
-      if(!erreurClients&&carte&&[1,3,5,6].includes(carte.etape)){
+      if(!erreurClients&&carte&&[1,3,5,6,8].includes(carte.etape)){
         const [icone,nom,cible]=({1:["📨","Demande à traiter","addAnim"],3:["✅","Demande à traiter","devisBox"],
-          5:["💬","Réponse reçue","client"],6:["💶","Acompte à vérifier","client"]})[carte.etape];
+          5:["💬","Réponse reçue","client"],6:["💶","Acompte à vérifier","client"],8:["📲","Relance SMS","devisBox"]})[carte.etape];
         actions.push({id:String(e.id),date:e.date,icone,nom:nom+" · "+titre,detail:date+" · "+carte.texte.slice(0,125),priorite:0,cible});
       }
       if (e.type_evenement === "animation" && e.statut === "confirme" && !anims(e).length) ajouter(e, "🎭", "Équipe à attribuer · " + titre, date + " · Aucun membre affecté", 0);
@@ -6522,6 +6522,24 @@ function painsInscrit(e){
     // Pendant le chargement ou en cas de panne, éviter les fausses urgences.
     return !anticipationsDisponibles&&ouvertureAnticipation(e.date,e)>dateBelgeISO();
   }
+  function delaisRelanceClient(e,d){
+    const envoi=Date.parse(d?.envoye_le);
+    if(!Number.isFinite(envoi))return null;
+    const jour=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Brussels"}).format(new Date(envoi));
+    const proche=Date.parse(e.date+"T00:00:00Z")-Date.parse(jour+"T00:00:00Z")<=7*86400000;
+    return proche?{premier:24,sms:72,cloture:96,attente:24}:{premier:72,sms:120,cloture:168,attente:48};
+  }
+  function smsDevisEtat(e,d,maintenant=Date.now()){
+    const delais=delaisRelanceClient(e,d),envoi=Date.parse(d?.envoye_le),s=e.suivi_client||{};
+    const ext=d?.devis_reponses_externes;
+    if(!delais||e.statut!=="en_attente"||e.acompte_paye||d.accepte_le||d.reponse_client||!d.auto_suivi||e.ne_pas_relancer||["question","relance_question","envoi_question","echec_question","reponse"].includes(s.etat)||ext?.envoi&&Date.parse(ext.envoi)===envoi)return null;
+    const marque=Date.parse(s.sms_devis_le),envoye=Date.parse(s.sms_devis_envoi)===envoi&&marque>=envoi;
+    const fin=Math.max(Date.parse(d.echeance_relance)||0,envoi+delais.cloture*heureClient,envoye?marque+delais.attente*heureClient:0);
+    return {envoye,marque,fin,aFaire:!envoye&&maintenant>=envoi+delais.sms*heureClient,jourSms:envoi+delais.sms*heureClient,delais,telephone:String(e.telephone||"").replace(/[^0-9]/g,"").length>=6};
+  }
+  function texteSmsDevis(e){
+    return "Bonjour 😊 Nous revenons vers vous concernant votre demande d’animation du "+new Date(e.date+"T12:00:00").toLocaleDateString("fr-BE",{weekday:"long",day:"numeric",month:"long"})+". Avez-vous bien reçu notre devis par e-mail ? Êtes-vous toujours intéressé(e) par cette animation ? Merci pour votre retour ! ✨ Fantasy Kids Events";
+  }
   function carteClient(e,d={},files=[],maintenant=Date.now()){
     if(!estClient(e)||estDemandeTest(e)||anticipationEnVeille(e))return null;
     const s=e.suivi_client||{},r=e.refus_client||{}, ext=d.devis_reponses_externes;
@@ -6530,7 +6548,7 @@ function painsInscrit(e){
     const heures=Math.max(0,Math.floor((maintenant-Date.parse(debut))/heureClient)||0);
     const carte=(etape,texte,actifs=[])=>({e,etape,texte,actifs,retard:etape<=2&&heures>=24?heures:0});
     const envoi=Date.parse(d.envoye_le), externe=ext?.envoi&&Date.parse(ext.envoi)===envoi;
-    const fin=Date.parse(d.echeance_relance)||(d.cycle==="v2"?envoi+96*heureClient:NaN);
+    const relanceSms=smsDevisEtat(e,d,maintenant),fin=relanceSms?.fin||Date.parse(d.echeance_relance);
     const expire=demandeSansReponse(e)?Date.parse(s.cloture||s.historique?.at(-1)?.date)||fin:fin;
     if(e.statut==="annule"){
       if(r.recontacte_le||s.recontacte_le)return null;
@@ -6564,11 +6582,13 @@ function painsInscrit(e){
       }
       if(d.reponse_client==="refuse")return r.a_recontacter&&!r.recontacte_le?carte(7,d.reponse_motif||r.motif||"Refus du client"):null;
       if(d.envoye_le){
-        if(fin<=maintenant)return !s.recontacte_le&&maintenant-fin<30*24*heureClient?carte(7,"Expiré le "+dateClient(fin)+" sans réponse"):null;
-        const rappels=e.ne_pas_relancer?"🔕 Rappels coupés":d.cycle==="v2"?
-          "1er rappel le "+dateClient(envoi+24*heureClient)+" · dernier rappel le "+dateClient(envoi+72*heureClient):
+        if(relanceSms?.aFaire)return carte(8,relanceSms.telephone?"📲 Relancer par SMS avant clôture · date conservée jusqu’à confirmation du SMS":"⚠️ Numéro manquant · clôture automatique suspendue");
+        const delais=relanceSms?.delais||delaisRelanceClient(e,d);
+        const rappels=e.ne_pas_relancer?"🔕 Rappels coupés":d.cycle==="v2"&&delais?
+          "1er rappel le "+dateClient(envoi+delais.premier*heureClient)+" · dernier rappel le "+dateClient(envoi+delais.sms*heureClient):
           d.relance_le?"Relancé le "+dateClient(d.relance_le):d.auto_suivi?"Rappel automatique prévu":"Aucun rappel programmé";
-        return carte(4,"Envoyé le "+dateClient(envoi)+" · "+rappels+(fin?" · date libérée le "+dateClient(fin):""));
+        const smsInfo=relanceSms?(relanceSms.envoye?" · SMS envoyé le "+dateClient(relanceSms.marque,true)+" · clôture au plus tôt le "+dateClient(relanceSms.fin,true):" · SMS à faire le "+dateClient(relanceSms.jourSms)+" avant toute clôture"):" · clôture automatique suspendue";
+        return carte(4,"Envoyé le "+dateClient(envoi)+" · "+rappels+smsInfo);
       }
     }
     const {equipe,tours,actifs,confirmee,manque}=equipeClient(e,files);
@@ -6642,6 +6662,7 @@ function painsInscrit(e){
     if(e.statut==="termine")return "Prestation terminée";
     if(e.refus_client?.recontacte_le)return "Client recontacté";
     if(e.acompte_paye&&e.statut==="confirme")return "Acompte reçu · réservation confirmée";
+    if(carte?.etape===8)return "📲 SMS à envoyer avant clôture";
     if(carte?.etape===4){
       const appel=fkRelancesManuelles.get(String(e.id))?.at(-1)?.le;
       if(Date.parse(appel)>Math.max(Date.parse(d.envoye_le)||0,Date.parse(d.relance_le)||0))return "Client contacté le "+dateClient(appel);
@@ -6698,7 +6719,7 @@ function painsInscrit(e){
       const suite=lignes.length>limite?`<details class="dc-suite" ${ouverts.get(-id)?"open":""}><summary>Voir les ${lignes.length-limite} autres</summary>${lignes.slice(limite).map(x=>apercuDossier(x,cle==="nouveaux")).join("")}</details>`:"";
       return groupe(id,nom,apercus,ouvert,suite,lignes.length);
     };
-    const taches=cartes.filter(c=>[1,3,5,6].includes(c.etape));
+    const taches=cartes.filter(c=>[1,3,5,6,8].includes(c.etape));
     const attentes=i=>groupe(i,i===2?"👥 En attente de l’équipe":"📨 Devis en attente de réponse",cartes.filter(c=>c.etape===i).map(ligneClient));
     const rappels=cartes.filter(c=>c.etape===7);
     return groupe(1,"🔴 À faire maintenant",taches.map(ligneClient),true)
@@ -6726,6 +6747,7 @@ function painsInscrit(e){
     if(reference)menu.push(bouton("devis","✏️ Modifier et renvoyer le devis"));
     if(etape===4)menu.push(bouton("rappel","🔔 Relancer maintenant"),bouton("couper",e.ne_pas_relancer?"🔔 Réactiver les rappels":"🔕 Ne pas relancer"),bouton("refus","🙅 Refus du client"));
     if(etape===7)menu.push(bouton("reprendre","♻️ Réactiver"));
+    if(etape===8)menu.push(bouton("devis","📲 Préparer le SMS"));
     const identite=[e.enfant,e.parent].filter(Boolean).join(" · ")||e.titre||"Client";
     return `<article data-client="${esc(e.id)}" class="dc-carte ${retard?"dc-retard":""}" tabindex="-1">
       <details class="dc-menu"><summary aria-label="Autres actions pour ${esc(identite)}">⋯</summary><div>${menu.join("")}</div></details>
@@ -6734,7 +6756,7 @@ function painsInscrit(e){
       ${retard?`<strong>⏰ Le client attend depuis ${attenteClient(retard)}</strong>`:""}
       <div class="badges">${badgesOptionsClient(e)}</div>
       <p>${esc(texte)}</p>
-      ${reference?bouton("traiter","✅ Marquer comme traité","",true):etape===4?(appels.length?"<small>Dernier appel le "+dateClient(appels.at(-1).le,true)+"</small> ":"")+bouton("appel","📞 J’ai appelé le client"):actionsClients[etape]?bouton("principal",actionsClients[etape],"",true):""}
+      ${reference?bouton("traiter","✅ Marquer comme traité","",true):etape===8?bouton("devis","📲 Relancer par SMS","",true):etape===4?(appels.length?"<small>Dernier appel le "+dateClient(appels.at(-1).le,true)+"</small> ":"")+bouton("appel","📞 J’ai appelé le client"):actionsClients[etape]?bouton("principal",actionsClients[etape],"",true):""}
     </article>`;
   }
   const panneauClients=$("dcEcran");
@@ -6746,7 +6768,7 @@ function painsInscrit(e){
       if(!panneauClients.hidden)fermerClients();$("dcListe").replaceChildren();signatureClients="";return;
     }
     if(accueil.hidden&&panneauClients.hidden)return [];
-    const cartes=cartesClients(),n=cartes.filter(c=>[1,3,5,6].includes(c.etape)).length;
+    const cartes=cartesClients(),n=cartes.filter(c=>[1,3,5,6,8].includes(c.etape)).length;
     accueil.textContent="📨 Demandes clients · "+(erreurClients?"à actualiser":n?n+" à traiter":"rien à faire 🎉");
     if(panneauClients.hidden)return cartes;
     const liste=$("dcListe"), ouverts=new Map([...liste.querySelectorAll("[data-groupe]")].map(x=>[+x.dataset.groupe,x.open]));
@@ -7478,7 +7500,7 @@ function painsInscrit(e){
       else if(!(Number(ev.prix)>0)){titre="💶 Préparer le prix";desc="Vérifie le prix total, les options et les déplacements.";action="Vérifier les montants";cible="prix";}
       else if(devis?.reponse_client==="refuse"){titre="❌ Devis refusé par le client";desc="Tu peux consulter son motif et décider de préparer une nouvelle proposition ou d'annuler la fiche.";action="Consulter la réponse";cible="devisBox";}
       else if(devis?.reponse_client==="modification"){titre="💬 Le client demande une modification";desc="Lis son message puis adapte et renvoie le devis lorsque tu es prêt.";action="Consulter la demande";cible="devisBox";}
-      else if(devis?.envoye_le){titre="⏳ Devis envoyé";desc="Le devis a été envoyé. La réservation attend l'accord du client.";action="Consulter le devis";cible="devisBox";}
+      else if(devis?.envoye_le){const sms=smsDevisEtat(ev,devis);titre=sms?.aFaire?"📲 Relance SMS à faire":"⏳ Devis envoyé";desc=sms?.aFaire?"La demande ne sera pas clôturée tant que le SMS n’est pas enregistré.":"Le devis a été envoyé. La réservation attend l’accord du client.";action=sms?.aFaire?"Préparer le SMS":"Consulter le devis";cible="devisBox";}
       else if(erreurClients||(!equipeClient(ev,offresClients.filter(f=>f.ev===String(ev.id))).confirmee&&!equipeAnticipeeValidee(ev,offresClients))){
         titre="👥 Vérifie ton équipe";desc="Attends la confirmation de chaque membre avant d’envoyer le devis.";
         action="Proposer la date à l’équipe";cible="addAnim";
@@ -7552,14 +7574,40 @@ function painsInscrit(e){
     const texteBouton = d?.reponse_client === "refuse" ? "📨 Envoyer une nouvelle proposition" : d?.reponse_client === "modification" ? "📨 Envoyer le devis modifié" : d?.envoye_le ? "🔁 Renvoyer le devis" : "📨 Enregistrer et envoyer le devis";
     box.innerHTML = `<div class="sec" style="margin-top:0">📨 Devis pour le client</div>
       <p class="hint" style="margin:0 0 8px">${horsLien ? "📞 Réponse reçue le "+dateLocale(contact.recue_le)+(contact.note ? " · "+esc(contact.note) : "") : explication}</p>
-      ${enAttente && !horsLien && d.cycle === "v2" ? `<p class="hint">🔔 ${ev.ne_pas_relancer ? "Aucun rappel au client (« Ne pas relancer » coché)" : `1er rappel ${(d.relance_nombre||0) >= 1 ? "envoyé" : "le " + dateLocale(Date.parse(d.envoye_le) + 24*3600000)} · dernier rappel ${(d.relance_nombre||0) >= 2 ? "envoyé" : "le " + dateLocale(Date.parse(d.envoye_le) + 72*3600000)}`}<br>⌛ Expiration (date libérée) le ${dateLocale(d.echeance_relance || Date.parse(d.envoye_le) + 96*3600000)}</p>` : ""}
+      ${enAttente && !horsLien && d.cycle === "v2" ? `<p class="hint">🔔 ${ev.ne_pas_relancer?"Rappels coupés · clôture automatique suspendue":d.auto_suivi?`1er rappel ${(d.relance_nombre||0)>=1?"envoyé":"le "+dateLocale(Date.parse(d.envoye_le)+delaisRelanceClient(ev,d).premier*3600000)} · dernier rappel ${(d.relance_nombre||0)>=2?"envoyé":"le "+dateLocale(Date.parse(d.envoye_le)+delaisRelanceClient(ev,d).sms*3600000)}`:"Aucun suivi automatique"}</p>`:""}
       ${d?.accepte_le && d.options_ajoutees && Object.keys(d.options_ajoutees).length ? `<p class="hint">✨ Options ajoutées par le client en validant : ${esc(optTexte(d.options_ajoutees))}${+d.options_montant ? " (+" + euro(+d.options_montant) + ")" : ""}</p>` : ""}
       ${enAttente && !horsLien && d.auto_suivi && !d.relance_le && d.cycle !== "v2" ? `<p class="hint">${d.auto_relance_etat==="echec"?"⚠️ Relance automatique à vérifier dans Gmail":d.auto_relance_etat==="envoi"?"Relance automatique en cours":"Relance automatique prévue le "+dateLocale(new Date(Date.parse(d.envoye_le)+72*3600000))}</p>` : ""}
-      ${enAttente && d.echeance_relance && d.cycle !== "v2" ? `<p>Relancé le ${dateLocale(d.relance_le)}<br><b>Annulation prévue le ${dateLocale(d.echeance_relance)}</b></p>` : ""}
+
       ${["confirme","termine","annule"].includes(ev.statut) ? "" : `<button type="button" class="btn ${d?.envoye_le ? "ghost" : "primary"}" id="devisBtn" style="width:100%">${texteBouton}</button>`}`;
     if (editingId !== ev.id) return;
     if(d?.accepte_le && $("extraDevis"))box.append($("extraDevis"));
-    if (ev.statut === "en_attente") {   // 🔕 Case « Ne pas relancer » : bloque les rappels, pas l'expiration
+    const sms=smsDevisEtat(ev,d);
+    if(sms){
+      const bloc=document.createElement("section");bloc.className="mine-head";bloc.style.cssText="margin:10px 0;padding:12px;background:#fff2dc;border:1px solid #e8c66d;border-radius:12px";
+      const titre=document.createElement("b");titre.textContent=sms.envoye?"✅ SMS envoyé":"📲 Relance SMS"+(sms.aFaire?" à faire":"");bloc.append(titre);
+      const info=document.createElement("p");info.className="hint";info.textContent=sms.envoye?"Noté le "+dateLocale(sms.marque)+" · clôture au plus tôt le "+dateLocale(sms.fin):"Prévue le "+dateLocale(sms.jourSms)+". Aucune clôture automatique tant que le SMS n’est pas enregistré.";bloc.append(info);
+      if(!sms.envoye){
+        const tel=document.createElement("p");tel.textContent=sms.telephone?"Téléphone : "+ev.telephone:"Numéro manquant : renseigne-le avant d’envoyer le SMS.";bloc.append(tel);
+        const texte=texteSmsDevis(ev),apercu=document.createElement("p");apercu.textContent=texte;bloc.append(apercu);
+        const copier=document.createElement("button");copier.type="button";copier.className="btn ghost";copier.textContent="📋 Copier le SMS";bloc.append(copier);
+        copier.onclick=async()=>{try{await navigator.clipboard.writeText(texte);toast("SMS copié · envoie-le depuis ton téléphone");}catch{prompt("Copie ce SMS :",texte);}};
+        const marquer=document.createElement("button");marquer.type="button";marquer.className="btn primary";marquer.textContent="✅ SMS envoyé";marquer.disabled=!sms.telephone;bloc.append(marquer);
+        marquer.onclick=async()=>{
+          if(!confirm("Confirmer que tu as réellement envoyé le SMS à "+(ev.parent||"ce client")+" ("+ev.telephone+") ? Aucun SMS ne sera envoyé par l’app."))return;
+          if(DEMO)return toast("Disponible en ligne.");
+          marquer.disabled=true;
+          try{
+            const {data,error}=await sb.functions.invoke("notifier",{body:{type:"SUIVI_CLIENT",evId:ev.id,action:"sms_devis",note:d.envoye_le}});
+            if(error||!data?.ok)throw Error(data?.erreur||error?.message||"Enregistrement non confirmé");
+            await reload();
+            if(editingId===ev.id){const fresh=events.find(x=>x.id===ev.id);if(fresh){preparerSuiviClient(fresh);await renderDevis(fresh);}}
+            toast("✅ SMS enregistré");
+          }catch(err){toast(err.message);marquer.disabled=false;}
+        };
+      }
+      box.append(bloc);
+    }
+    if (ev.statut === "en_attente") {   // Ne pas relancer suspend également l’expiration.
       const l = document.createElement("label"); l.style.cssText = "display:flex;gap:8px;align-items:center;margin:8px 0;font-size:14px";
       l.innerHTML = `<input type="checkbox" style="width:auto" ${ev.ne_pas_relancer ? "checked" : ""} /> 🔕 Ne pas relancer ce client automatiquement`;
       box.appendChild(l);
@@ -8899,7 +8947,7 @@ function painsInscrit(e){
     const hist=$("suiviClientHistoriqueRows");hist.replaceChildren();
     $("suiviClientHistorique").classList.toggle("hidden",!s.historique?.length);
     const date=x=>x?new Date(x).toLocaleString("fr-BE",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"";
-    const labels={question:"Attente d’une réponse",relance_question:"Relance envoyée",echec_question:"Échec de la relance",reponse:"Réponse reçue",cloture_auto:"Clôture automatique",cloture_manuelle:"Clôture manuelle",rouvert:"Demande rouverte",mail_accepte:"Mail de clôture accepté par Gmail",mail_echec:"Échec du mail de clôture",nouveau_devis:"Nouveau devis"};
+    const labels={question:"Attente d’une réponse",relance_question:"Relance envoyée",echec_question:"Échec de la relance",reponse:"Réponse reçue",cloture_auto:"Clôture automatique",cloture_manuelle:"Clôture manuelle",rouvert:"Demande rouverte",mail_accepte:"Mail de clôture accepté par Gmail",mail_echec:"Échec du mail de clôture",nouveau_devis:"Nouveau devis",sms_devis:"SMS de relance envoyé"};
     for(const h of s.historique||[]){const p=document.createElement("p");p.className="hint";p.textContent=date(h.date)+" · "+(labels[h.action]||h.action);hist.appendChild(p);}
     if(!(possible||ferme))return;
     const q=["question","relance_question","envoi_question","echec_question"].includes(s.etat);

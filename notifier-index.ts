@@ -1283,6 +1283,11 @@ const OPTIONS_PRIX = { hors_zone: ["🚗 Forfait hors zone", 25], enfant: ["👧
   perso_flash: ["🎭 Personnage supplémentaire · Flash (30 min)", 40], perso_magic: ["🎭 Personnage supplémentaire · Magic (1 h)", 65],
   perso_fantastic: ["🎭 Personnage supplémentaire · Fantastic (1 h 30)", 80], perso_celebration: ["🎭 Personnage supplémentaire · Célébration (2 h)", 90],
   mascotte: ["🐭 Mascotte surprise (30 min)", 100], perso_30: ["🎤 Personnage supplémentaire · 30 min", 40], perso_1h: ["🎤 Personnage supplémentaire · 1 h", 45] };
+function delaisDevis(ev,envoi){
+  const jour=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Brussels"}).format(new Date(envoi));
+  const proche=Date.parse(ev.date+"T00:00:00Z")-Date.parse(jour+"T00:00:00Z")<=7*86400000;
+  return proche?{premier:24,dernier:72,cloture:96}:{premier:72,dernier:120,cloture:168};
+}
 async function envoyerDevis(ev, { relance = false, automatique = false } = {}) {
   if (!ev.email || !APP_URL) return "pas d'e-mail";
   const {data:anticipation,error:errAnt}=await sb.from("demandes_anticipees")
@@ -1316,16 +1321,26 @@ async function envoyerDevis(ev, { relance = false, automatique = false } = {}) {
   const deplacement = kmInclus ? Math.max(0, +(pv.deplacement_client || 0)) : 0;
   const formule = Math.max(0,Math.round((prix-optionsFacturees-deplacement)*100)/100);
   const lien = `${APP_URL}/devis.html?t=${d.token}`, enfant = ev.enfant ? ` de ${ev.enfant}` : "";
-  const rappelDelai = "Sans réponse via le lien du devis dans les 3 jours (72 heures) suivant cette relance, votre demande d’animation sera automatiquement annulée et le créneau sera libéré.";
-  const lignesOpt = optionsDevisClient.filter(([, n]) => +n > 0).map(([k, n]) => { const o = OPTIONS_PRIX[k]; return o ? `<tr><td style="padding:3px 0">${esc(o[0])}${+n > 1 ? ` × ${n}` : ""}</td><td style="text-align:right;padding:3px 0">${k === "tatouage" ? `${euros0(o[1])} / enfant` : euros0(o[1] * n)}</td></tr>` : ""; }).join("");
+  // Cycle devis : J+3/J+5/J+7 (ou J+1/J+3/J+4 si date proche). SMS manuel obligatoire avant clôture.
+  const v2 = relance ? d.cycle === "v2" : true, numero = (Number(d.relance_nombre) || 0) + 1;
+  const rappelDelai = numero === 1 ? "Pour réserver votre date, il suffit de cliquer sur « Valider » dans votre devis. Pensez aussi à regarder vos courriers indésirables 📬"
+    : "Êtes-vous toujours intéressé(e) par cette animation ? Merci de nous indiquer votre réponse, même si vous ne souhaitez plus réserver, afin que nous puissions organiser notre planning. 👇";
+  const titreRelance = !v2 ? "💌 Petit rappel concernant votre devis" : numero === 1 ? "💌 Avez-vous bien reçu notre devis ?" : "⏳ Dernier rappel pour votre date";
+  const introRelance = !v2 ? "Nous nous permettons de revenir vers vous car nous n'avons pas encore reçu votre réponse à notre devis 💜 Il vous suffit de choisir l'option qui vous convient, même si vous ne souhaitez plus réserver."
+    : numero === 1 ? `Avez-vous bien reçu notre devis pour l'anniversaire${enfant} ${quand(ev)} ? 💜` : `Nous n'avons pas encore reçu votre réponse pour l'anniversaire${enfant} ${quand(ev)}.`;
+  const princesse = !/k-?pop|idol|superstar|rising star|\bpack\b/i.test(String(ev.theme || "")) && !/spider|captain|black widow|wanda|stitch|woody|buzz|jack skellington|mascotte|rumi|mira|zoey/i.test(`${ev.options?.personnages_client || ""} ${ev.titre || ""}`);
+  const pubCouronne = !relance && princesse && !(+ev.options?.couronne > 0) ? `<p style="font-size:15px;padding:10px 14px;border-radius:12px;background:#fff6e6">👑 <b>Nouveau :</b> la couronne de princesse pour l'enfant fêté, à ajouter en validant votre devis (10 €).</p>` : "";
+  const lignesOpt = optionsDevisClient.filter(([, n]) => +n > 0).map(([k, n]) => { const o = OPTIONS_PRIX[k]; return o ? `<tr><td style="padding:3px 0">${esc(o[0])}${+n > 1 ? ` × ${n}` : ""}</td><td style="text-align:right;padding:3px 0">${k === "tatouage" ? `${euros0(o[1])} / enfant` : k === "couronne_offerte" ? "offerte" : euros0(o[1] * n)}</td></tr>` : ""; }).join("");
   const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1f1735">${BANDE}
-    <h2 style="margin:18px 0 6px">${relance ? "💌 Petit rappel concernant votre devis" : "📜 Votre devis magique est prêt !"}</h2>
+    <h2 style="margin:18px 0 6px">${relance ? titreRelance : "📜 Votre devis magique est prêt !"}</h2>
     ${bonjour(ev.parent)}
-    <p style="font-size:16px">${relance ? "Nous nous permettons de revenir vers vous car nous n'avons pas encore reçu votre réponse à notre devis 💜 Il vous suffit de choisir l'option qui vous convient, même si vous ne souhaitez plus réserver." : devisAnticipe ? esc(bonneNouvelle)+"</p><p style=\"font-size:16px\">"+esc(suiteAnticipee) : `Merci pour votre demande 💖 Voici le détail de l'animation que nous avons préparée${ev.enfant ? ` pour <b>${esc(ev.enfant)}</b>` : ""}. Prenez le temps de tout regarder ✨`}</p>
+    <p style="font-size:16px">${relance ? introRelance : devisAnticipe ? esc(bonneNouvelle)+"</p><p style=\"font-size:16px\">"+esc(suiteAnticipee) : `Merci pour votre demande 💖 Voici le détail de l'animation que nous avons préparée${ev.enfant ? ` pour <b>${esc(ev.enfant)}</b>` : ""}. Prenez le temps de tout regarder ✨`}</p>
     ${relance ? `<p><strong>${rappelDelai}</strong></p>` : ""}
     ${recapAnim(ev)}
+    ${pubCouronne}
     <table style="width:100%;font-size:15px;border-collapse:collapse;background:#f8f2ff;border-radius:12px;padding:10px">
       <tr><td style="padding:3px 0">✨ ${esc(ev.theme || "Animation")} · formule</td><td style="text-align:right;padding:3px 0">${euros0(formule)}</td></tr>${lignesOpt}
+      ${/\bpack\b/i.test(String(ev.theme || "")) && !(+ev.options?.couronne > 0) ? `<tr><td style="padding:3px 0">👑 Couronne de princesse pour l'enfant fêté</td><td style="text-align:right;padding:3px 0">offerte</td></tr>` : ""}
       ${deplacement ? `<tr><td style="padding:3px 0">🚗 Frais de déplacement</td><td style="text-align:right;padding:3px 0">${euros0(deplacement)}</td></tr>` : ""}
       ${prix ? `<tr><td style="padding:8px 0 3px;border-top:1px solid #dcc6ff"><b>Total</b></td><td style="text-align:right;padding:8px 0 3px;border-top:1px solid #dcc6ff"><b>${euros0(prix)}</b></td></tr>` : ""}
       ${acompte ? `<tr><td style="padding:3px 0;color:#6b6385">dont acompte à la réservation</td><td style="text-align:right;color:#6b6385">${euros0(acompte)}</td></tr>` : ""}
@@ -1337,13 +1352,15 @@ async function envoyerDevis(ev, { relance = false, automatique = false } = {}) {
     <p style="font-size:14px;color:#6b6385">Vous pouvez <b>accepter</b>, <b>refuser</b> ou <b>demander une modification</b> directement sur cette page. ${devisAnticipe?esc(finAnticipee):"Dès votre accord, nous vous envoyons les infos pour l'acompte afin de bloquer la date 🔒"}</p>
     ${SIGNATURE}</div>`;
   const detailTexte = [`Formule ${ev.theme || "Animation"} : ${euros0(formule)}`, ...(personnagesChoisis(ev) ? [`Personnage(s) choisi(s) : ${personnagesChoisis(ev)}`] : []), ...optionsDevisClient.filter(([k,n]) => +n>0 && OPTIONS_PRIX[k]).map(([k,n]) => `${OPTIONS_PRIX[k][0]}${+n>1 ? " × "+n : ""} : ${k === "tatouage" ? euros0(OPTIONS_PRIX[k][1])+" / enfant (payé sur place)" : euros0(OPTIONS_PRIX[k][1]*n)}`), ...(deplacement ? [`Frais de déplacement : ${euros0(deplacement)}`] : [])].join("\n");
-  const introTexte = relance ? `Petit rappel : nous n'avons pas encore reçu de réponse à votre devis pour l'animation${enfant} prévue ${quand(ev)}.`
+  const introTexte = relance && v2 ? introRelance : relance ? `Petit rappel : nous n'avons pas encore reçu de réponse à votre devis pour l'animation${enfant} prévue ${quand(ev)}.`
     : devisAnticipe ? bonneNouvelle+"\n\n"+suiteAnticipee+"\n\n"+quand(ev) : `Voici votre devis pour l'animation${enfant} : ${quand(ev)}.`;
   const texte = `Bonjour${devisAnticipe&&anticipationPrenom(ev)?" "+anticipationPrenom(ev):""},\n\n${introTexte}${relance ? "\n\n" + rappelDelai : ""}\n\n${detailTexte}\nTotal : ${euros0(prix)}${acompte ? `\nAcompte : ${euros0(acompte)}` : ""}\n\nPour l'accepter, le refuser ou demander une modification :\n${lien}${devisAnticipe?"\n\n"+finAnticipee:""}\n\nÀ très bientôt${devisAnticipe?",":" !"}\n${devisAnticipe?"L’équipe":"L'équipe"} Fantasy Kids Events`;
-  await envoyerEmail(ev.email, devisAnticipe?"✨ Bonne nouvelle, votre devis Fantasy Kids Events est prêt !":`${relance ? "💌 Rappel de votre devis" : "📜 Votre devis Fantasy Kids Events"}${enfant}`, html, texte, [],
+  await envoyerEmail(ev.email, devisAnticipe?"✨ Bonne nouvelle, votre devis Fantasy Kids Events est prêt !":`${relance ? (v2 ? titreRelance : "💌 Rappel de votre devis") : "📜 Votre devis Fantasy Kids Events"}${enfant}`, v2 && relance ? html.replace(SIGNATURE, SIGNATURE + `<p style="font-size:15px">Jordan de Fantasy Kids Events</p>`) : html, v2 && relance ? texte.replace("L'équipe Fantasy Kids Events", "Jordan de Fantasy Kids Events") : texte, [],
     { canal: "client" });
   const horodatage = new Date().toISOString();
-  const changements: Record<string, unknown> = { envoye_le: relance ? d.envoye_le : horodatage, auto_suivi:true, auto_relance_etat:relance?"accepte":null, echeance_relance: relance ? new Date(Date.parse(horodatage) + 72 * 3600000).toISOString() : null };
+  const changements: Record<string, unknown> = { envoye_le: relance ? d.envoye_le : horodatage, auto_suivi:true, auto_relance_etat:relance?"accepte":null,
+    echeance_relance: v2 ? (relance ? d.echeance_relance : new Date(Date.parse(horodatage) + delaisDevis(ev,horodatage).cloture * 3600000).toISOString()) : relance ? new Date(Date.parse(horodatage) + 72 * 3600000).toISOString() : null,
+    ...(relance ? {} : { cycle: "v2", options_ajoutees: null, options_montant: null }) };
   if (relance) {
     changements.relance_le = horodatage;
     changements.relance_nombre = (Number(d.relance_nombre) || 0) + 1;
@@ -2415,9 +2432,12 @@ async function envoyerSuiviClient(ev,cloture:boolean){
 async function traiterSuivisClients(){
   const resultats=[];
   const limite=new Date(Date.now()-72*3600000).toISOString();
-  const {data:devis,error:errD}=await sb.from("devis").select("evenement_id").eq("auto_suivi",true).is("auto_relance_etat",null).is("relance_le",null).is("reponse_client",null).is("accepte_le",null).lte("envoye_le",limite).limit(30);
+  const {data:devisV1,error:errD}=await sb.from("devis").select("evenement_id").is("cycle",null).eq("auto_suivi",true).is("auto_relance_etat",null).is("relance_le",null).is("reponse_client",null).is("accepte_le",null).lte("envoye_le",limite).limit(30);
   if(errD)throw errD;
-  for(const d of devis||[]){
+  // La fonction suivi_client_action vérifie le délai selon la proximité de la date, sans anticiper les relances.
+  const {data:devisV2,error:errV2}=await sb.from("devis").select("evenement_id").eq("cycle","v2").eq("auto_suivi",true).or("auto_relance_etat.is.null,auto_relance_etat.eq.accepte").lt("relance_nombre",2).is("reponse_client",null).is("accepte_le",null).lte("envoye_le",new Date(Date.now()-24*3600000).toISOString()).limit(30);
+  if(errV2)throw errV2;
+  for(const d of [...(devisV1||[]),...(devisV2||[])]){
     const {data:ev}=await sb.from("evenements").select("*").eq("id",d.evenement_id).maybeSingle();
     if(!ev||ev.date<aujourdhuiBelgique()||!ev.email||!await suiviClientAction(ev.id,"relance_devis"))continue;
     try{
@@ -2662,7 +2682,7 @@ Deno.serve(async (req) => {
     }
     if(p.type==="SUIVI_CLIENT"){
       if(!await responsableDepuisRequete(req))return json({ok:false,erreur:"Réservé aux responsables"},403);
-      if(!["question","reponse","cloture_manuelle","rouvrir"].includes(p.action))return json({ok:false,erreur:"Action invalide"},400);
+      if(!["question","reponse","cloture_manuelle","rouvrir","sms_devis"].includes(p.action))return json({ok:false,erreur:"Action invalide"},400);
       const ok=await suiviClientAction(String(p.evId||""),p.action,String(p.note||"").slice(0,500));
       return json({ok,erreur:ok?undefined:"Action impossible : vérifiez le statut, l’acompte et le suivi en cours."});
     }
