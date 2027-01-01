@@ -6984,6 +6984,7 @@ function painsInscrit(e){
       if(!/^\d+([.,]\d{1,2})?$/.test(valeur.trim()))return toast("Indique un montant en euros.");
       trajet=r2(Number(valeur.replace(",","."))-inclus);
       if(trajet<0)return toast("Le montant doit inclure le trajet initial.");
+      trajet=arrondirDeplacementClient(trajet);
     }
     const montant=Number(a?.montant??r2(tarif+trajet));
     if(!confirm(retirer?"Annuler cette proposition et désactiver son lien ?":"Envoyer le complément de devis à "+ev.email+" ?\n"+nom+" · "+euro(montant-trajet)+"\nDéplacement supplémentaire · "+euro(trajet)+"\nTotal du supplément · "+euro(montant)+"\nSolde après accord · "+euro(r2(+ev.solde+montant))))return;
@@ -7207,7 +7208,7 @@ function painsInscrit(e){
     $("evForm").classList.remove("paie-directe");
     avenant=null;devisAccepteId=null;$("extraDevis").textContent="";
     supplementVerrouille=!!ev && ev.type_evenement==="animation" && !DEMO;
-    optSel = optionsFormule(ev); devisApres = false;
+    optSel = optionsFormule(ev); devisApres = false; devisPremierEnvoi = false;
     $("extraNom").value=supplement(ev)?.nom||"";
     $("personnages_client").value = estSuperstar(ev)?"Rumi, Mira et Zoey":String(ev?.options?.personnages_client || "");
     $("optFold").open = false;
@@ -7481,7 +7482,7 @@ function painsInscrit(e){
   const estClient = (e) => !!e && e.type_evenement === "animation" && !/nuit magique/i.test(e.theme || "") &&
     !!(e.parent || e.telephone || e.email || e.enfant || e.prix || /anniv|flash|magic|fantastic|c[ée]l[ée]bration|surprise|rising|idol|superstar|formule/i.test((e.theme || "") + " " + (e.titre || "")));
   // 📨 Devis : le client reçoit le prix détaillé et l'accepte en ligne → l'animation passe en « confirmée » → mail d'acompte
-  let devisApres = false;
+  let devisApres = false, devisPremierEnvoi = false;
   function renderEtapeFiche(ev,devis=null){
     const box=$("ficheGuide");
     if(!isResp()||!ev||ev.type_evenement!=="animation"||String(editingId)!==String(ev.id)){
@@ -7653,6 +7654,7 @@ function painsInscrit(e){
       if (!$("personnages_client").value.trim()) { $("formErr").textContent = "🎭 Indique le ou les personnages choisis par le client avant d'envoyer le devis."; $("personnages_client").focus(); return; }
       if (!(+$("prix").value > 0)) { $("formErr").textContent = "💶 Indique d'abord le prix total."; $("prix").focus(); return; }
       if (!(+$("acompte").value > 0) && !confirm("Aucun acompte indiqué : le devis partira sans montant d'acompte. Continuer ?")) return;
+      devisPremierEnvoi = !erreurDevis && !d?.envoye_le && !d?.accepte_le;
       devisApres = true; $("evForm").requestSubmit();
     };
   }
@@ -7819,6 +7821,21 @@ function painsInscrit(e){
     return j.routes[0].distance / 1000;
   }
   const r2 = (x) => Math.round(x * 100) / 100;
+  // Frais facturés uniquement : calcul en centimes puis dixième supérieur.
+  const arrondirDeplacementClient = x => Math.ceil(Math.round(x * 100) / 10) / 10;
+  function arrondirPremierDevis(ev){
+    const frais=fraisDeplacementInclus(ev);
+    if(ev.type_evenement!=="animation" || ev.statut!=="en_attente" || ev.acompte_paye || frais===null || frais<0 || !Number.isFinite(ev.prix) || ev.prix<frais)return;
+    const arrondi=arrondirDeplacementClient(frais),delta=r2(arrondi-frais);
+    if(delta<=0)return;
+    const ancienPrix=ev.prix;
+    ev.prix=r2(ancienPrix+delta);
+    if(ev.solde!=null && Number.isFinite(Number(ev.solde)))ev.solde=r2(Number(ev.solde)+delta);
+    ev.deplacement_client=arrondi;
+    ev.km_detail={...(ev.km_detail||{}),fraisInclusPrix:true,prixHorsDeplacement:r2(ancienPrix-frais),clientAvantArrondi:frais};
+    const notes=String(ev.notes_privees||"").split("\n"),i=notes.findLastIndex(x=>x.startsWith("Déplacement client : "));
+    if(i>=0){notes[i]=notes[i].replace(/ = .*$/, "")+" = "+euro(arrondi)+" (arrondi au dixième supérieur)";ev.notes_privees=notes.join("\n");}
+  }
 
   function recalculerMontantsAnimation(res){
     const d=res.detail,clientRoute=d.trajets.find(t=>t.id==="client")?.km||0;
@@ -7843,7 +7860,10 @@ function painsInscrit(e){
     });
     d.kmClient=r2(kmClient);d.billets=r2(billets);
     d.modeTxt="Tous les véhicules domicile ↔ Fantasy + véhicule de l’ACC Fantasy ↔ client + billets au prix réel";
-    res.client=r2(d.kmClient*d.tarifClient+d.billets);
+    const brut=r2(d.kmClient*d.tarifClient+d.billets);
+    // Un devis accepté garde ses montants ; son éventuel complément est calculé séparément.
+    res.client=devisAccepteId?brut:arrondirDeplacementClient(brut);
+    d.clientAvantArrondi=brut;
     for(const m of d.equipe){
       const key=normName(m.prenom),row=paieMap.get(key)||{prenom:m.prenom,deplacement:0,prestation:0};
       if(!row.paye){row.deplacement=m.montant;paieMap.set(key,row);}
@@ -7943,7 +7963,7 @@ function painsInscrit(e){
       +(appliquer?'<button type="button" class="btn ghost" id="kmReviser" style="width:100%;margin-top:8px">🔄 Recalculer avec ces kilomètres</button>':'')+'</div>'
       +(d.warnings||[]).map(x=>'<p class="km-route-warn">'+esc(x)+'</p>').join("")
       +'<div class="km-client">🧾 <b>Facturation client</b> : '+d.kmClient.toFixed(1)+' km × '+euro(d.tarifClient)
-      +' + billets '+euro(d.billets)+' = <b>'+euro(res.client)+'</b><br><small>'+esc(d.modeTxt)+'</small>'
+      +' + billets '+euro(d.billets)+' = <b>'+euro(res.client)+'</b>'+(d.clientAvantArrondi!=null&&res.client>d.clientAvantArrondi?'<br><small>Montant client arrondi au dixième supérieur ('+euro(d.clientAvantArrondi)+' avant arrondi).</small>':'')+'<br><small>'+esc(d.modeTxt)+'</small>'
       +(appliquer?'<div class="after-btns" style="margin-top:8px"><button type="button" class="sig enc" id="kmAddPrix">💶 Appliquer '+euro(res.client)+' de déplacements au prix</button></div>':"")
       +'</div>';
     $("kmBox").classList.remove("hidden");
@@ -8032,7 +8052,7 @@ function painsInscrit(e){
       if (!pro) renderPrixDetail();
       const d=kmCalc.detail;
       const ligne="Déplacement client : "+d.kmClient+" km × "+String(d.tarifClient).replace(".",",")
-        +" €"+(d.billets?" + billets "+euro(d.billets):"")+" = "+euro(frais);
+        +" €"+(d.billets?" + billets "+euro(d.billets):"")+" = "+euro(frais)+(d.clientAvantArrondi!=null&&frais>d.clientAvantArrondi?" (arrondi au dixième supérieur)":"");
       const notes=($("notes_privees").value||"").split("\n");
       const k=notes.findLastIndex(x=>x.startsWith("Déplacement client : "));
       if(k>=0)notes[k]=ligne;else notes.push(ligne);
@@ -8661,6 +8681,7 @@ function painsInscrit(e){
     if (["evenement", "repetition", "montage", "contrat_pro"].includes(ev.type_evenement)) ev.km_detail = { ...(ev.km_detail || { mode: "evt" }), parkings: parkings.filter(x => +x.montant > 0).map(x => ({ ...x, vu: true })), repet: estRepet(), team_ids: eventTeamIds.slice() };
     if(exceptionsDepl.length&&!typeExceptionDepl(ev.type_evenement)){$("formErr").textContent="Retire les exceptions avant de changer le type de fiche.";return;}
     if(exceptionsDeplSuivies)ev.km_detail={...(ev.km_detail||{}),exceptions_deplacements:JSON.parse(JSON.stringify(exceptionsDepl))};
+    if(devisApres && devisPremierEnvoi)arrondirPremierDevis(ev);
     ev.paies = lignesPaieFiche(picked,paieMap,exceptionsDepl,exceptionsDeplSuivies);
     const optionsTarifs = Object.fromEntries(Object.entries(optSel).filter(([k]) => k !== "personnages_client"));
     const personnagesChoisis = $("personnages_client").value.trim();
