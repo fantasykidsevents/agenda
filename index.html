@@ -4471,8 +4471,34 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
     const ligne=principal && paies.find(p=>normName(p.prenom)===normName(principal.nom));
     return ligne ? Math.max(0,r2(+ligne.prestation-(+ligne.bonus_personnel||0)-(+ligne.bonus_points||0))) : 0;
   }
+  // La couronne est un accessoire à remettre à l'enfant, pas seulement une ligne de prix.
+  // Les options enregistrées par devis_accepter sont la source de vérité, y compris après la promo.
+  function couronnePourAnimation(e) {
+    if(!e || e.type_evenement!=="animation" || /nuit\s*magique/i.test(e.theme||"") || e.theme_app==="nuit")return null;
+    const o=e.options||{}, f=String(e.theme||e.titre||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+    if(Number(o.couronne_offerte)>0)return {origine:"promo",libelle:"Couronne offerte · 11 ans de Fantasy"};
+    if(/\bpack\s+(grande\s+fete|duo)\b/.test(f))return {origine:"pack",libelle:"Couronne comprise dans le pack"};
+    if(Number(o.couronne)>0)return {origine:"option",libelle:"Couronne commandée"};
+    const note=String(e.notes||"").match(/^Options?\s*:[ \t]*([^\r\n]*)/im)?.[1]||"";
+    if(/\bcouronne\b/i.test(note)&&!/(sans|pas de|aucune|non|refus[ée]e?)\s+(?:de\s+)?couronne|couronne\s*[:=–-]?\s*(?:non|0|annul[ée]e?|refus[ée]e?)/i.test(note))
+      return {origine:"note",libelle:"Couronne mentionnée · à vérifier"};
+    return null;
+  }
+  function rappelCouronne(e,c=couronnePourAnimation(e)) {
+    if(!c||e.statut==="annule"||e.statut==="termine")return "";
+    if(c.origine==="note")return "Vérifier si une couronne est prévue";
+    return e.statut==="en_attente"?"Prévue si réservation confirmée":"À emporter : 1 couronne à offrir à l’enfant";
+  }
+  function couronneACocher(e,c=couronnePourAnimation(e)) {
+    return !!c && c.origine!=="note" && e.statut==="confirme";
+  }
+  function badgeCouronne(e) {
+    const c=couronnePourAnimation(e);if(!c)return "";
+    const rappel=rappelCouronne(e,c);
+    return '<span class="badge" style="background:#fff0bf;color:#854d0e;font-weight:800;border:1px solid #e8c66d">👑 '+esc(c.libelle)+(rappel?" · "+esc(rappel):"")+'</span>';
+  }
   function badgesOptionsClient(e) {
-    if (!e || !estClient(e)) return "";
+    if (!e || !estClient(e)) return badgeCouronne(e);
     const o=e.options||{}, demande=supplement(e), nom=demande?.nom;
     const badge=(t,bg="#ede9fe",fg="#51328a")=>'<span class="badge" style="background:'+bg+';color:'+fg+';font-weight:700">'+esc(t)+'</span>';
     const options=String(e.notes||"").match(/^Option[s]?\s*:[ \t]*(.*)$/im)?.[1]||"";
@@ -4484,7 +4510,7 @@ body.dark .simple-group{background:#211638;border-color:#55406f;color:#f6eeff}
       const manque=nom?!roles.some(p=>normName(p.role)===normName(nom)):roles.length<2;
       if(e.statut!=="annule"&&manque)h+=badge("⚠️ Deuxième interprète à attribuer","#ffedd5","#9a3412");
     }
-    if(o.couronne||o.couronne_offerte||/couronne/i.test(options))h+=badge("👑 Couronne"+(o.couronne_offerte?" offerte":""));
+    h+=badgeCouronne(e);
     if(o.mascotte||/mascotte/i.test(options))h+=badge("🐭 Mascotte surprise");
     if(tatouagesDemandes(e)||/tatouage/i.test(options))h+=badge("✨ Tatouages");
     if(Number(o.enfant)>0)h+=badge("👧 "+Number(o.enfant)+" enfant(s) supplémentaire(s)");
@@ -7001,6 +7027,7 @@ function painsInscrit(e){
       if(cleSupplement(f) && k!==cleSupplement(f))return "Autre formule";
     }
     if (k === "couronne" && estPack(f)) return "👑 Déjà offerte dans le pack";
+    if (k === "couronne" && +optSel.couronne_offerte>0) return "👑 Déjà offerte par la promotion des 11 ans";
     if (k === "tatouage") {
       const r = regleTatouage(f), ev = editingId ? events.find(x => String(x.id) === String(editingId)) : null;
       if (r.mode === "non" || r.mode === "inclus") return "🚫 " + r.raison.charAt(0).toUpperCase() + r.raison.slice(1);
@@ -7023,7 +7050,8 @@ function painsInscrit(e){
       return `<div class="opt-row${n ? " on" : ""}"${bloc && !n ? ' style="opacity:.6"' : ""}><span class="ol">${esc(nom)}${note || resp || bloc ? `<small>${resp ? euro(prix) + (note ? " · " : "") : ""}${esc(note)}${esc(noteOption(k))}${bloc ? `<br><b style="color:#b45309">${esc(bloc)}${n ? " · à retirer" : ""}</b>` : ""}</small>` : ""}</span>
         <span class="qt">${k === "tatouage" ? `<button type="button" data-opt="tatouage" data-toggle="1" style="min-width:95px"${off}>${n ? "✅ Demandé" : "+ Ajouter"}</button>` : `<button type="button" data-opt="${k}" data-d="-1" aria-label="Moins">−</button><b>${n}</b><button type="button" data-opt="${k}" data-d="1" aria-label="Plus"${off}>+</button>`}</span></div>`; }).join("");
     const nbOpt = Object.entries(optSel).filter(([k, n]) => k === "tatouage" ? tatouagesDemandes({ options: optSel }) : +n > 0).length;
-    $("optResume").textContent = nbOpt ? `· ${optTexte(optSel)}` : "· aucune (toucher pour ajouter)";
+    const couronne=couronnePourAnimation({type_evenement:$("type_evenement").value,theme:$("theme").value,titre:$("titre").value,options:optSel});
+    $("optResume").textContent = (nbOpt ? `· ${optTexte(optSel)}` : "· aucune option payante (toucher pour ajouter)")+(couronne?.origine==="pack"?" · 👑 Couronne comprise dans le pack":"");
     const t = optTotal(optSel), tat = tatouagesDemandes({ options: optSel });
     $("optTot").textContent = resp && (t || tat) ? `Options : ${euro(t)} ajoutés au prix total${tat ? ` · tatouages : ${euro(TAT)} par enfant réellement tatoué, ajoutés au solde du jour` : ""}` : "";
     renderPrixDetail();
@@ -8220,6 +8248,8 @@ function painsInscrit(e){
     const preparations = !["montage","repetition"].includes(ev.type_evenement) && maMission && !estAcc
       ? ["Costume prêt", "Perruque (si nécessaire) et accessoires vérifiés", "Matériel d'animation préparé", "Trajet et horaires vérifiés"]
       : ["Matériel d'animation préparé", "Consignes et horaires vérifiés", "Trajet et adresse vérifiés"];
+    const couronneJour=couronnePourAnimation(ev);
+    if(couronneACocher(ev,couronneJour))preparations.push("👑 Couronne pour l’enfant dans le sac");
     const prepKey = `fk_jour_prep:${ev.id}:${String(currentUser?.email || chatMe()).toLowerCase()}`;
     let prepCoches = []; try { prepCoches = JSON.parse(localStorage.getItem(prepKey) || "[]"); if (!Array.isArray(prepCoches)) prepCoches = []; } catch (_) {}
     const preparationHtml = preparations.map((p, i) => `<label class="prep-item"><input type="checkbox" data-jour-prep="${i}" ${prepCoches[i] ? "checked" : ""} />${esc(p)}</label>`).join("");
@@ -8238,6 +8268,7 @@ function painsInscrit(e){
       <button type="button" class="sig" style="width:100%;margin:8px 0;min-height:44px" data-fk-musique>🎵 Musiques de la prestation</button>
       ${painsAcces(ev)&&painsInscrit(ev)?'<button type="button" class="sig photo" data-pains="'+esc(ev.id)+'" style="width:100%">🥪 Liste de sandwichs</button>':""}
       ${missionHtml}
+      ${couronneJour?`<div class="blk" style="background:#fff6d8;border:1px solid #e8c66d;color:#854d0e"><h4>👑 ${esc(couronneJour.libelle)}</h4>${esc(rappelCouronne(ev,couronneJour))}</div>`:""}
       <div data-depart="${esc(ev.id)}"></div>
       ${fkMontageEligible(ev)?`<button type="button" class="btn primary" data-fk-montage="${esc(ev.id)}" style="width:100%;margin:8px 0">🛠️ Tâches de montage de l’équipe</button>`:""}
       ${fkRetourEligible(ev)?`<button type="button" class="btn ghost" data-fk-retour="${esc(ev.id)}" style="width:100%;margin:6px 0">📝 Signalement matériel / bilan interne</button>`:""}
@@ -19178,7 +19209,12 @@ ${url}
   // ================= 📋 Check-list de la veille (responsables) =================
   const CK_DEFAUT = "🔊 JBL chargée\n🫧 Machine à bulles chargée\n💄 Caisse maquillage complète\n🎨 Matériel d'animation (feutres, coloriages…)\n📸 Téléphone / appareil photo chargé";
   const checklistApplicable = e => !!e && e.type_evenement === "animation" && !estNM(e);
-  const itemsCK = () => (reglages.checklist_items ?? CK_DEFAUT).split("\n").map(x => x.trim()).filter(Boolean);
+  const itemsCK = (e) => {
+    const items=(reglages.checklist_items ?? CK_DEFAUT).split("\n").map(x => x.trim()).filter(Boolean);
+    const c=couronnePourAnimation(e);
+    if(couronneACocher(e,c))items.push("👑 Couronne pour l’enfant préparée");
+    return [...new Set(items)];
+  };
   const ckDe = (e) => { try { return JSON.parse(e.checklist || "{}") || {}; } catch (err) { return {}; } };
   function autoCK(e) {   // vérifications automatiques
     const out = [];
@@ -19190,7 +19226,7 @@ ${url}
     return out;
   }
   const evsCK = () => { const d = iso(new Date(Date.now() + 864e5)); return events.filter(e => e.date === d && e.statut !== "annule" && checklistApplicable(e)).sort((a, b) => (a.heure_debut || "").localeCompare(b.heure_debut || "")); };
-  function scoreCK(e) { const c = ckDe(e), it = itemsCK(), a = autoCK(e); return [it.filter(x => c[x]).length + a.filter(x => x[1]).length, it.length + a.length]; }
+  function scoreCK(e) { const c = ckDe(e), it = itemsCK(e), a = autoCK(e); return [it.filter(x => c[x]).length + a.filter(x => x[1]).length, it.length + a.length]; }
   function openCK() {
     if (!isResp()) return;
     const l = evsCK();
@@ -19198,7 +19234,7 @@ ${url}
       return `<div class="ck-ev"><div class="ck-h"><b>${esc(e.titre || e.enfant || "Animation")}</b><span class="${ok === tot ? "ok" : ""}">${ok}/${tot}</span></div>
         <small>${e.heure_debut ? hhmm(e.heure_debut) + " · " : ""}${esc(anims(e).join(", ") || "équipe à définir")}</small>
         ${autoCK(e).map(([t, v]) => `<div class="ck-i auto ${v ? "fait" : "non"}"><span>${v ? "✅" : "⚠️"}</span>${esc(t)}<small>auto</small></div>`).join("")}
-        ${itemsCK().map(t => `<label class="ck-i ${c[t] ? "fait" : ""}"><input type="checkbox" data-ck="${esc(e.id)}" data-it="${esc(t)}" ${c[t] ? "checked" : ""} />${esc(t)}</label>`).join("")}</div>`; }).join("")
+        ${itemsCK(e).map(t => `<label class="ck-i ${c[t] ? "fait" : ""}"><input type="checkbox" data-ck="${esc(e.id)}" data-it="${esc(t)}" ${c[t] ? "checked" : ""} />${esc(t)}</label>`).join("")}</div>`; }).join("")
       : `<p class="hint">Aucune animation nécessitant cette check-list demain 🌙</p>`;
     $("ckBg").classList.remove("hidden"); document.body.style.overflow = "hidden";
   }
