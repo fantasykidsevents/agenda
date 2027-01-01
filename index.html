@@ -6929,7 +6929,7 @@ function painsInscrit(e){
   });
   $("prix").addEventListener("input",renderPrixDetail);
   const optTexte = (sel) => Object.entries(sel || {}).filter(([k, n]) => k === "tatouage" ? tatouagesDemandes({ options: sel }) : +n > 0).map(([k, n]) => { const o = OPTIONS_TOUTES[k]; return o ? `${o[1]}${k === "tatouage" ? " · 2 € par enfant réellement tatoué" : +n > 1 ? " ×" + n : ""}` : ""; }).filter(Boolean).join(" · ");
-  let devisAccepteId=null, modificationExtra=false, avenant=null;
+  let devisAccepteId=null, devisDejaEnvoyeId=null, modificationExtra=false, avenant=null;
   const marqueExtra="Personnage supplémentaire après devis";
   function afficherExtraDevis(){
     const ev=events.find(e=>e.id===editingId), zone=$("extraDevis");
@@ -7206,7 +7206,7 @@ function painsInscrit(e){
     memoriserDossier(ev);
     retourComptes=null;
     $("evForm").classList.remove("paie-directe");
-    avenant=null;devisAccepteId=null;$("extraDevis").textContent="";
+    avenant=null;devisAccepteId=null;devisDejaEnvoyeId=null;$("extraDevis").textContent="";
     supplementVerrouille=!!ev && ev.type_evenement==="animation" && !DEMO;
     optSel = optionsFormule(ev); devisApres = false; devisPremierEnvoi = false;
     $("extraNom").value=supplement(ev)?.nom||"";
@@ -7540,6 +7540,7 @@ function painsInscrit(e){
     if (editingId !== ev.id) return;
     supplementVerrouille=!!(erreurDevis||d?.accepte_le);
     devisAccepteId=!erreurDevis&&d?.accepte_le?ev.id:null;
+    devisDejaEnvoyeId=!erreurDevis&&d?.envoye_le?ev.id:null;
     if(devisAccepteId){
       const id=ev.id;
       sb.rpc("fk_avenant_gestion",{p_ev:id,p_action:"lire"}).then(({data,error})=>{
@@ -7862,7 +7863,9 @@ function painsInscrit(e){
     d.modeTxt="Tous les véhicules domicile ↔ Fantasy + véhicule de l’ACC Fantasy ↔ client + billets au prix réel";
     const brut=r2(d.kmClient*d.tarifClient+d.billets);
     // Un devis accepté garde ses montants ; son éventuel complément est calculé séparément.
-    res.client=devisAccepteId?brut:arrondirDeplacementClient(brut);
+    // Recalcul des mêmes trajets sur un ancien devis envoyé : aucun changement de prix imposé.
+    const ancienIdentique=devisDejaEnvoyeId && kmAjouteDansPrix!==null && Math.abs(kmAjouteDansPrix-brut)<0.009;
+    res.client=devisAccepteId||ancienIdentique?brut:arrondirDeplacementClient(brut);
     d.clientAvantArrondi=brut;
     for(const m of d.equipe){
       const key=normName(m.prenom),row=paieMap.get(key)||{prenom:m.prenom,deplacement:0,prestation:0};
